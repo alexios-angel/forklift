@@ -1,0 +1,41 @@
+The following description was requested by -dump-input=help to
+explain the input dump printed by FileCheck.
+
+Related command-line options:
+
+  - -dump-input=<value> enables or disables the input dump
+  - -dump-input-filter=<value> filters the input lines
+  - -dump-input-context=<N> adjusts the context of filtered lines
+  - -v and -vv add more annotations
+  - -color forces colors to be enabled both in the dump and below
+  - -help documents the above options in more detail
+
+These options can also be set via FILECHECK_OPTS.  For example, for
+maximum debugging output on failures:
+
+  $ FILECHECK_OPTS='-dump-input-filter=all -vv -color' ninja check
+
+Input dump annotation format:
+
+  - <bold>L:<end>     labels line number L of the input file
+           An extra space is added after each input line to represent the
+           newline character
+  - <bold>T:L<end>    labels the only match result for either (1) a pattern of type T from
+           line L of the check file if L is an integer or (2) the I-th implicit
+           pattern if L is "imp" followed by an integer I (index origin one)
+  - <bold>T:L'N<end>  labels the Nth match result for such a pattern
+  - <bold>^~~<end>    marks good match (reported if -v)
+  - <bold>!~~<end>    marks bad match, such as:
+           - CHECK-NEXT on same line as previous match (error)
+           - CHECK-NOT found (error)
+           - CHECK-DAG overlapping match (discarded, reported if -vv)
+  - <bold>{ }<end>    encloses search range (exclusive bounds) when no match is found or
+           there is an error, such as:
+           - the errors mentioned above
+           - CHECK-NEXT not found (error)
+           - CHECK-NOT not found (success, reported if -vv)
+           - CHECK-DAG not found after discarded matches (error)
+  - <bold>?<end>      marks fuzzy match when no match is found
+  - <bold>...<end>    indicates elided input lines and annotations, as specified by
+           -dump-input-filter and -dump-input-context
+  - colors <green>success<end>, <red>error<end>, <magenta>fuzzy match<end>, <cyan>discarded match<end>, <on-cyan>unmatched input<end>

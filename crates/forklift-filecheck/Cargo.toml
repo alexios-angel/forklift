@@ -1,0 +1,19 @@
+[package]
+name = "forklift-filecheck"
+description = "LLVM's FileCheck in Rust: compares a text with the patterns in a file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+memchr.workspace = true
+num-bigint.workspace = true
+regex.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

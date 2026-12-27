@@ -7,6 +7,8 @@ use std::str::FromStr;
 pub struct Options {
     tool: &'static str,
     args: VecDeque<String>,
+    /// The option whose value follows its name directly, as in `-DNAME`.
+    joined: Option<&'static str>,
 }
 
 /// One argument.
@@ -20,7 +22,11 @@ pub struct Given {
 impl Options {
     /// The arguments of a tool. The name is for messages.
     pub fn new(tool: &'static str, args: impl IntoIterator<Item = String>) -> Self {
-        Self { tool, args: args.into_iter().collect() }
+        Self { tool, args: args.into_iter().collect(), joined: None }
+    }
+    /// Names the option whose value follows its name directly.
+    pub fn with_joined(self, name: &'static str) -> Self {
+        Self { joined: Some(name), ..self }
     }
     /// The value of an option, which is after `=` or the next argument.
     pub fn value(&mut self, given: &Given) -> Result<String, String> {
@@ -53,7 +59,9 @@ impl Options {
     }
     /// The message about an option that the tool doesn't have.
     pub fn unknown(&self, given: &Given) -> String {
-        format!("{}: Unknown command line argument '-{}'.", self.tool, given.name)
+        let tool = self.tool;
+        let name = &given.name;
+        format!("{tool}: Unknown command line argument '-{name}'.  Try: '{tool} --help'")
     }
 }
 
@@ -65,6 +73,12 @@ impl Iterator for Options {
             return Some(Given { name: String::new(), value: Some(arg) });
         };
         let name = name.strip_prefix('-').unwrap_or(name);
+        if let Some(joined) = self.joined
+            && let Some(value) = name.strip_prefix(joined)
+        {
+            let value = (!value.is_empty()).then(|| value.to_owned());
+            return Some(Given { name: joined.to_owned(), value });
+        }
         let (name, value) = match name.split_once('=') {
             Some((name, value)) => (name, Some(value.to_owned())),
             None => (name, None),
