@@ -1,0 +1,11 @@
+[package]
+name = "forklift-ir"
+description = "The core of Forklift: the IR, its checks and its text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
