@@ -16,6 +16,24 @@ MLIR and is no replacement for the whole.
 | `forklift not COMMAND` | `not`: succeeds if a command fails |
 | `forklift split-file FILE FOLDER` | `split-file`: writes the parts of a file to files |
 
+## From Python
+
+```python
+from forklift import Module, Op
+
+module = Module.from_text('%0 = "my.op"() {n = 1 : i32} : () -> i32', allow_unregistered=True)
+for op in module.walk("my.op"):
+    op.set_attr("n", 2)
+    op.parent.insert_op_after(Op("my.use", [op.result]), op)
+module.verify()
+print(module)
+```
+
+The operations stay in Rust, and Python holds handles to them. There is one handle for each
+operation, so `is` tells whether two are the same. A handle to something that was erased raises
+`RemovedError`. A walk lists the operations when it begins: it leaves out those that are erased
+before their turn, and doesn't visit new ones.
+
 ## How much of MLIR works
 
 The measure is MLIR's own test files, which are in `tests/mlir` as LLVM has them. `./progress` runs

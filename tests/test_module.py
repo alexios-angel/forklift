@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 from forklift import ForkliftError, Module
 
@@ -14,4 +17,13 @@ def test_an_error_shows_the_line() -> None:
         "a.mlir:1:9: error: use of undeclared SSA value name\n"
         '"my.op"(%a) : (i32) -> ()\n'
         "        ^\n"
+    )
+
+
+def test_the_example_in_the_readme(capsys) -> None:
+    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    for example in re.findall("```python\n(.*?)```", readme, re.DOTALL):
+        exec(example, {})
+    assert capsys.readouterr().out == (
+        'module {\n  %0 = "my.op"() {n = 2 : i64} : () -> i32\n  "my.use"(%0) : (i32) -> ()\n}\n\n'
     )
