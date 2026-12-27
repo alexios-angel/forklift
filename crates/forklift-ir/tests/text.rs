@@ -66,6 +66,15 @@ fn errors_name_the_place() {
             "t:1:1: error: 'builtin.module' op region #0 ('bodyRegion') failed to verify constraint: \
              region with 1 blocks",
         ),
+        (r#""a.b"() {a = "\1z"}"#, "t:1:15: error: unknown escape in string literal"),
+        (
+            "\"a.b\"() : () -> i16777216",
+            "t:1:17: error: integer bitwidth is limited to 16777215 bits",
+        ),
+        (
+            "\"a.b\"() {a = dense<[true, 2]> : tensor<2xi8>} : () -> ()",
+            "t:1:21: error: expected i1 type for 'true' or 'false' values",
+        ),
         ("#a = #b", "t:1:7: error: undefined symbol alias id 'b'"),
         ("module { \"a.b\"() : () -> ()", "t:1:27: error: expected operation name in quotes"),
     ];
@@ -73,6 +82,54 @@ fn errors_name_the_place() {
         let cx = context();
         assert_eq!(read(&cx, text).err().as_deref(), Some(error), "{text}");
     }
+}
+
+/// What the real mlir-opt prints for these.
+#[test]
+fn values_at_the_edge() {
+    let cases = [
+        (r#"{a = "\\1z"}"#, None),
+        (r#"{a = #x<"y"> : i32}"#, None),
+        ("{a = dense<[1, 0]> : tensor<2xi1>}", Some("{a = dense<[true, false]> : tensor<2xi1>}")),
+        ("{a = 0x7F : f8E4M3FN, b = 0x7C01 : f16, c = 0x80 : f8E4M3FNUZ}", None),
+        ("{a = 0x7E : f8E4M3FN}", Some("{a = 4.480000e+02 : f8E4M3FN}")),
+        ("{a = i16777215}", None),
+        (
+            "{a = affine_map<(d0, d1) -> (d0 - d0 floordiv 4 * 4, (d0 * 4 + d1) floordiv 4)>}",
+            Some("{a = affine_map<(d0, d1) -> (d0 mod 4, d0 + d1 floordiv 4)>}"),
+        ),
+        (
+            "{a = affine_map<(d0, d1) -> (d1 - d0 floordiv 4 * 4)>}",
+            Some("{a = affine_map<(d0, d1) -> (d1 - (d0 floordiv 4) * 4)>}"),
+        ),
+    ];
+    for (text, printed) in cases {
+        let cx = context();
+        let body = read(&cx, &format!("\"a.b\"() {text} : () -> ()")).expect("a right module");
+        let printed = format!("  \"a.b\"() {} : () -> ()\n", printed.unwrap_or(text));
+        let options = PrintOptions { local_scope: true, ..PrintOptions::default() };
+        let all = print_op(&cx, body.op(body.root()), &options);
+        assert!(all.contains(&printed), "{all}");
+    }
+}
+
+#[test]
+fn users_and_long_values() {
+    let text = "%0 = \"a.b\"() : () -> i32\n%1:2 = \"a.c\"(%0, %0) : (i32, i32) -> (i32, i32)\n\
+                \"a.d\"(%0, %1#1) {a = dense<[1, 2, 3]> : tensor<3xi8>, \
+                b = dense<[1, 2, 3, 4]> : tensor<4xi8>} : (i32, i32) -> ()\n";
+    let expected = "module {
+  %0 = \"a.b\"() : () -> i32 // users: %2, %1#0, %1#1
+  %1:2 = \"a.c\"(%0, %0) : (i32, i32) -> (i32, i32) // users: (unused), (%2)
+  \"a.d\"(%0, %1#1) {a = dense<[1, 2, 3]> : tensor<3xi8>, \
+b = dense_resource<__elided__> : tensor<4xi8>} : (i32, i32) -> () // id: %2
+}
+";
+    let cx = context();
+    let body = read(&cx, text).expect("a right module");
+    let options =
+        PrintOptions { value_users: true, elide_elements_over: Some(3), ..PrintOptions::default() };
+    assert_eq!(print_op(&cx, body.op(body.root()), &options), expected);
 }
 
 #[test]
