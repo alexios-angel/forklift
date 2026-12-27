@@ -57,6 +57,15 @@ fn errors_name_the_place() {
              %x = \"a.e\"() : () -> i32\n}) : () -> ()",
             "t:5:3: error: operand #0 does not dominate this use",
         ),
+        (
+            "\"builtin.module\"() : () -> ()",
+            "t:1:1: error: 'builtin.module' op requires one region",
+        ),
+        (
+            "\"builtin.module\"() ({}) : () -> ()",
+            "t:1:1: error: 'builtin.module' op region #0 ('bodyRegion') failed to verify constraint: \
+             region with 1 blocks",
+        ),
         ("#a = #b", "t:1:7: error: undefined symbol alias id 'b'"),
         ("module { \"a.b\"() : () -> ()", "t:1:27: error: expected operation name in quotes"),
     ];

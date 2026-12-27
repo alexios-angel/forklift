@@ -39,6 +39,13 @@ pub fn dialect() -> Dialect {
 }
 
 fn verify_module(cx: &Context, op: OpRef<'_>) -> Checked {
+    let &[region] = op.regions() else {
+        return Err(op.op_error(cx, "requires one region"));
+    };
+    if op.body.single_block(region).is_none() {
+        let message = "region #0 ('bodyRegion') failed to verify constraint: region with 1 blocks";
+        return Err(op.op_error(cx, message));
+    }
     let entries = cx.entries(op.body.attrs(op.id)).iter();
     match entries.map(|entry| cx.text(entry.0)).find(|name| !name.contains('.')) {
         None => Ok(()),
@@ -60,7 +67,10 @@ fn print_module<'a>(p: &mut Printer<'a>, op: OpRef<'a>) {
     }
     p.optional_dict(&op.all_attrs(cx), true, &["sym_name"]);
     p.text(" ");
-    p.region(op.regions()[0], true, true, false);
+    // A module that wasn't checked may have none.
+    if let Some(&region) = op.regions().first() {
+        p.region(region, true, true, false);
+    }
 }
 
 fn parse_module(r: &mut OpReader<'_>, op: &mut ParsedOp) -> Checked {
