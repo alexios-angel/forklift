@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 forklift-filecheck.workspace = true
 forklift-ir.workspace = true
+forklift-lit.workspace = true
 regex.workspace = true
 
 [lints]

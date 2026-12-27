@@ -30,31 +30,31 @@ impl Options {
     }
     /// The value of an option, which is after `=` or the next argument.
     pub fn value(&mut self, given: &Given) -> Result<String, String> {
-        let missing =
-            || format!("{}: for the --{} option: requires a value!", self.tool, given.name);
-        given.value.clone().or_else(|| self.args.pop_front()).ok_or_else(missing)
+        let joined = self.joined == Some(given.name.as_str());
+        let next = || if joined { None } else { self.args.pop_front() };
+        given.value.clone().or_else(next).ok_or_else(|| self.wrong(given, "requires a value!"))
     }
     /// The number that an option is given.
     pub fn number<T: FromStr>(&mut self, given: &Given) -> Result<T, String> {
-        let name = &given.name;
         let value = self.value(given)?;
-        value.parse().map_err(|_| {
-            format!(
-                "{}: for the --{name} option: '{value}' value invalid for number argument!",
-                self.tool
-            )
-        })
+        let invalid = |_| self.wrong(given, &format!("'{value}' value invalid for uint argument!"));
+        value.parse().map_err(invalid)
+    }
+    /// The message about an option with a wrong value.
+    fn wrong(&self, given: &Given, problem: &str) -> String {
+        let name = &given.name;
+        let dashes = if name.len() == 1 { "-" } else { "--" };
+        format!("{}: for the {dashes}{name} option: {problem}", self.tool)
     }
     /// Whether an option is switched on.
     pub fn flag(&self, given: &Given) -> Result<bool, String> {
         match given.value.as_deref() {
             None | Some("" | "true" | "TRUE" | "True" | "1") => Ok(true),
             Some("false" | "FALSE" | "False" | "0") => Ok(false),
-            Some(value) => Err(format!(
-                "{}: for the --{} option: '{value}' is invalid value for boolean argument! Try 0 \
-                 or 1",
-                self.tool, given.name
-            )),
+            Some(value) => {
+                let problem = "is invalid value for boolean argument! Try 0 or 1";
+                Err(self.wrong(given, &format!("'{value}' {problem}")))
+            }
         }
     }
     /// The message about an option that the tool doesn't have.
