@@ -1,0 +1,205 @@
+//! The names that values and blocks have in the text.
+//!
+//! This follows `SSANameState` in `mlir/lib/IR/AsmPrinter.cpp` of LLVM 23.1.4, so that a module has
+//! the same names in both.
+
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use super::print::PrintOptions;
+use super::sanitized;
+use crate::body::{BlockId, Body, OpId, OpRef, RegionId, Source, ValueId};
+use crate::context::Context;
+use crate::data::{Attr, Location};
+use crate::ids::Id as _;
+
+/// A value's name, without the `%`.
+#[derive(Clone)]
+pub(super) enum ValueName {
+    Number(u32),
+    Text(Box<str>),
+}
+
+/// The names in one body.
+#[derive(Default)]
+struct BodyNames {
+    values: Vec<Option<ValueName>>,
+    /// The number of each block in its region.
+    blocks: Vec<u32>,
+    /// Numbers for operations without results, which comments about users need.
+    ops: FxHashMap<OpId, u32>,
+}
+
+/// The names in a module.
+#[derive(Default)]
+pub(super) struct Names {
+    bodies: FxHashMap<*const Body, BodyNames>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Counters {
+    value: u32,
+    argument: u32,
+    conflict: u32,
+}
+
+/// Goes through a module and gives the names.
+struct Namer<'a> {
+    cx: &'a Context,
+    options: &'a PrintOptions,
+    names: Names,
+    next: Counters,
+    used: FxHashSet<Box<str>>,
+    /// The names of the regions that are open, so that those of a finished one can go.
+    log: Vec<Box<str>>,
+}
+
+impl Names {
+    pub(super) fn new(cx: &Context, options: &PrintOptions, op: OpRef<'_>) -> Self {
+        let mut namer = Namer {
+            cx,
+            options,
+            names: Self::default(),
+            next: Counters::default(),
+            used: FxHashSet::default(),
+            log: Vec::new(),
+        };
+        namer.add_body(op.body);
+        let mut open = Vec::new();
+        namer.open_regions(op, &mut open);
+        namer.name_op(op.body, op.id);
+        while let Some(region) = open.pop() {
+            namer.visit(&region, &mut open);
+        }
+        namer.names
+    }
+    fn body(&self, body: &Body) -> Option<&BodyNames> {
+        self.bodies.get(&std::ptr::from_ref(body))
+    }
+    /// The name of a value or, if it is one of several results, of the first of them.
+    pub(super) fn value(&self, body: &Body, value: ValueId) -> Option<&ValueName> {
+        self.body(body)?.values.get(value.row())?.as_ref()
+    }
+    pub(super) fn block(&self, body: &Body, block: BlockId) -> Option<u32> {
+        self.body(body)?.blocks.get(block.row()).copied()
+    }
+    pub(super) fn op(&self, body: &Body, op: OpId) -> Option<u32> {
+        self.body(body)?.ops.get(&op).copied()
+    }
+}
+
+/// A region whose values are still to be named, and how things stood where it is.
+struct OpenRegion<'a> {
+    body: &'a Body,
+    region: RegionId,
+    next: Counters,
+    scope: usize,
+}
+
+impl Namer<'_> {
+    fn open_regions<'a>(&self, op: OpRef<'a>, open: &mut Vec<OpenRegion<'a>>) {
+        let (body, next, scope) = (op.body, self.next, self.log.len());
+        open.extend(op.regions().iter().map(|&region| OpenRegion { body, region, next, scope }));
+    }
+    fn visit<'a>(&mut self, at: &OpenRegion<'a>, open: &mut Vec<OpenRegion<'a>>) {
+        if !self.options.unique_ids && !self.options.generic {
+            self.next = at.next;
+        }
+        for name in self.log.drain(at.scope..) {
+            self.used.remove(&name);
+        }
+        let body = at.body;
+        self.name_region(body, at.region);
+        for op in body.region_blocks(at.region).flat_map(|block| body.block_ops(block)) {
+            let inner = body.op(op);
+            if !std::ptr::eq(inner.body, body) {
+                self.add_body(inner.body);
+            }
+            self.open_regions(inner, open);
+        }
+    }
+    fn add_body(&mut self, body: &Body) {
+        let (values, blocks) = body.table_sizes();
+        let names =
+            BodyNames { values: vec![None; values], blocks: vec![0; blocks], ..Default::default() };
+        self.names.bodies.insert(body, names);
+    }
+    fn names(&mut self, body: &Body) -> &mut BodyNames {
+        self.names.bodies.get_mut(&std::ptr::from_ref(body)).expect("a body that was added")
+    }
+    fn name_region(&mut self, body: &Body, region: RegionId) {
+        for (block, number) in body.region_blocks(region).zip(0..) {
+            self.names(body).blocks[block.row()] = number;
+            for index in 0..body.args(block).len() {
+                self.name_arg(body, block, index, number == 0);
+            }
+            body.block_ops(block).for_each(|op| self.name_op(body, op));
+        }
+    }
+    fn name_arg(&mut self, body: &Body, block: BlockId, index: usize, in_entry: bool) {
+        let mut name = None;
+        if in_entry {
+            name = Some(format!("arg{}", self.next.argument));
+            self.next.argument += 1;
+        }
+        let from_loc = self.name_in_loc(body.arg_loc(block, index).to_attr(self.cx));
+        self.set(body, body.args(block)[index], from_loc.or(name));
+    }
+    fn name_op(&mut self, body: &Body, op: OpId) {
+        if body.result_count(op) == 0 {
+            if self.options.value_users {
+                let number = self.next.value;
+                self.names(body).ops.insert(op, number);
+                self.next.value += 1;
+            }
+            return;
+        }
+        let name = self.name_in_loc(body.loc(op).to_attr(self.cx));
+        self.set(body, body.result(op, 0), name);
+    }
+    fn name_in_loc(&self, loc: Attr) -> Option<String> {
+        if self.options.names_from_locations { find_name(self.cx, loc) } else { None }
+    }
+    fn set(&mut self, body: &Body, value: ValueId, name: Option<String>) {
+        let name = match name.filter(|name| !name.is_empty()) {
+            Some(name) => ValueName::Text(self.unique(&name)),
+            None => {
+                self.next.value += 1;
+                ValueName::Number(self.next.value - 1)
+            }
+        };
+        self.names(body).values[value.row()] = Some(name);
+    }
+    fn unique(&mut self, name: &str) -> Box<str> {
+        let stem = sanitized(name, "$._-");
+        let mut name: Box<str> = stem.as_str().into();
+        while self.used.contains(&name) {
+            name = format!("{stem}_{}", self.next.conflict).into();
+            self.next.conflict += 1;
+        }
+        self.used.insert(name.clone());
+        self.log.push(name.clone());
+        name
+    }
+}
+
+/// The first name in a location.
+fn find_name(cx: &Context, loc: Attr) -> Option<String> {
+    match cx.location(loc)? {
+        Location::Name { name, .. } => Some(cx.text(*name).to_owned()),
+        Location::CallSite { callee, caller } => {
+            find_name(cx, *callee).or_else(|| find_name(cx, *caller))
+        }
+        Location::Fused { parts, .. } => parts.iter().find_map(|&part| find_name(cx, part)),
+        Location::Unknown | Location::File { .. } => None,
+    }
+}
+
+/// The result that carries the name, and the number of this one after it.
+pub(super) fn named_result(body: &Body, value: ValueId) -> (ValueId, Option<usize>) {
+    match body.source(value) {
+        Source::Op(op) if body.result_count(op) > 1 => {
+            (body.result(op, 0), Some(body.index(value)))
+        }
+        _ => (value, None),
+    }
+}

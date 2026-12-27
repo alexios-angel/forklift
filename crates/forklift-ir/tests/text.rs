@@ -1,0 +1,171 @@
+//! Reading, checking and printing whole modules.
+
+use forklift_ir::Context;
+use forklift_ir::body::{Body, OpId, OpState, Place, ValueId};
+use forklift_ir::data::{Attr, Type};
+use forklift_ir::float::FloatKind;
+use forklift_ir::location::Loc;
+use forklift_ir::text::{PrintOptions, parse, print_op};
+use forklift_ir::verify::verify;
+use proptest::prelude::*;
+
+fn context() -> Context {
+    Context::new(Vec::new()).with_unregistered(true)
+}
+
+fn read(cx: &Context, text: &str) -> Result<Body, String> {
+    let source = cx.add_source("t", text);
+    let shown = |error: &forklift_ir::location::Diagnostic| {
+        let mut lines = error.render(cx);
+        lines.retain(|c| c != '^');
+        lines.lines().next().unwrap_or_default().to_owned()
+    };
+    let body = parse(cx, source, 0..text.len()).map_err(|errors| shown(&errors[0]))?;
+    verify(cx, body.op(body.root())).map_err(|error| shown(&error))?;
+    Ok(body)
+}
+
+fn generic(cx: &Context, body: &Body) -> String {
+    let options = PrintOptions { generic: true, locations: true, ..PrintOptions::default() };
+    print_op(cx, body.op(body.root()), &options)
+}
+
+#[test]
+fn everything_comes_back() {
+    let cx = context();
+    let text = include_str!("data/generic.mlir");
+    let body = read(&cx, text).expect("a module that is right");
+    assert_eq!(generic(&cx, &body), text);
+}
+
+#[test]
+fn errors_name_the_place() {
+    let cases = [
+        ("\"a.b\"(", "t:1:6: error: expected ')' to end operand list"),
+        ("%a = \"a.b\"() : () -> ()", "t:1:1: error: cannot name an operation with no results"),
+        ("\"a.b\"() : (i32) -> ()", "t:1:11: error: expected 0 operand types but had 1"),
+        (
+            "%a = \"a.b\"() : () -> i32\n%a = \"a.b\"() : () -> i32",
+            "t:2:1: error: redefinition of SSA value '%a'",
+        ),
+        (
+            "\"a.b\"() ({\n  \"a.c\"()[^bb1] : () -> ()\n}) : () -> ()",
+            "t:2:11: error: reference to an undefined block",
+        ),
+        (
+            "\"a.b\"() ({\n^a:\n  \"a.c\"()[^b] : () -> ()\n^b:\n  \"a.d\"(%x) : (i32) -> ()\n^c:\n  \
+             %x = \"a.e\"() : () -> i32\n}) : () -> ()",
+            "t:5:3: error: operand #0 does not dominate this use",
+        ),
+        ("#a = #b", "t:1:7: error: undefined symbol alias id 'b'"),
+        ("module { \"a.b\"() : () -> ()", "t:1:27: error: expected operation name in quotes"),
+    ];
+    for (text, error) in cases {
+        let cx = context();
+        assert_eq!(read(&cx, text).err().as_deref(), Some(error), "{text}");
+    }
+}
+
+#[test]
+fn deep_nesting_is_an_error() {
+    for (open, times) in [("\"a.b\"() ({", 100_000), ("\"a.b\"() {a = ", 1), ("#a = [", 1)] {
+        let nested = if times == 1 { "[".repeat(100_000) } else { String::new() };
+        let text = open.repeat(times) + &nested;
+        assert!(read(&context(), &text).is_err());
+    }
+    let types = format!("\"a.b\"() : () -> {}", "tuple<".repeat(100_000));
+    assert!(read(&context(), &types).is_err());
+}
+
+/// What to put next into a random module.
+#[derive(Clone, Debug)]
+struct Step {
+    operands: Vec<prop::sample::Index>,
+    results: Vec<usize>,
+    attr: Option<i64>,
+    inside: Vec<Step>,
+    named_place: bool,
+}
+
+fn steps() -> impl Strategy<Value = Vec<Step>> {
+    let step = |inside: BoxedStrategy<Vec<Step>>| {
+        let operands = prop::collection::vec(any::<prop::sample::Index>(), 0..3);
+        let results = prop::collection::vec(0..5usize, 0..4);
+        let all = (operands, results, any::<Option<i64>>(), inside, any::<bool>());
+        prop::collection::vec(
+            all.prop_map(|(operands, results, attr, inside, named_place)| Step {
+                operands,
+                results,
+                attr,
+                inside,
+                named_place,
+            }),
+            0..6,
+        )
+    };
+    step(Just(Vec::new()).boxed()).prop_recursive(4, 60, 6, step)
+}
+
+fn build(cx: &Context, body: &mut Body, at: OpId, steps: &[Step], seen: &mut Vec<ValueId>) {
+    let types = [
+        Type::I32,
+        cx.int_type(7),
+        cx.float_type(FloatKind::F32),
+        cx.function_type(&[Type::I32], &[]),
+        cx.function_type(&[], &[Type::INDEX, Type::F64]),
+    ];
+    let before = seen.len();
+    for step in steps {
+        let operands: Vec<_> = if seen.is_empty() {
+            Vec::new()
+        } else {
+            step.operands.iter().map(|i| *i.get(seen)).collect()
+        };
+        let results: Vec<_> = step.results.iter().map(|&at| types[at]).collect();
+        let loc = if step.named_place { Loc::attribute(attrs_loc(cx)) } else { Loc::UNKNOWN };
+        let mut state = OpState::new(cx.name("some.op"), loc).operands(&operands).results(&results);
+        state.attrs =
+            step.attr.map(|value| cx.dict(vec![(cx.str("a b"), cx.int(Type::I64, value))]));
+        if !step.inside.is_empty() {
+            let region = body.new_region();
+            body.append_block(region);
+            state = state.region(region);
+        }
+        let op = body.insert(state, Place::Before(at));
+        put_inside(cx, body, op, &step.inside, seen);
+        seen.extend(body.results(op));
+    }
+    seen.truncate(before);
+}
+
+fn put_inside(cx: &Context, body: &mut Body, op: OpId, steps: &[Step], seen: &mut Vec<ValueId>) {
+    let Some(&region) = body.regions(op).first() else { return };
+    let block = body.entry(region).expect("the block made with the operation");
+    let end = body.insert(OpState::new(cx.name("some.end"), Loc::UNKNOWN), Place::End(block));
+    build(cx, body, end, steps, seen);
+}
+
+fn attrs_loc(cx: &Context) -> Attr {
+    use forklift_ir::data::{AttrData, Location};
+    cx.attr(AttrData::Location(Location::File { name: cx.str("f"), start: (3, 4), end: (3, 4) }))
+}
+
+proptest! {
+    #[test]
+    fn what_is_printed_can_be_read(steps in steps()) {
+        let cx = context();
+        let mut body = read(&cx, "\"some.end\"() : () -> ()").expect("one operation");
+        let block = body.entry(body.regions(body.root())[0]).expect("a module's block");
+        let end = body.first_op(block).expect("the operation above");
+        build(&cx, &mut body, end, &steps, &mut Vec::new());
+        prop_assert!(verify(&cx, body.op(body.root())).is_ok());
+        let text = generic(&cx, &body);
+        let again = read(&cx, &text).expect("text that was printed");
+        prop_assert_eq!(generic(&cx, &again), text);
+    }
+
+    #[test]
+    fn no_text_makes_the_reader_panic(text in "([%^#!]?[ab]|\"a.b\"|[(){}<>=:,\\[\\]]|->|i32|loc|dense|module| |1|x)*") {
+        let _ = read(&context(), &text);
+    }
+}

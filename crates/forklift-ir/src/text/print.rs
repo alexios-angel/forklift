@@ -1,0 +1,1136 @@
+//! Writes modules, types and attributes as MLIR does.
+//!
+//! The rules are those of `mlir/lib/IR/AsmPrinter.cpp` in LLVM 23.1.4.
+
+use std::fmt::{Display, Write as _};
+
+use rustc_hash::FxHashMap;
+
+use super::alias::{Aliases, Collector, Item, inside_attr, inside_type, is_identity};
+use super::names::{Names, ValueName, named_result};
+use super::{write_name, write_quoted};
+use crate::body::{BlockId, Body, OpId, OpRef, RegionId, ValueId};
+use crate::context::Context;
+use crate::data::{Attr, AttrData, DYNAMIC, Location, Params, Sign, Str, Type, TypeData};
+use crate::dialect::Trait;
+use crate::float::Float;
+use crate::int::Int;
+use crate::location::Loc;
+use crate::verify::verify;
+
+/// How to write a module. The fields do what `mlir-opt`'s options of the same meaning do.
+#[derive(Clone, Debug)]
+#[allow(clippy::struct_excessive_bools)] // Each is an option of its own on the command line.
+pub struct PrintOptions {
+    /// Writes every operation as `"name"(...)`.
+    pub generic: bool,
+    /// Writes where things came from.
+    pub locations: bool,
+    /// Writes locations for people; they can't be read again.
+    pub pretty_locations: bool,
+    /// Writes everything in full, without short names for attributes and types.
+    pub local_scope: bool,
+    /// Writes `{...}` for each region.
+    pub skip_regions: bool,
+    /// Adds comments that tell who uses each value.
+    pub value_users: bool,
+    /// Uses each number once in the whole module.
+    pub unique_ids: bool,
+    /// Names values after their locations.
+    pub names_from_locations: bool,
+    /// Writes the module's own syntax without checking first that the module is right.
+    pub assume_verified: bool,
+    /// Leaves out the numbers of `dense` attributes with more elements than this.
+    pub elide_elements_over: Option<usize>,
+    /// Writes `dense` attributes with more elements than this in hexadecimal.
+    pub hex_elements_over: Option<usize>,
+}
+
+impl Default for PrintOptions {
+    fn default() -> Self {
+        Self {
+            generic: false,
+            locations: false,
+            pretty_locations: false,
+            local_scope: false,
+            skip_regions: false,
+            value_users: false,
+            unique_ids: false,
+            names_from_locations: false,
+            assume_verified: false,
+            elide_elements_over: None,
+            hex_elements_over: Some(100),
+        }
+    }
+}
+
+/// Whether to write the type after an attribute's value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TypeSuffix {
+    /// Always.
+    Write,
+    /// Not where the reader would guess it: `i64` and `f64`.
+    WriteUnlessUsual,
+    /// Never.
+    Omit,
+}
+
+/// Writes text. A dialect's own syntax is written through it too.
+///
+/// A module is gone through twice: first only to find which attributes and types need a short name,
+/// then to write it. Both use the same functions, so a dialect's syntax is described once.
+pub struct Printer<'a> {
+    cx: &'a Context,
+    options: PrintOptions,
+    out: String,
+    indent: usize,
+    /// The body whose operations are being written.
+    body: Option<&'a Body>,
+    names: Names,
+    aliases: Aliases,
+    /// Is there on the first way through.
+    collector: Option<Collector>,
+    distinct: FxHashMap<u64, usize>,
+    /// The dialects whose name can be left out, the innermost last.
+    default_dialects: Vec<&'a str>,
+}
+
+/// Writes an operation and all in it, as a file has it.
+#[must_use]
+pub fn print_op(cx: &Context, op: OpRef<'_>, options: &PrintOptions) -> String {
+    let mut options = options.clone();
+    // An operation's own syntax can leave out what is wrong with it, or fail to show it.
+    options.generic |= !options.assume_verified && !options.generic && verify(cx, op).is_err();
+    let options = &options;
+    let mut printer = Printer::new(cx, options.clone());
+    if !options.local_scope {
+        printer.collector = Some(Collector::default());
+        printer.collect_op(op);
+        printer.aliases = printer.collector.take().unwrap_or_default().finish();
+        printer.out.clear();
+    }
+    printer.names = Names::new(cx, options, op);
+    printer.list_aliases(false);
+    printer.full_op(op.body, op.id);
+    printer.text("\n");
+    printer.list_aliases(true);
+    printer.out
+}
+
+/// Writes one operation for a message: in the generic form, with the names that its values have in
+/// the isolated operation around it.
+pub(crate) fn show_op(cx: &Context, op: OpRef<'_>) -> String {
+    let options = PrintOptions {
+        generic: true,
+        local_scope: true,
+        elide_elements_over: Some(16),
+        ..cx.print_options().clone()
+    };
+    let is_isolated =
+        |op: &OpRef<'_>| op.def(cx).is_some_and(|def| def.has(Trait::IsolatedFromAbove));
+    let mut scope = op;
+    while !is_isolated(&scope)
+        && let Some(parent) = scope.parent()
+    {
+        scope = parent;
+    }
+    let mut printer = Printer::new(cx, options);
+    printer.names = Names::new(cx, &printer.options, scope);
+    printer.full_op(op.body, op.id);
+    printer.out
+}
+
+impl Context {
+    /// An attribute as text.
+    #[must_use]
+    pub fn show_attr(&self, attr: Attr) -> String {
+        let mut printer = Printer::new(self, PrintOptions::default());
+        printer.attr(attr);
+        printer.out
+    }
+    /// A type as text.
+    #[must_use]
+    pub fn show_type(&self, ty: Type) -> String {
+        let mut printer = Printer::new(self, PrintOptions::default());
+        printer.ty(ty);
+        printer.out
+    }
+}
+
+impl<'a> Printer<'a> {
+    fn new(cx: &'a Context, options: PrintOptions) -> Self {
+        Self {
+            cx,
+            options,
+            out: String::new(),
+            indent: 0,
+            body: None,
+            names: Names::default(),
+            aliases: Aliases::default(),
+            collector: None,
+            distinct: FxHashMap::default(),
+            default_dialects: vec!["builtin"],
+        }
+    }
+    /// The context of what is written.
+    #[must_use]
+    pub fn context(&self) -> &'a Context {
+        self.cx
+    }
+
+    // ---- Small pieces ---------------------------------------------------------------------------
+
+    /// Writes a text as it is.
+    pub fn text(&mut self, text: &str) {
+        self.out.push_str(text);
+    }
+    fn show(&mut self, what: impl Display) {
+        let _ = write!(self.out, "{what}");
+    }
+    /// Writes a text in quotes.
+    pub fn quoted(&mut self, text: &str) {
+        write_quoted(&mut self.out, text);
+    }
+    /// Writes `@name`.
+    pub fn symbol(&mut self, name: &str) {
+        self.text("@");
+        write_name(&mut self.out, name);
+    }
+    /// Writes things with a comma between them.
+    pub fn list<T>(
+        &mut self,
+        items: impl IntoIterator<Item = T>,
+        mut each: impl FnMut(&mut Self, T),
+    ) {
+        for (index, item) in items.into_iter().enumerate() {
+            if index > 0 {
+                self.text(", ");
+            }
+            each(self, item);
+        }
+    }
+    fn new_line(&mut self) {
+        self.out.push('\n');
+    }
+    fn spaces(&mut self) {
+        self.out.extend(std::iter::repeat_n(' ', self.indent));
+    }
+    /// Writes a size, or `?` for one that isn't known.
+    fn size(&mut self, size: i64) {
+        if size == DYNAMIC { self.text("?") } else { self.show(size) }
+    }
+
+    // ---- Short names ----------------------------------------------------------------------------
+
+    fn list_aliases(&mut self, deferred: bool) {
+        let list = self.aliases.list.iter();
+        let chosen = list.filter(|alias| alias.deferred == deferred);
+        for (item, name) in chosen.map(|a| (a.item, a.name.clone())).collect::<Vec<_>>() {
+            match item {
+                Item::Attr(attr) => {
+                    self.show(format_args!("#{name} = "));
+                    self.attr_in_full(attr, TypeSuffix::Write);
+                }
+                Item::Type(ty) => {
+                    self.show(format_args!("!{name} = "));
+                    self.type_in_full(ty);
+                }
+            }
+            self.new_line();
+        }
+    }
+    /// Writes the short name of an attribute or type, if it has one.
+    fn alias(&mut self, item: Item) -> bool {
+        let Some(alias) = self.aliases.get(item) else { return false };
+        self.out.push(if matches!(item, Item::Attr(_)) { '#' } else { '!' });
+        self.out.push_str(&alias.name);
+        true
+    }
+    /// On the first way through, notes an item and what is in it.
+    fn collect(&mut self, item: Item, deferred: bool, suffix: TypeSuffix) {
+        let cx = self.cx;
+        let Some(collector) = &mut self.collector else { return };
+        if !collector.open(cx, item, deferred) {
+            return;
+        }
+        let inside = match item {
+            Item::Attr(attr) => inside_attr(cx, attr, suffix == TypeSuffix::Omit),
+            Item::Type(ty) => inside_type(cx, ty),
+        };
+        for inner in inside {
+            self.collect(inner, false, TypeSuffix::Write);
+        }
+        if let Some(collector) = &mut self.collector {
+            collector.close(item);
+        }
+    }
+    /// Notes what one operation will show, in MLIR's order: the regions of a generic operation come
+    /// before its own types.
+    fn collect_op(&mut self, op: OpRef<'a>) {
+        if self.options.locations {
+            self.collect(Item::Attr(op.loc().to_attr(self.cx)), true, TypeSuffix::Write);
+        }
+        if !self.options.generic
+            && let Some(print) = op.def(self.cx).and_then(|def| def.print.as_ref())
+        {
+            let around = self.body.replace(op.body);
+            print(self, op);
+            self.body = around;
+            return;
+        }
+        if !self.options.skip_regions {
+            for &region in op.regions() {
+                self.collect_region(op.body, region, true);
+            }
+        }
+        for ty in op.operand_types().chain(op.result_types()) {
+            self.ty(ty);
+        }
+        for entry in op.all_attrs(self.cx) {
+            self.attr(entry.1);
+        }
+    }
+    fn collect_region(&mut self, body: &'a Body, region: RegionId, with_args: bool) {
+        for (index, block) in body.region_blocks(region).enumerate() {
+            let args = if with_args || index > 0 { body.args(block) } else { &[] };
+            for (index, &arg) in args.iter().enumerate() {
+                self.ty(body.type_of(arg));
+                self.collect_loc(body.arg_loc(block, index));
+            }
+            body.block_ops(block).for_each(|op| self.collect_op(body.op(op)));
+        }
+    }
+    fn collect_loc(&mut self, loc: Loc) {
+        if self.options.locations {
+            self.collect(Item::Attr(loc.to_attr(self.cx)), false, TypeSuffix::Write);
+        }
+    }
+
+    // ---- Attributes -----------------------------------------------------------------------------
+
+    /// Writes an attribute.
+    pub fn attr(&mut self, attr: Attr) {
+        self.attr_with(attr, TypeSuffix::Write);
+    }
+    /// Writes an attribute with or without its type.
+    pub fn attr_with(&mut self, attr: Attr, suffix: TypeSuffix) {
+        if self.collector.is_some() {
+            self.collect(Item::Attr(attr), false, suffix);
+        } else if !self.alias(Item::Attr(attr)) {
+            self.attr_in_full(attr, suffix);
+        }
+    }
+    fn attr_in_full(&mut self, attr: Attr, suffix: TypeSuffix) {
+        let cx = self.cx;
+        let is_usual = match cx.attr_data(attr) {
+            AttrData::Integer { ty: Type::I1, value } => {
+                return self.text(if value.is_zero() { "false" } else { "true" });
+            }
+            AttrData::Integer { ty, value } => {
+                self.int_attr(value, *ty);
+                *ty == Type::I64
+            }
+            AttrData::Float { ty, .. } => {
+                let (text, hex) = cx.as_float(attr).map(Float::text).unwrap_or_default();
+                self.text(&text);
+                *ty == Type::F64 && !hex
+            }
+            // Its type is one of the parameters.
+            AttrData::Dialect { definition, params } => {
+                let (dialect, def) = cx.attr_def(*definition);
+                let text = self.apart(|p| p.params(&def.name, params));
+                return self.dialect_symbol('#', &dialect.name, &text);
+            }
+            _ => {
+                self.attr_body(attr);
+                false
+            }
+        };
+        if suffix == TypeSuffix::Omit || is_usual && suffix == TypeSuffix::WriteUnlessUsual {
+            return;
+        }
+        if let Some(ty) = cx.attr_type(attr).filter(|&ty| ty != Type::NONE) {
+            self.text(" : ");
+            self.ty(ty);
+        }
+    }
+    /// Writes an attribute that isn't a number, without its type.
+    fn attr_body(&mut self, attr: Attr) {
+        let cx = self.cx;
+        match cx.attr_data(attr) {
+            AttrData::Unit => self.text("unit"),
+            AttrData::String { text, .. } => self.quoted(cx.text(*text)),
+            AttrData::Array(items) => {
+                self.text("[");
+                self.list(items, |p, &item| p.attr_with(item, TypeSuffix::WriteUnlessUsual));
+                self.text("]");
+            }
+            AttrData::Dict(entries) => self.dict(entries),
+            AttrData::Type(ty) => self.ty(*ty),
+            AttrData::Symbol { root, nested } => self.symbol_path(*root, nested),
+            AttrData::Opaque { dialect, text, .. } => {
+                self.dialect_symbol('#', cx.text(*dialect), cx.text(*text));
+            }
+            AttrData::Location(location) => self.location(location),
+            _ => self.elements_attr(attr),
+        }
+    }
+    fn symbol_path(&mut self, root: Str, nested: &[Str]) {
+        self.symbol(self.cx.text(root));
+        for &name in nested {
+            self.text("::");
+            self.symbol(self.cx.text(name));
+        }
+    }
+    /// Writes an attribute of numbers, or a map or set, without its type.
+    fn elements_attr(&mut self, attr: Attr) {
+        match self.cx.attr_data(attr) {
+            AttrData::Map(map) => self.show(format_args!("affine_map<{map}>")),
+            AttrData::Set(set) => self.show(format_args!("affine_set<{set}>")),
+            AttrData::Strided { offset, strides } => self.strided(*offset, strides),
+            AttrData::Distinct { id, value } => self.distinct_attr(*id, *value),
+            AttrData::Sparse { indices, values, .. } => self.sparse(*indices, *values),
+            AttrData::Resource { key, .. } => {
+                self.text("dense_resource<");
+                write_name(&mut self.out, self.cx.text(*key));
+                self.text(">");
+            }
+            _ => self.dense_elements(attr),
+        }
+    }
+    fn dense_elements(&mut self, attr: Attr) {
+        match self.cx.attr_data(attr) {
+            AttrData::DenseArray { element, count, bytes } => {
+                self.dense_array(*element, *count, bytes);
+            }
+            AttrData::Dense { ty, bytes } => {
+                let splat = bytes.len() == self.element_bytes(*ty);
+                self.dense_attr(*ty, splat, |p| p.dense(*ty, bytes, true));
+            }
+            AttrData::DenseStrings { ty, texts } => {
+                let (cx, splat) = (self.cx, texts.len() == 1);
+                let one = |p: &mut Self, index: usize| p.quoted(cx.text(texts[index]));
+                let shape = cx.shape(*ty).unwrap_or(&[]);
+                self.dense_attr(*ty, splat, |p| p.nested(shape, splat, one));
+            }
+            other => unreachable!("{other:?} is written elsewhere"),
+        }
+    }
+    fn dense_attr(&mut self, ty: Type, splat: bool, write: impl FnOnce(&mut Self)) {
+        if self.is_elided(ty, splat) {
+            return self.text("dense_resource<__elided__>");
+        }
+        self.text("dense<");
+        write(self);
+        self.text(">");
+    }
+    fn distinct_attr(&mut self, id: u64, value: Attr) {
+        let next = self.distinct.len();
+        let number = *self.distinct.entry(id).or_insert(next);
+        self.show(format_args!("distinct[{number}]<"));
+        if value != Attr::UNIT {
+            self.attr(value);
+        }
+        self.text(">");
+    }
+    fn strided(&mut self, offset: i64, strides: &[i64]) {
+        self.text("strided<[");
+        self.list(strides, |p, &stride| p.size(stride));
+        self.text("]");
+        if offset != 0 {
+            self.text(", offset: ");
+            self.size(offset);
+        }
+        self.text(">");
+    }
+    /// Writes something to a text of its own.
+    fn apart(&mut self, write: impl FnOnce(&mut Self)) -> String {
+        let before = std::mem::take(&mut self.out);
+        write(self);
+        std::mem::replace(&mut self.out, before)
+    }
+    fn params(&mut self, name: &str, params: &Params) {
+        self.text(name);
+        if params.iter().any(Option::is_some) {
+            self.text("<");
+            self.list(params.iter().flatten(), |p, &param| p.attr(param));
+            self.text(">");
+        }
+    }
+    /// Writes `#dialect.text` or, if the text isn't a name with an optional `<...>`,
+    /// `#dialect<text>`.
+    fn dialect_symbol(&mut self, mark: char, dialect: &str, text: &str) {
+        self.out.push(mark);
+        self.text(dialect);
+        let is_name = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '_';
+        let rest = text.trim_start_matches(is_name);
+        let simple = text.starts_with(|c: char| c.is_ascii_alphabetic())
+            && (rest.is_empty() || (rest.starts_with('<') && rest.ends_with('>')));
+        if simple {
+            self.show(format_args!(".{text}"));
+        } else {
+            self.show(format_args!("<{text}>"));
+        }
+    }
+    fn dict(&mut self, entries: &[(Str, Attr)]) {
+        self.text("{");
+        self.list(entries, |p, &(name, value)| {
+            write_name(&mut p.out, p.cx.text(name));
+            if value != Attr::UNIT {
+                p.text(" = ");
+                p.attr(value);
+            }
+        });
+        self.text("}");
+    }
+    /// Writes ` {...}` with the entries that aren't left out, and nothing if there are none.
+    pub fn optional_dict(&mut self, entries: &[(Str, Attr)], keyword: bool, leave_out: &[&str]) {
+        let cx = self.cx;
+        let shown: Vec<_> =
+            entries.iter().filter(|e| !leave_out.contains(&cx.text(e.0))).copied().collect();
+        if shown.is_empty() {
+            return;
+        }
+        if self.collector.is_some() {
+            shown.into_iter().for_each(|entry| self.attr(entry.1));
+            return;
+        }
+        self.text(if keyword { " attributes " } else { " " });
+        self.dict(&shown);
+    }
+    fn int(&mut self, value: &Int, ty: Type) {
+        match self.cx.type_data(ty) {
+            TypeData::Integer { width: 1, .. } => {
+                self.text(if value.is_zero() { "false" } else { "true" });
+            }
+            TypeData::Integer { sign: Sign::Unsigned, .. } => self.show(value.unsigned()),
+            _ => self.show(value.signed()),
+        }
+    }
+    /// An `si1` alone is written as a number, unlike one in a `dense`.
+    fn int_attr(&mut self, value: &Int, ty: Type) {
+        match self.cx.type_data(ty) {
+            TypeData::Integer { sign: Sign::Unsigned, .. } => self.show(value.unsigned()),
+            _ => self.show(value.signed()),
+        }
+    }
+
+    // ---- Elements -------------------------------------------------------------------------------
+
+    /// How many bytes an element takes in a `dense` attribute.
+    fn element_bytes(&self, ty: Type) -> usize {
+        element_size(self.cx, self.cx.scalar_type(ty)).unwrap_or(1)
+    }
+    fn is_elided(&self, ty: Type, splat: bool) -> bool {
+        let limit = self.options.elide_elements_over;
+        !splat && limit.is_some_and(|limit| element_count(self.cx, ty) > limit)
+    }
+    fn dense_array(&mut self, element: Type, count: usize, bytes: &[u8]) {
+        self.text("array<");
+        self.ty(element);
+        if let Some(size) = bytes.len().checked_div(count) {
+            self.text(": ");
+            self.list(0..count, |p, at| p.element(element, &bytes[at * size..][..size]));
+        }
+        self.text(">");
+    }
+    fn dense(&mut self, ty: Type, bytes: &[u8], allow_hex: bool) {
+        let element = self.cx.scalar_type(ty);
+        let size = self.element_bytes(ty);
+        let splat = bytes.len() == size;
+        let limit = self.options.hex_elements_over.filter(|_| allow_hex && !splat);
+        if limit.is_some_and(|limit| element_count(self.cx, ty) > limit) {
+            self.text("\"0x");
+            for byte in bytes {
+                self.show(format_args!("{byte:02X}"));
+            }
+            self.text("\"");
+            return;
+        }
+        let shape = self.cx.shape(ty).unwrap_or(&[]);
+        self.nested(shape, splat, |p, at| p.element(element, &bytes[at * size..][..size]));
+    }
+    fn element(&mut self, ty: Type, bytes: &[u8]) {
+        match self.cx.type_data(ty) {
+            TypeData::Complex(part) => {
+                let (real, imaginary) = bytes.split_at(bytes.len() / 2);
+                self.text("(");
+                self.element(*part, real);
+                self.text(",");
+                self.element(*part, imaginary);
+                self.text(")");
+            }
+            TypeData::Float(kind) => {
+                let bits = Int::from_bytes(kind.bits(), bytes).low_u128();
+                self.text(&Float::from_bits(*kind, bits).text().0);
+            }
+            _ => self.int(&Int::from_bytes(self.cx.width(ty).unwrap_or(64), bytes), ty),
+        }
+    }
+    /// Writes elements in the brackets of a shape. One element that stands for all has none.
+    fn nested(&mut self, shape: &[i64], splat: bool, mut each: impl FnMut(&mut Self, usize)) {
+        if splat {
+            each(self, 0);
+            return;
+        }
+        for at in 0..count(shape) {
+            // How many dimensions begin at this element, and how many end after it.
+            let (mut step, mut begin, mut end) = (1, 0, 0);
+            for size in shape.iter().rev() {
+                step *= usize::try_from(*size).unwrap_or(1);
+                begin += usize::from(at % step == 0);
+                end += usize::from((at + 1) % step == 0);
+            }
+            if at > 0 {
+                self.text(", ");
+            }
+            self.out.extend(std::iter::repeat_n('[', begin));
+            each(self, at);
+            self.out.extend(std::iter::repeat_n(']', end));
+        }
+    }
+    fn sparse(&mut self, indices: Attr, values: Attr) {
+        let cx = self.cx;
+        let (AttrData::Dense { ty, bytes }, values) = (cx.attr_data(indices), cx.attr_data(values))
+        else {
+            return;
+        };
+        let elided = match values {
+            AttrData::Dense { ty, bytes } => {
+                self.is_elided(*ty, bytes.len() == self.element_bytes(*ty))
+            }
+            AttrData::DenseStrings { ty, texts } => self.is_elided(*ty, texts.len() == 1),
+            _ => false,
+        };
+        if elided || self.is_elided(*ty, bytes.len() == self.element_bytes(*ty)) {
+            self.text("dense_resource<__elided__>");
+            return;
+        }
+        self.text("sparse<");
+        if element_count(cx, *ty) != 0 {
+            self.dense(*ty, bytes, false);
+            self.text(", ");
+            match values {
+                AttrData::Dense { ty, bytes } => self.dense(*ty, bytes, true),
+                AttrData::DenseStrings { ty, texts } => {
+                    let one = |p: &mut Self, index: usize| p.quoted(cx.text(texts[index]));
+                    self.nested(cx.shape(*ty).unwrap_or(&[]), texts.len() == 1, one);
+                }
+                _ => {}
+            }
+        }
+        self.text(">");
+    }
+
+    // ---- Locations ------------------------------------------------------------------------------
+
+    /// Writes ` loc(...)`, if locations are asked for.
+    pub fn trailing_loc(&mut self, loc: Loc, may_alias: bool) {
+        if !self.options.locations {
+            return;
+        }
+        let attr = loc.to_attr(self.cx);
+        if self.collector.is_some() {
+            self.collect(Item::Attr(attr), false, TypeSuffix::Write);
+            return;
+        }
+        self.text(" ");
+        let Some(location) = self.cx.location(attr) else { return };
+        if self.options.pretty_locations
+            || !may_alias
+            || self.aliases.get(Item::Attr(attr)).is_none()
+        {
+            self.location(location);
+        } else {
+            self.text("loc(");
+            self.alias(Item::Attr(attr));
+            self.text(")");
+        }
+    }
+    fn location(&mut self, location: &Location) {
+        if self.options.pretty_locations {
+            self.location_parts(location);
+        } else {
+            self.text("loc(");
+            self.location_parts(location);
+            self.text(")");
+        }
+    }
+    fn inner_location(&mut self, attr: Attr) {
+        if !self.alias(Item::Attr(attr))
+            && let Some(location) = self.cx.location(attr)
+        {
+            self.location_parts(location);
+        }
+    }
+    fn location_parts(&mut self, location: &Location) {
+        let (cx, pretty) = (self.cx, self.options.pretty_locations);
+        match location {
+            Location::Unknown => self.text(if pretty { "[unknown]" } else { "unknown" }),
+            Location::File { name, start, end } => {
+                if pretty {
+                    self.text(cx.text(*name))
+                } else {
+                    self.quoted(cx.text(*name))
+                }
+                self.file_range(*start, *end);
+            }
+            Location::Name { name, child } => {
+                self.quoted(cx.text(*name));
+                if *child != Attr::UNKNOWN {
+                    self.text("(");
+                    self.inner_location(*child);
+                    self.text(")");
+                }
+            }
+            Location::CallSite { callee, caller } => self.call_site(*callee, *caller),
+            Location::Fused { parts, metadata } => {
+                if !pretty {
+                    self.text("fused");
+                }
+                if let Some(metadata) = metadata {
+                    self.text("<");
+                    self.attr(*metadata);
+                    self.text(">");
+                }
+                self.text("[");
+                self.list(parts, |p, &part| p.inner_location(part));
+                self.text("]");
+            }
+        }
+    }
+
+    fn file_range(&mut self, start: (u32, u32), end: (u32, u32)) {
+        self.show(format_args!(":{}:{}", start.0, start.1));
+        if start.0 != end.0 {
+            self.show(format_args!(" to {}:{}", end.0, end.1));
+        } else if start.1 != end.1 {
+            self.show(format_args!(" to :{}", end.1));
+        }
+    }
+    fn call_site(&mut self, callee: Attr, caller: Attr) {
+        let (cx, pretty) = (self.cx, self.options.pretty_locations);
+        if !pretty {
+            self.text("callsite(");
+        }
+        self.inner_location(callee);
+        let named = matches!(cx.location(callee), Some(Location::Name { .. }))
+            && matches!(cx.location(caller), Some(Location::File { .. }));
+        if pretty && !named {
+            self.new_line();
+        }
+        self.text(" at ");
+        self.inner_location(caller);
+        if !pretty {
+            self.text(")");
+        }
+    }
+
+    // ---- Types ----------------------------------------------------------------------------------
+
+    /// Writes a type.
+    pub fn ty(&mut self, ty: Type) {
+        if self.collector.is_some() {
+            self.collect(Item::Type(ty), false, TypeSuffix::Write);
+        } else if !self.alias(Item::Type(ty)) {
+            self.type_in_full(ty);
+        }
+    }
+    /// Writes types with a comma between them.
+    pub fn types(&mut self, types: impl IntoIterator<Item = Type>) {
+        self.list(types, |p, ty| p.ty(ty));
+    }
+    /// Writes `(inputs) -> results`.
+    pub fn function_type(
+        &mut self,
+        inputs: impl IntoIterator<Item = Type>,
+        results: impl ExactSizeIterator<Item = Type> + Clone,
+    ) {
+        self.text("(");
+        self.types(inputs);
+        self.text(") -> ");
+        let first = results.clone().next();
+        let is_function = |ty| matches!(self.cx.type_data(ty), TypeData::Function { .. });
+        match first {
+            Some(ty) if results.len() == 1 && !is_function(ty) => self.ty(ty),
+            _ => {
+                self.text("(");
+                self.types(results);
+                self.text(")");
+            }
+        }
+    }
+    fn dimensions(&mut self, shape: &[i64]) {
+        for &size in shape {
+            self.size(size);
+            self.text("x");
+        }
+    }
+    fn after_comma(&mut self, attr: Option<Attr>, suffix: TypeSuffix) {
+        if let Some(attr) = attr {
+            self.text(", ");
+            self.attr_with(attr, suffix);
+        }
+    }
+    fn type_in_full(&mut self, ty: Type) {
+        let cx = self.cx;
+        match cx.type_data(ty) {
+            TypeData::Index => self.text("index"),
+            TypeData::None => self.text("none"),
+            TypeData::Token => self.text("token"),
+            TypeData::Integer { width, sign } => {
+                self.text(match sign {
+                    Sign::None => "i",
+                    Sign::Signed => "si",
+                    Sign::Unsigned => "ui",
+                });
+                self.show(width);
+            }
+            TypeData::Float(kind) => self.text(kind.name()),
+            TypeData::Complex(element) => {
+                self.text("complex<");
+                self.ty(*element);
+                self.text(">");
+            }
+            TypeData::Opaque { dialect, text } => {
+                self.dialect_symbol('!', cx.text(*dialect), cx.text(*text));
+            }
+            TypeData::Dialect { definition, params } => {
+                let (dialect, def) = cx.type_def(*definition);
+                let text = self.apart(|p| p.params(&def.name, params));
+                self.dialect_symbol('!', &dialect.name, &text);
+            }
+            _ => self.compound_type(ty),
+        }
+    }
+    fn compound_type(&mut self, ty: Type) {
+        match self.cx.type_data(ty) {
+            TypeData::Function { inputs, results } => {
+                self.function_type(inputs.iter().copied(), results.iter().copied());
+            }
+            TypeData::Tuple(items) => {
+                self.text("tuple<");
+                self.types(items.iter().copied());
+                self.text(">");
+            }
+            TypeData::Vector { shape, scalable, element } => {
+                self.text("vector<");
+                for (size, scalable) in shape.iter().zip(scalable) {
+                    let (open, close) = if *scalable { ("[", "]") } else { ("", "") };
+                    self.show(format_args!("{open}{size}{close}x"));
+                }
+                self.ty(*element);
+                self.text(">");
+            }
+            _ => {
+                self.shaped_type(ty);
+                self.text(">");
+            }
+        }
+    }
+    /// Writes a tensor or memref up to its last bracket.
+    fn shaped_type(&mut self, ty: Type) {
+        let cx = self.cx;
+        match cx.type_data(ty) {
+            TypeData::Tensor { shape, element, encoding } => {
+                self.text("tensor<");
+                self.dimensions(shape);
+                self.ty(*element);
+                self.after_comma(*encoding, TypeSuffix::Write);
+            }
+            TypeData::UnrankedTensor { element } => {
+                self.text("tensor<*x");
+                self.ty(*element);
+            }
+            TypeData::MemRef { shape, element, layout, space } => {
+                self.text("memref<");
+                self.dimensions(shape);
+                self.ty(*element);
+                let layout = Some(*layout).filter(|&layout| !is_identity(cx, layout));
+                self.after_comma(layout, TypeSuffix::WriteUnlessUsual);
+                self.after_comma(*space, TypeSuffix::WriteUnlessUsual);
+            }
+            TypeData::UnrankedMemRef { element, space } => {
+                self.text("memref<*x");
+                self.ty(*element);
+                self.after_comma(*space, TypeSuffix::WriteUnlessUsual);
+            }
+            other => unreachable!("{other:?} is written elsewhere"),
+        }
+    }
+
+    // ---- Operations -----------------------------------------------------------------------------
+
+    /// Writes `%name`.
+    pub fn value(&mut self, value: ValueId) {
+        self.value_part(value, true);
+    }
+    /// Writes values with a comma between them.
+    pub fn values(&mut self, values: impl IntoIterator<Item = ValueId>) {
+        self.list(values, |p, value| p.value(value));
+    }
+    fn value_part(&mut self, value: ValueId, with_number: bool) {
+        if self.collector.is_some() {
+            return;
+        }
+        let Some(body) = self.body else { return };
+        let (head, number) = named_result(body, value);
+        match self.names.value(body, head) {
+            Some(ValueName::Number(number)) => {
+                let _ = write!(self.out, "%{number}");
+            }
+            Some(ValueName::Text(name)) => {
+                let _ = write!(self.out, "%{name}");
+            }
+            None => self.text("<<UNKNOWN SSA VALUE>>"),
+        }
+        if let Some(number) = number.filter(|_| with_number) {
+            self.show(format_args!("#{number}"));
+        }
+    }
+    /// Writes `^name`.
+    pub fn block_name(&mut self, block: BlockId) {
+        let number = self.body.and_then(|body| self.names.block(body, block));
+        match number {
+            Some(number) => self.show(format_args!("^bb{number}")),
+            None => self.text("INVALIDBLOCK"),
+        }
+    }
+    /// Writes a line: the results, the operation, and where it came from.
+    fn full_op(&mut self, body: &'a Body, id: OpId) {
+        let around = self.body.replace(body);
+        self.spaces();
+        let count = body.result_count(id);
+        if count > 0 {
+            self.value_part(body.result(id, 0), false);
+            if count > 1 {
+                self.show(format_args!(":{count}"));
+            }
+            self.text(" = ");
+        }
+        let op = body.op(id);
+        self.body = Some(op.body);
+        self.op(op);
+        self.body = Some(body);
+        self.trailing_loc(op.loc(), true);
+        if self.options.value_users {
+            self.op_users(body, id);
+        }
+        self.body = around;
+    }
+    fn op(&mut self, op: OpRef<'a>) {
+        if !self.options.generic
+            && let Some(print) = op.def(self.cx).and_then(|def| def.print.as_ref())
+        {
+            let name = self.cx.op_name(op.name());
+            let default = self.default_dialects.last().copied().unwrap_or("");
+            let short = name.strip_prefix(default).and_then(|rest| rest.strip_prefix('.'));
+            self.text(short.filter(|rest| !rest.contains('.')).unwrap_or(name));
+            print(self, op);
+        } else {
+            self.quoted(self.cx.op_name(op.name()));
+            self.generic_op(op);
+        }
+    }
+    /// Writes an operation in the generic form, without its name.
+    pub fn generic_op(&mut self, op: OpRef<'a>) {
+        self.text("(");
+        self.values(op.operands());
+        self.text(")");
+        if !op.successors().is_empty() {
+            self.text("[");
+            self.list(op.successors(), |p, &block| p.block_name(block));
+            self.text("]");
+        }
+        if let Some(properties) = op.body.properties(op.id) {
+            self.text(" <");
+            self.attr(properties);
+            self.text(">");
+        }
+        if !op.regions().is_empty() {
+            self.text(" (");
+            self.list(op.regions(), |p, &region| p.region(region, true, true, true));
+            self.text(")");
+        }
+        self.optional_dict(self.cx.entries(op.body.attrs(op.id)), false, &[]);
+        self.text(" : ");
+        self.function_type(op.operand_types(), op.result_types());
+    }
+    /// Writes a region. The entry block's arguments, the last operation of the entry block, and the
+    /// name of an entry block without operations can be left out.
+    pub fn region(
+        &mut self,
+        region: RegionId,
+        entry_args: bool,
+        terminators: bool,
+        name_empty_entry: bool,
+    ) {
+        let Some(body) = self.body else { return };
+        if self.collector.is_some() {
+            if !self.options.skip_regions {
+                self.collect_region(body, region, entry_args);
+            }
+            return;
+        }
+        if self.options.skip_regions {
+            self.text("{...}");
+            return;
+        }
+        self.text("{\n");
+        let owner = OpRef { body, id: body.owner(region) };
+        let own = owner.def(self.cx).is_some_and(|def| def.has(Trait::DefaultDialect));
+        let dialect = self.cx.op_name(owner.name()).split('.').next().filter(|_| own);
+        self.default_dialects.push(dialect.unwrap_or(""));
+        let predecessors = body.predecessors(region);
+        for (index, block) in body.region_blocks(region).enumerate() {
+            let is_entry = index == 0;
+            let named = (name_empty_entry && body.first_op(block).is_none())
+                || (entry_args && !body.args(block).is_empty());
+            if !is_entry || named {
+                let before = predecessors.get(&block).map_or(&[][..], |all| all);
+                self.block_head(body, block, is_entry, before);
+            }
+            self.block_ops(body, block, terminators || !is_entry);
+        }
+        self.default_dialects.pop();
+        self.spaces();
+        self.text("}");
+    }
+    fn block_head(&mut self, body: &'a Body, block: BlockId, is_entry: bool, before: &[BlockId]) {
+        self.spaces();
+        self.block_name(block);
+        if !body.args(block).is_empty() {
+            self.text("(");
+            self.list(body.args(block).iter().enumerate(), |p, (index, &arg)| {
+                p.value(arg);
+                p.text(": ");
+                p.ty(body.type_of(arg));
+                p.trailing_loc(body.arg_loc(block, index), false);
+            });
+            self.text(")");
+        }
+        self.text(":");
+        match before {
+            [] if is_entry => {}
+            [] => self.text("  // no predecessors"),
+            [one] => {
+                self.text("  // pred: ");
+                self.block_name(*one);
+            }
+            several => {
+                self.show(format_args!("  // {} preds: ", several.len()));
+                let mut sorted = several.to_vec();
+                sorted.sort_by_key(|&block| self.names.block(body, block));
+                self.list(sorted, Self::block_name);
+            }
+        }
+        self.new_line();
+    }
+    fn block_ops(&mut self, body: &'a Body, block: BlockId, terminator: bool) {
+        self.indent += 2;
+        if self.options.value_users {
+            for &arg in body.args(block) {
+                self.spaces();
+                self.arg_users(body, arg);
+            }
+        }
+        for op in body.block_ops(block) {
+            let ends = |op| {
+                let def = body.op(op).def(self.cx);
+                def.is_some_and(|def| def.has(Trait::Terminator))
+            };
+            if !terminator && body.next(op).is_none() && ends(op) {
+                break;
+            }
+            self.full_op(body, op);
+            self.new_line();
+        }
+        self.indent -= 2;
+    }
+
+    // ---- Comments about users -------------------------------------------------------------------
+
+    fn op_users(&mut self, body: &Body, op: OpId) {
+        let count = body.result_count(op);
+        if count == 0 {
+            if body.operand_count(op) > 0 {
+                self.text(" // id: ");
+                self.op_number(body, op);
+            }
+            return;
+        }
+        if body.all_unused(op) {
+            self.text(" // unused");
+            return;
+        }
+        let mut users: Vec<_> =
+            body.results(op).flat_map(|value| body.uses(value)).map(|(user, _)| user).collect();
+        users.sort_unstable();
+        users.dedup();
+        let results: usize = users.iter().map(|&user| body.result_count(user)).sum();
+        let one = results <= 1 && users.len() <= 1 && count == 1;
+        self.text(if one { " // user: " } else { " // users: " });
+        self.list(body.results(op), |p, value| {
+            let (open, close) = if count > 1 { ("(", ")") } else { ("", "") };
+            p.text(open);
+            p.users(body, value);
+            p.text(close);
+        });
+    }
+    fn arg_users(&mut self, body: &Body, arg: ValueId) {
+        self.text("// ");
+        self.value(arg);
+        if body.is_unused(arg) {
+            self.text(" is unused");
+        } else {
+            self.text(" is used by ");
+            self.users(body, arg);
+        }
+        self.new_line();
+    }
+    fn users(&mut self, body: &Body, value: ValueId) {
+        if body.is_unused(value) {
+            self.text("unused");
+        }
+        let mut seen = Vec::new();
+        for (user, _) in body.uses(value) {
+            if seen.contains(&user) {
+                continue;
+            }
+            if !seen.is_empty() {
+                self.text(", ");
+            }
+            seen.push(user);
+            if body.result_count(user) == 0 {
+                self.op_number(body, user);
+            } else {
+                self.values(body.results(user));
+            }
+        }
+    }
+    fn op_number(&mut self, body: &Body, op: OpId) {
+        match self.names.op(body, op) {
+            Some(number) => self.show(format_args!("%{number}")),
+            None => self.text("<<UNKNOWN OPERATION>>"),
+        }
+    }
+}
+
+/// How many elements a type with a known shape has.
+pub(super) fn element_count(cx: &Context, ty: Type) -> usize {
+    count(cx.shape(ty).unwrap_or(&[]))
+}
+
+fn count(shape: &[i64]) -> usize {
+    let sizes = shape.iter().map(|&size| usize::try_from(size).unwrap_or(0));
+    // A size of zero makes the whole empty, however large the others are.
+    if shape.contains(&0) { 0 } else { sizes.fold(1, usize::saturating_mul) }
+}
+
+/// How many bytes an element takes in a `dense` attribute, if the type can be in one.
+pub(super) fn element_size(cx: &Context, element: Type) -> Option<usize> {
+    if let TypeData::Complex(part) = cx.type_data(element) {
+        return Some(element_size(cx, *part)? * 2);
+    }
+    cx.width(element).map(|width| width.div_ceil(8) as usize)
+}

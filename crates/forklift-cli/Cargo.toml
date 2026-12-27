@@ -1,0 +1,19 @@
+[package]
+name = "forklift-cli"
+description = "The forklift command: MLIR's tools in Rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "forklift"
+path = "src/main.rs"
+
+[dependencies]
+forklift-ir.workspace = true
+regex.workspace = true
+
+[lints]
+workspace = true

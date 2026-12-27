@@ -1,5 +1,5 @@
-"""Say what this package does in one line."""
+"""Read, check, change and print MLIR modules."""
 
-from forklift._native import greet
+from forklift._native import ForkliftError, Module
 
-__all__ = ["greet"]
+__all__ = ["ForkliftError", "Module"]

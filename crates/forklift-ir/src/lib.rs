@@ -1,11 +1,18 @@
-//! The work itself, in plain Rust that knows nothing of Python.
+//! The core of Forklift: the IR, its checks and its text.
 
-/// Returns a greeting for this name.
-///
-/// ```
-/// assert_eq!(forklift_ir::greet("Ada"), "Hello, Ada!");
-/// ```
-#[must_use]
-pub fn greet(name: &str) -> String {
-    format!("Hello, {name}!")
-}
+pub mod affine;
+pub mod body;
+pub mod builtin;
+pub mod context;
+pub mod data;
+pub mod dialect;
+pub mod dominance;
+pub mod float;
+pub mod ids;
+pub mod int;
+pub mod location;
+mod store;
+pub mod text;
+pub mod verify;
+
+pub use context::Context;

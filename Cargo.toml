@@ -11,7 +11,21 @@ publish = false
 
 [workspace.dependencies]
 forklift-ir = { path = "crates/forklift-ir" }
+hashbrown = { version = "0.17", default-features = false, features = ["inline-more"] }
+num-bigint = "0.4"
+proptest = "1.12"
 pyo3 = { version = "0.30.1", features = ["abi3-py311"] }
+regex = "1"
+rustc-hash = "2"
+rustc_apfloat = "0.2.3"
+smallvec = "1"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
