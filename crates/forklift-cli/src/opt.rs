@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use forklift_ir::Context;
 use forklift_ir::body::{Body, OpRef};
-use forklift_ir::location::{Diagnostic, Loc, Severity};
-use forklift_ir::text::{PrintOptions, bytes_to_text, parse, print_op, text_to_bytes};
+use forklift_ir::location::{Diagnostic, Severity};
+use forklift_ir::text::{PrintOptions, bytes_to_text, parse, parse_file, print_op, text_to_bytes};
 use forklift_ir::verify::verify;
 
 use crate::expected::Expected;
@@ -229,11 +229,14 @@ impl Tool<'_> {
     fn module(&self, cx: &Context, part: Range<usize>) -> Result<String, Vec<Diagnostic>> {
         let config = self.config;
         let source = cx.add_source(self.name, &self.text);
-        let mut body = parse(cx, source, part)?;
-        if config.explicit_module {
-            body = only_op(cx, body)?;
-        }
-        let root = body.op(body.root());
+        let body;
+        let root = if config.explicit_module {
+            body = parse_file(cx, source, part)?;
+            only_op(&body)?
+        } else {
+            body = parse(cx, source, part)?;
+            body.op(body.root())
+        };
         if !config.skip_verify_on_parsing {
             verify(cx, root).map_err(|error| vec![*error])?;
         }
@@ -245,9 +248,16 @@ impl Tool<'_> {
 }
 
 /// Without the module that the reader puts around a file, there has to be one operation.
-fn only_op(cx: &Context, body: Body) -> Result<Body, Vec<Diagnostic>> {
-    let _ = (cx, body);
-    Err(vec![*Diagnostic::error(Loc::UNKNOWN, "-no-implicit-module isn't supported yet")])
+fn only_op<'a>(file: &'a Body) -> Result<OpRef<'a>, Vec<Diagnostic>> {
+    let root = file.op(file.root());
+    let block = file.single_block(root.regions()[0]);
+    let ops: Vec<_> = block.iter().flat_map(|&block| file.block_ops(block)).collect();
+    if let [only] = ops[..] {
+        return Ok(file.op(only));
+    }
+    let count = ops.len();
+    let message = format!("source must contain a single top-level operation, found: {count}");
+    Err(vec![*Diagnostic::error(root.loc(), message)])
 }
 
 /// Prints a module, reads it back, and compares the two.

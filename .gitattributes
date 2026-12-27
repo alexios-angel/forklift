@@ -4,3 +4,4 @@
 # The files from LLVM have to stay as they are, some with Windows line ends.
 tests/mlir/** -text
 tests/llvm/** -text
+tests/generic/** -text

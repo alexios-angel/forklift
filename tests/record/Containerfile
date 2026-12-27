@@ -1,0 +1,6 @@
+# The real MLIR, to record what it prints. Nothing else needs it.
+FROM docker.io/mambaorg/micromamba:2.3.2
+RUN micromamba install -y -n base -c conda-forge mlir=23.1.4 llvm-tools=23.1.4 \
+    && micromamba clean -ay
+ENV PATH=/opt/conda/bin:/usr/bin:/bin
+ENTRYPOINT []

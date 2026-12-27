@@ -25,4 +25,5 @@ Files copied unchanged from the LLVM Project, release 23.1.4 (licence: tests/LLV
 
   tests/mlir                              mlir/test
   tests/llvm                              llvm/test
+  tests/generic                           made from mlir/test by mlir-opt
   The files lit.toml, not-covered.txt and failing.txt in there are Forklift's own.

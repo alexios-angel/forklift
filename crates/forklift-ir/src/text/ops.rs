@@ -94,6 +94,24 @@ pub struct OpReader<'a> {
 /// # Errors
 /// What is wrong with the text. The module isn't checked beyond that.
 pub fn parse(cx: &Context, source: u32, part: Range<usize>) -> Result<Body, Vec<Diagnostic>> {
+    let mut file = parse_file(cx, source, part)?;
+    // A file with one module is that module.
+    let block = file.entry(file.regions(file.root())[0]);
+    if let Some(only) = block.and_then(|block| file.first_op(block))
+        && file.next(only).is_none()
+        && file.name(only) == file.name(file.root())
+        && let Some(child) = file.take_child(only)
+    {
+        return Ok(*child);
+    }
+    Ok(file)
+}
+
+/// Reads a file as [`parse`] does, but always puts a module around what is in it.
+///
+/// # Errors
+/// What is wrong with the text.
+pub fn parse_file(cx: &Context, source: u32, part: Range<usize>) -> Result<Body, Vec<Diagnostic>> {
     if u32::try_from(cx.source(source).text.len()).is_err() {
         let message = "a source of 4 GB or more isn't supported";
         return Err(vec![*Diagnostic::error(Loc::UNKNOWN, message)]);
@@ -158,15 +176,7 @@ impl<'a> OpReader<'a> {
         }
         self.resolve_late_locs().map_err(|error| vec![*error])?;
         self.close_scope()?;
-        let (_, mut body) = self.bodies.pop().expect("the body made above");
-        // A file with one module is that module.
-        if let Some(only) = body.first_op(block).filter(|&op| body.next(op).is_none())
-            && body.name(only) == module
-            && let Some(child) = body.take_child(only)
-        {
-            return Ok(*child);
-        }
-        Ok(body)
+        Ok(self.bodies.pop().expect("the body made above").1)
     }
     fn attr_alias(&mut self) -> Checked {
         let name = &self.text.spelling()[1..];

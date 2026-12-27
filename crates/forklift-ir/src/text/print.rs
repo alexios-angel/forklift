@@ -466,7 +466,8 @@ impl<'a> Printer<'a> {
         let rest = text.trim_start_matches(is_name);
         let simple = text.starts_with(|c: char| c.is_ascii_alphabetic())
             && (rest.is_empty() || (rest.starts_with('<') && rest.ends_with('>')));
-        if simple {
+        // MLIR writes `<a->` for the text `a-`, and then can't read it: `->` is an arrow.
+        if simple || text.ends_with('-') {
             self.show(format_args!(".{text}"));
         } else {
             self.show(format_args!("<{text}>"));
