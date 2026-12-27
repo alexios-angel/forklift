@@ -56,6 +56,38 @@ impl Brackets {
     }
 }
 
+/// Reads the text of a type and nothing else.
+///
+/// # Errors
+/// What is wrong with the text.
+pub fn parse_type(cx: &Context, text: &str) -> Checked<Type> {
+    parse_all(cx, text, Reader::ty)
+}
+
+/// Reads the text of an attribute and nothing else.
+///
+/// # Errors
+/// What is wrong with the text.
+pub fn parse_attr(cx: &Context, text: &str) -> Checked<Attr> {
+    parse_all(cx, text, Reader::attr)
+}
+
+fn parse_all<'a, T>(
+    cx: &'a Context,
+    text: &str,
+    read: impl FnOnce(&mut Reader<'a>) -> Checked<T>,
+) -> Checked<T> {
+    if u32::try_from(text.len()).is_err() {
+        return Err(Diagnostic::error(Loc::UNKNOWN, "a text of 4 GB or more isn't supported"));
+    }
+    let mut reader = Reader::new(cx, cx.add_source("<string>", text), 0..text.len());
+    let result = read(&mut reader)?;
+    if reader.token.kind != Kind::End {
+        return reader.fail("expected the end of the text");
+    }
+    Ok(result)
+}
+
 impl<'a> Reader<'a> {
     pub(super) fn new(cx: &'a Context, source: u32, part: Range<usize>) -> Self {
         let mut lexer = Lexer::new(&cx.source(source).text[..part.end], part.start);

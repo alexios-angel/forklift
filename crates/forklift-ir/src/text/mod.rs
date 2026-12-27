@@ -13,7 +13,7 @@ pub use lex::{Kind, Token};
 pub use ops::{OpReader, Operand, ParsedOp, parse};
 pub(crate) use print::show_op;
 pub use print::{PrintOptions, Printer, print_op};
-pub use read::{Brackets, Reader};
+pub use read::{Brackets, Reader, parse_attr, parse_type};
 
 /// Private characters that stand for bytes which aren't UTF-8, as Python's `surrogateescape` does.
 /// MLIR's strings hold any bytes, and ours have to be text.
