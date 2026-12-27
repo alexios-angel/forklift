@@ -3,6 +3,9 @@
 cargo fmt --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace --quiet
+cargo build --locked --release --quiet -p forklift-cli
+target/release/forklift lit tests/llvm
+target/release/forklift lit --failing tests/mlir/failing.txt tests/mlir
 uv run --locked ruff format --check
 uv run --locked ruff check
 uv run --locked ty check

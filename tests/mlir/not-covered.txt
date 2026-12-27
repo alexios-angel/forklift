@@ -1,0 +1,473 @@
+Analysis/DataFlow/integer-divisibility.mlir: later stage: affine dialect
+Analysis/DataFlow/test-liveness-analysis.mlir: later stage: affine dialect
+Analysis/test-alias-analysis.mlir: later stage: affine dialect
+Analysis/test-match-reduction.mlir: later stage: affine, linalg, tensor dialects
+Bytecode/bytecode_callback_with_spirv_and_custom_attr.mlir: never covered: spirv dialect
+Conversion/AMDGPUToROCDL/8-bit-floats-ocp.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/8-bit-floats.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/amdgpu-to-rocdl.mlir: never covered: amdgpu, gpu dialects
+Conversion/AMDGPUToROCDL/dot-gfx11.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/dot-gfx12.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/dot-gfx9.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/dot-invalid.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/dpp.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/gfx1250.mlir: never covered: amdgpu, gpu dialects
+Conversion/AMDGPUToROCDL/global-prefetch.mlir: never covered: amdgpu, gpu dialects
+Conversion/AMDGPUToROCDL/global_transpose_load.mlir: never covered: amdgpu, gpu dialects
+Conversion/AMDGPUToROCDL/load_lds-gfx950.mlir: never covered: amdgpu, gpu dialects
+Conversion/AMDGPUToROCDL/load_lds.mlir: never covered: amdgpu, gpu dialects
+Conversion/AMDGPUToROCDL/memory_counter_wait.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/memory_counter_wait_tensor.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/memory_counter_wait_unsupported.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/mfma-gfx950.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/mfma.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/packed-ext.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/packed-trunc.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/permlane-var.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/permlane.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/sparse-mfma-gfx950.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/sparse-mfma.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/swizzle.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/swmmac-gfx12.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/swmmac-gfx1250.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/transpose_load.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/transpose_load_gfx1250.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/transpose_load_gfx1250_invalid.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/transpose_load_gfx950_invalid.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/transpose_load_reject.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/wmma-gfx11.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/wmma-gfx12.mlir: never covered: amdgpu dialect
+Conversion/AMDGPUToROCDL/wmma-gfx1250.mlir: never covered: amdgpu dialect
+Conversion/AffineToStandard/lower-affine-gpu.mlir: never covered: gpu dialect
+Conversion/AffineToStandard/lower-affine-invalid.mlir: later stage: affine dialect
+Conversion/AffineToStandard/lower-affine-to-vector.mlir: later stage: affine dialect
+Conversion/AffineToStandard/lower-affine.mlir: later stage: affine dialect
+Conversion/AffineToStandard/no-memref.mlir: later stage: affine dialect
+Conversion/ArithAndMathToAPFloat/arith-to-apfloat.mlir: later stage: vector dialect
+Conversion/ArithToAMDGPU/scaling-extf.mlir: later stage: vector dialect
+Conversion/ArithToAMDGPU/scaling-truncf.mlir: later stage: vector dialect
+Conversion/ArithToSPIRV/arith-to-spirv-le-specific.mlir: never covered: spirv dialect
+Conversion/ArithToSPIRV/arith-to-spirv-unsupported.mlir: never covered: spirv dialect
+Conversion/ArithToSPIRV/arith-to-spirv.mlir: never covered: spirv dialect
+Conversion/ArithToSPIRV/fast-math.mlir: never covered: spirv dialect
+Conversion/ArmSMEToLLVM/arm-sme-to-llvm.mlir: never covered: arm_sme dialect
+Conversion/ArmSMEToLLVM/tile-spills-and-fills.mlir: never covered: arm_sme dialect
+Conversion/ArmSMEToLLVM/unsupported.mlir: never covered: arm_sme dialect
+Conversion/ArmSMEToSCF/arm-sme-to-scf.mlir: never covered: arm_sme dialect
+Conversion/ComplexToSPIRV/complex-to-spirv.mlir: never covered: spirv dialect
+Conversion/ControlFlowToSCF/invalid.mlir: never covered: spirv dialect
+Conversion/ControlFlowToSCF/unknown-cf-op.mlir: never covered: spirv dialect
+Conversion/ControlFlowToSPIRV/cf-ops-to-spirv.mlir: never covered: spirv dialect
+Conversion/ConvertToSPIRV/argmax-kernel.mlir: never covered: gpu, spirv dialects
+Conversion/ConvertToSPIRV/combined.mlir: later stage: vector dialect
+Conversion/ConvertToSPIRV/convert-gpu-modules-nested.mlir: never covered: gpu, spirv dialects
+Conversion/ConvertToSPIRV/convert-gpu-modules.mlir: never covered: gpu, spirv dialects
+Conversion/ConvertToSPIRV/func-signature-vector-unroll.mlir: later stage: vector dialect
+Conversion/ConvertToSPIRV/gpu.mlir: never covered: gpu, spirv dialects
+Conversion/ConvertToSPIRV/memref.mlir: never covered: spirv dialect
+Conversion/ConvertToSPIRV/vector-unroll.mlir: later stage: vector dialect
+Conversion/ConvertToSPIRV/vector.mlir: later stage: vector dialect
+Conversion/FuncToLLVM/convert-funcs.mlir: never covered: gpu dialect
+Conversion/FuncToSPIRV/func-ops-to-spirv.mlir: never covered: spirv dialect
+Conversion/FuncToSPIRV/types-to-spirv.mlir: never covered: spirv dialect
+Conversion/GPUCommon/lower-2to4-sparse-to-gpu-runtime-calls.mlir: never covered: gpu dialect
+Conversion/GPUCommon/lower-alloc-to-gpu-runtime-calls.mlir: never covered: gpu dialect
+Conversion/GPUCommon/lower-async-to-gpu-runtime-calls.mlir: never covered: gpu, nvvm dialects
+Conversion/GPUCommon/lower-global-id.mlir: never covered: gpu dialect
+Conversion/GPUCommon/lower-launch-func-bare-ptr-intersperse-size.mlir: never covered: gpu, spirv dialects
+Conversion/GPUCommon/lower-launch-func-bare-ptr-invalid.mlir: never covered: gpu dialect
+Conversion/GPUCommon/lower-launch-func-bare-ptr.mlir: never covered: gpu, nvvm dialects
+Conversion/GPUCommon/lower-launch-func-to-gpu-runtime-calls.mlir: never covered: gpu, nvvm, rocdl dialects
+Conversion/GPUCommon/lower-memcpy-to-gpu-runtime-calls.mlir: never covered: gpu dialect
+Conversion/GPUCommon/lower-memory-space-attrs.mlir: never covered: gpu dialect
+Conversion/GPUCommon/lower-memset-to-gpu-runtime-calls.mlir: never covered: gpu dialect
+Conversion/GPUCommon/lower-sparse-to-gpu-runtime-calls.mlir: never covered: gpu dialect
+Conversion/GPUCommon/lower-vector.mlir: later stage: vector dialect
+Conversion/GPUCommon/lower-wait-to-gpu-runtime-calls.mlir: never covered: gpu dialect
+Conversion/GPUCommon/memory-attrbution.mlir: never covered: gpu dialect
+Conversion/GPUCommon/memref-arg-attrs.mlir: never covered: gpu dialect
+Conversion/GPUCommon/memref-arg-noalias-attrs.mlir: never covered: gpu dialect
+Conversion/GPUCommon/memref-arg-noalias-warning.mlir: never covered: gpu dialect
+Conversion/GPUCommon/set-default-device.mlir: never covered: gpu dialect
+Conversion/GPUCommon/transfer_write.mlir: never covered: gpu dialect
+Conversion/GPUToLLVMSPV/constant-address-space.mlir: never covered: gpu dialect
+Conversion/GPUToLLVMSPV/gpu-to-llvm-spv.mlir: never covered: gpu dialect
+Conversion/GPUToLLVMSPV/printf.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/constant-address-space.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/gpu-arith-ops-to-nvvm.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/gpu-to-nvvm-32b.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/gpu-to-nvvm-debuginfo.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/gpu-to-nvvm-invalid-ballot.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/gpu-to-nvvm-invalid-dialect.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/gpu-to-nvvm-invalid-named-barrier.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/gpu-to-nvvm-target-attr.mlir: never covered: gpu, nvvm dialects
+Conversion/GPUToNVVM/gpu-to-nvvm.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/memref.mlir: never covered: gpu dialect
+Conversion/GPUToNVVM/wmma-ops-to-nvvm.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/constant-address-space.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl-barrier.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl-barriers-gfx12.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl-hip.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl-invalid-ballot.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl-invalid-dialect.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl-invalid-named-barrier.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl-named-barrier-non-const.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl-opencl.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl-subgroup-id.mlir: never covered: gpu dialect
+Conversion/GPUToROCDL/gpu-to-rocdl.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToROCDL/memref.mlir: never covered: gpu dialect
+Conversion/GPUToSPIRV/ballot.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/broadcast.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/builtins-opencl.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/builtins-vulkan.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/entry-point.mlir: never covered: gpu dialect
+Conversion/GPUToSPIRV/gpu-to-spirv.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/load-store.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/lookup-target-env.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/module-opencl.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/printf.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/reductions.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/rotate.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/shuffle.mlir: never covered: gpu, spirv dialects
+Conversion/GPUToSPIRV/wmma-ops-to-spirv-khr-coop-matrix.mlir: never covered: gpu, spirv dialects
+Conversion/IndexToSPIRV/index-to-spirv.mlir: never covered: spirv dialect
+Conversion/MathToSPIRV/math-to-core-spirv.mlir: never covered: spirv dialect
+Conversion/MathToSPIRV/math-to-fpclassify-spirv.mlir: never covered: spirv dialect
+Conversion/MathToSPIRV/math-to-gl-spirv.mlir: never covered: spirv dialect
+Conversion/MathToSPIRV/math-to-opencl-spirv.mlir: never covered: spirv dialect
+Conversion/MathToXeVM/math-to-xevm.mlir: never covered: gpu dialect
+Conversion/MemRefToLLVM/invalid.mlir: never covered: gpu dialect
+Conversion/MemRefToLLVM/memory-space-cast-non-integer-addrspace.mlir: never covered: gpu dialect
+Conversion/MemRefToLLVM/memref-to-llvm.mlir: never covered: spirv dialect
+Conversion/MemRefToSPIRV/alloc.mlir: never covered: spirv dialect
+Conversion/MemRefToSPIRV/alloca.mlir: never covered: spirv dialect
+Conversion/MemRefToSPIRV/atomic.mlir: never covered: spirv dialect
+Conversion/MemRefToSPIRV/bitwidth-emulation.mlir: never covered: spirv dialect
+Conversion/MemRefToSPIRV/map-storage-class.mlir: never covered: gpu, spirv dialects
+Conversion/MemRefToSPIRV/memref-to-spirv.mlir: never covered: spirv dialect
+Conversion/NVGPUToNVVM/nvgpu-extf-large.mlir: never covered: nvgpu dialect
+Conversion/NVGPUToNVVM/nvgpu-extf.mlir: never covered: nvgpu dialect
+Conversion/NVGPUToNVVM/nvgpu-to-nvvm.mlir: never covered: gpu, nvgpu, nvvm dialects
+Conversion/NVGPUToNVVM/nvgpu-truncf-large.mlir: never covered: nvgpu dialect
+Conversion/NVGPUToNVVM/nvgpu-truncf.mlir: never covered: nvgpu, nvvm dialects
+Conversion/NVVMToLLVM/invalid.mlir: never covered: nvvm dialect
+Conversion/NVVMToLLVM/nvvm-to-llvm.mlir: never covered: nvvm dialect
+Conversion/SCFToGPU/no_blocks_no_threads.mlir: later stage: affine dialect
+Conversion/SCFToGPU/no_iter_args.mlir: later stage: affine dialect
+Conversion/SCFToGPU/parallel_loop.mlir: never covered: gpu dialect
+Conversion/SCFToGPU/step_one.mlir: later stage: affine dialect
+Conversion/SCFToGPU/step_positive.mlir: later stage: affine dialect
+Conversion/SCFToOpenMP/vector-reduction.mlir: later stage: vector dialect
+Conversion/SCFToSPIRV/for.mlir: never covered: spirv dialect
+Conversion/SCFToSPIRV/if.mlir: never covered: spirv dialect
+Conversion/SCFToSPIRV/index-switch.mlir: never covered: spirv dialect
+Conversion/SCFToSPIRV/signed-vector.mlir: later stage: vector dialect
+Conversion/SCFToSPIRV/while.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/arithmetic-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/barrier-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/bitwise-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/cast-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/cl-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/comparison-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/constant-op-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/control-flow-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/func-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/gl-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/group-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/logical-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/lower-host-to-llvm-calls.mlir: never covered: gpu, spirv dialects
+Conversion/SPIRVToLLVM/lower-host-to-llvm-calls_fail.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/memory-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/misc-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/module-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/non-uniform-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/shift-ops-to-llvm.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/spirv-storage-class-mapping.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/spirv-types-to-llvm-invalid.mlir: never covered: spirv dialect
+Conversion/SPIRVToLLVM/spirv-types-to-llvm.mlir: never covered: spirv dialect
+Conversion/ShardToMPI/convert-shard-to-mpi.mlir: later stage: linalg, tensor dialects
+Conversion/TensorToLinalg/tensor-ops-to-linalg.mlir: later stage: tensor dialect
+Conversion/TensorToSPIRV/tensor-ops-to-spirv.mlir: later stage: tensor dialect
+Conversion/TosaToLinalg/tosa-to-linalg.mlir: later stage: tensor dialect
+Conversion/TosaToSPIRVTosa/descriptor-set-and-bindings.mlir: never covered: spirv dialect
+Conversion/TosaToSPIRVTosa/op-nesting.mlir: never covered: gpu dialect
+Conversion/TosaToSPIRVTosa/type-conversions.mlir: never covered: spirv dialect
+Conversion/UBToSPIRV/ub-to-spirv.mlir: never covered: spirv dialect
+Conversion/VectorToAMX/contract-to-amx.mlir: later stage: vector dialect
+Conversion/VectorToAMX/transfer-to-amx.mlir: later stage: vector dialect
+Conversion/VectorToArmSME/unsupported.mlir: never covered: arm_sme dialect
+Conversion/VectorToArmSME/vector-to-arm-sme.mlir: never covered: arm_sme dialect
+Conversion/VectorToGPU/fold-arith-vector-to-mma-ops-mma-sync.mlir: never covered: gpu dialect
+Conversion/VectorToGPU/vector-to-mma-ops-mma-sync.mlir: never covered: gpu dialect
+Conversion/VectorToGPU/vector-to-mma-ops.mlir: later stage: vector dialect
+Conversion/VectorToLLVM/use-vector-alignment.mlir: later stage: vector dialect
+Conversion/VectorToLLVM/vector-load-store-to-llvm.mlir: later stage: vector dialect
+Conversion/VectorToLLVM/vector-mask-to-llvm.mlir: later stage: vector dialect
+Conversion/VectorToLLVM/vector-reduction-to-llvm.mlir: later stage: vector dialect
+Conversion/VectorToLLVM/vector-scalable-memcpy.mlir: later stage: vector dialect
+Conversion/VectorToLLVM/vector-to-llvm-interface.mlir: later stage: vector dialect
+Conversion/VectorToLLVM/vector-to-llvm.mlir: later stage: vector dialect
+Conversion/VectorToLLVM/vector-xfer-to-llvm.mlir: later stage: vector dialect
+Conversion/VectorToSCF/tensor-transfer-ops.mlir: later stage: vector dialect
+Conversion/VectorToSCF/unrolled-tensor-transfer-ops.mlir: later stage: vector dialect
+Conversion/VectorToSCF/unrolled-vector-to-loops.mlir: later stage: vector dialect
+Conversion/VectorToSCF/vector-to-scf-mask-and-permutation-map.mlir: later stage: vector dialect
+Conversion/VectorToSCF/vector-to-scf.mlir: later stage: affine, vector dialects
+Conversion/VectorToSPIRV/vector-reduction-to-spirv-dot-prod.mlir: later stage: vector dialect
+Conversion/VectorToSPIRV/vector-to-spirv.mlir: never covered: spirv dialect
+Conversion/VectorToXeGPU/contract-to-xegpu.mlir: later stage: vector dialect
+Conversion/VectorToXeGPU/gather-to-xegpu.mlir: never covered: gpu dialect
+Conversion/VectorToXeGPU/load-to-xegpu.mlir: later stage: vector dialect
+Conversion/VectorToXeGPU/scatter-to-xegpu.mlir: never covered: gpu dialect
+Conversion/VectorToXeGPU/store-to-xegpu.mlir: later stage: vector dialect
+Conversion/VectorToXeGPU/transfer-read-to-xegpu.mlir: never covered: gpu dialect
+Conversion/VectorToXeGPU/transfer-write-to-xegpu.mlir: never covered: gpu dialect
+Conversion/XeGPUToXeVM/create_nd_tdesc.mlir: never covered: gpu, xegpu dialects
+Conversion/XeGPUToXeVM/dpas.mlir: never covered: gpu, xegpu, xevm dialects
+Conversion/XeGPUToXeVM/dpas_mx.mlir: never covered: gpu, xegpu, xevm dialects
+Conversion/XeGPUToXeVM/extf_truncf.mlir: never covered: gpu, xevm dialects
+Conversion/XeGPUToXeVM/failed_conversion.mlir: never covered: gpu, xegpu, xevm dialects
+Conversion/XeGPUToXeVM/fence.mlir: never covered: gpu, xegpu dialects
+Conversion/XeGPUToXeVM/loadstore_1d.mlir: never covered: gpu, xegpu dialects
+Conversion/XeGPUToXeVM/loadstore_matrix.mlir: never covered: gpu, xegpu, xevm dialects
+Conversion/XeGPUToXeVM/loadstore_nd.mlir: never covered: gpu, xegpu dialects
+Conversion/XeGPUToXeVM/loadstore_nd_sub_byte.mlir: never covered: gpu, xegpu dialects
+Conversion/XeGPUToXeVM/loadstore_nd_transpose.mlir: never covered: gpu, xegpu dialects
+Conversion/XeGPUToXeVM/loadstoreprefetch.mlir: never covered: gpu, xegpu dialects
+Conversion/XeGPUToXeVM/materializecast.mlir: never covered: gpu, xegpu, xevm dialects
+Conversion/XeGPUToXeVM/prefetch_nd.mlir: never covered: gpu, xegpu dialects
+Conversion/XeGPUToXeVM/prefetch_nd_sub_byte.mlir: never covered: gpu, xegpu dialects
+Conversion/XeVMToLLVM/rewrite_alloca.mlir: never covered: gpu dialect
+Conversion/XeVMToLLVM/xevm-to-llvm.mlir: never covered: xevm dialect
+Conversion/XeVMToLLVM/xevm_mx-to-llvm.mlir: never covered: xevm dialect
+Dialect/Arith/canonicalize.mlir: later stage: vector dialect
+Dialect/Arith/emulate-wide-int-unsupported.mlir: later stage: vector dialect
+Dialect/Arith/int-range-interface.mlir: later stage: affine dialect
+Dialect/Arith/int-range-narrowing.mlir: later stage: affine, vector dialects
+Dialect/Arith/int-range-opts-bug-119045.mlir: never covered: gpu dialect
+Dialect/Arith/int-range-opts.mlir: later stage: tensor, vector dialects
+Dialect/Arith/one-shot-bufferize-memory-space-invalid.mlir: later stage: tensor dialect
+Dialect/Arith/one-shot-bufferize.mlir: later stage: tensor dialect
+Dialect/Arith/sharding-propagation.mlir: later stage: linalg, tensor dialects
+Dialect/Arith/unsigned-when-equivalent.mlir: never covered: gpu dialect
+Dialect/Arith/vscale_constants.mlir: later stage: vector dialect
+Dialect/ControlFlow/one-shot-bufferize-analysis.mlir: later stage: linalg, tensor dialects
+Dialect/ControlFlow/one-shot-bufferize.mlir: later stage: tensor dialect
+Dialect/Func/invalid.mlir: later stage: affine dialect
+Dialect/LLVMIR/attach-targets.mlir: never covered: gpu, nvvm dialects
+Dialect/LLVMIR/constant-folding.mlir: later stage: vector dialect
+Dialect/LLVMIR/cse-nvvm.mlir: never covered: nvvm dialect
+Dialect/LLVMIR/inlining-nvvm.mlir: never covered: nvvm dialect
+Dialect/LLVMIR/inlining-rocdl.mlir: never covered: rocdl dialect
+Dialect/LLVMIR/invalid.mlir: never covered: amdgpu, nvvm, rocdl, xevm dialects
+Dialect/LLVMIR/mmra.mlir: never covered: rocdl dialect
+Dialect/LLVMIR/nvvm-canonicalize.mlir: never covered: nvvm dialect
+Dialect/LLVMIR/nvvm-mma-blockscale.mlir: never covered: nvvm dialect
+Dialect/LLVMIR/nvvm-mma-sp-kind.mlir: never covered: nvvm dialect
+Dialect/LLVMIR/nvvm-mma-sp-ordered.mlir: never covered: nvvm dialect
+Dialect/LLVMIR/nvvm-mma-sp.mlir: never covered: nvvm dialect
+Dialect/LLVMIR/nvvm-mma-sparse-blockscale.mlir: never covered: nvvm dialect
+Dialect/LLVMIR/nvvm-target-invalid.mlir: never covered: gpu, nvvm dialects
+Dialect/LLVMIR/nvvm-test-range.mlir: never covered: gpu, nvvm dialects
+Dialect/LLVMIR/nvvm-transcendentals.mlir: never covered: nvvm dialect
+Dialect/LLVMIR/nvvm.mlir: never covered: gpu, nvvm dialects
+Dialect/LLVMIR/nvvm/invalid-convert-stochastic-rounding.mlir: never covered: gpu, nvvm dialects
+Dialect/LLVMIR/nvvm_check_target_sm.mlir: never covered: gpu, nvvm dialects
+Dialect/LLVMIR/nvvm_check_target_sm_trait.mlir: never covered: gpu, nvvm dialects
+Dialect/LLVMIR/rocdl-cache-policy-invalid.mlir: never covered: rocdl dialect
+Dialect/LLVMIR/rocdl.mlir: never covered: amdgpu, gpu, rocdl dialects
+Dialect/LLVMIR/xevm.mlir: never covered: gpu, xevm dialects
+Dialect/MemRef/canonicalize.mlir: later stage: affine dialect
+Dialect/MemRef/emulate-narrow-type.mlir: later stage: affine dialect
+Dialect/MemRef/extract-address-computations.mlir: never covered: gpu, nvgpu dialects
+Dialect/MemRef/flatten_memref.mlir: later stage: vector dialect
+Dialect/MemRef/fold-memref-alias-ops.mlir: never covered: gpu dialect
+Dialect/MemRef/make-loop-independent.mlir: later stage: affine, vector dialects
+Dialect/MemRef/multibuffer.mlir: later stage: affine dialect
+Dialect/MemRef/normalize-memrefs-ops.mlir: later stage: affine dialect
+Dialect/MemRef/normalize-memrefs.mlir: later stage: affine dialect
+Dialect/MemRef/ops.mlir: later stage: tensor dialect
+Dialect/MemRef/resolve-dim-ops.mlir: later stage: tensor dialect
+Dialect/MemRef/transform-ops.mlir: later stage: affine, vector dialects
+Dialect/SCF/buffer-deallocation.mlir: later stage: linalg dialect
+Dialect/SCF/canonicalize.mlir: never covered: gpu dialect
+Dialect/SCF/for-loop-canonicalization.mlir: later stage: affine, tensor dialects
+Dialect/SCF/for-loop-peeling-front.mlir: later stage: affine dialect
+Dialect/SCF/for-loop-peeling.mlir: later stage: affine dialect
+Dialect/SCF/for-loop-specialization.mlir: later stage: affine dialect
+Dialect/SCF/forall-to-for.mlir: later stage: tensor dialect
+Dialect/SCF/forall-to-parallel.mlir: never covered: gpu dialect
+Dialect/SCF/foreach-thread-canonicalization.mlir: later stage: affine, linalg dialects
+Dialect/SCF/invalid.mlir: never covered: gpu dialect
+Dialect/SCF/loop-pipelining.mlir: later stage: affine, linalg dialects
+Dialect/SCF/loop-unroll.mlir: later stage: affine dialect
+Dialect/SCF/one-shot-bufferize-analysis.mlir: later stage: linalg, tensor, vector dialects
+Dialect/SCF/one-shot-bufferize-encodings.mlir: later stage: tensor dialect
+Dialect/SCF/one-shot-bufferize-tensor-copy-insertion.mlir: never covered: gpu dialect
+Dialect/SCF/one-shot-bufferize.mlir: later stage: affine, linalg, tensor, vector dialects
+Dialect/SCF/ops.mlir: never covered: gpu dialect
+Dialect/SCF/parallel-loop-fusion.mlir: later stage: affine, vector dialects
+Dialect/SCF/parallel-loop-specialization.mlir: later stage: affine dialect
+Dialect/SCF/parallel-loop-unroll.mlir: later stage: affine, linalg dialects
+Dialect/SCF/transform-loop-fuse-sibling.mlir: later stage: linalg, tensor, vector dialects
+Dialect/SCF/transform-op-coalesce.mlir: later stage: affine dialect
+Dialect/SCF/transform-op-take-assumed-branch.mlir: later stage: tensor dialect
+Dialect/SCF/transform-ops-invalid.mlir: later stage: affine dialect
+Dialect/SCF/transform-ops.mlir: later stage: affine, vector dialects
+Dialect/SCF/value-bounds-op-interface-impl.mlir: later stage: affine, linalg, tensor dialects
+IR/core-ops.mlir: later stage: affine, tensor dialects
+IR/invalid-affinemap.mlir: later stage: affine dialect
+IR/invalid-ops.mlir: later stage: affine, vector dialects
+IR/invalid.mlir: later stage: affine dialect
+IR/locations.mlir: later stage: affine dialect
+IR/opaque_locations.mlir: later stage: affine dialect
+IR/parser.mlir: later stage: affine dialect
+IR/pretty-locations.mlir: later stage: affine dialect
+IR/print-use-nameloc-as-prefix.mlir: later stage: linalg dialect
+IR/slice.mlir: later stage: linalg, tensor dialects
+IR/slice_multiple_blocks.mlir: later stage: linalg dialect
+IR/visitors.mlir: never covered: gpu dialect
+Interfaces/InferShapedTypeOpInterface/resolve-shaped-type-result-dims.mlir: later stage: tensor dialect
+Interfaces/TilingInterface/lower-to-loops-using-interface.mlir: later stage: linalg dialect
+Interfaces/TilingInterface/query-fusability.mlir: later stage: linalg, tensor dialects
+Interfaces/TilingInterface/tile-and-fuse-consumer-using-slices.mlir: later stage: affine, linalg, tensor dialects
+Interfaces/TilingInterface/tile-and-fuse-consumer.mlir: later stage: affine, linalg, tensor dialects
+Interfaces/TilingInterface/tile-and-fuse-using-interface.mlir: later stage: linalg, tensor dialects
+Interfaces/TilingInterface/tile-and-fuse-using-scfforall.mlir: later stage: linalg, tensor dialects
+Interfaces/TilingInterface/tile-and-fuse-with-reduction-tiling.mlir: later stage: linalg, tensor dialects
+Interfaces/TilingInterface/tile-elementwise.mlir: later stage: linalg, tensor dialects
+Interfaces/TilingInterface/tile-fuse-and-yield-using-interface.mlir: later stage: linalg, tensor dialects
+Interfaces/TilingInterface/tile-fuse-and-yield-using-scfforall.mlir: later stage: linalg, tensor dialects
+Interfaces/TilingInterface/tile-pad-using-interface.mlir: later stage: tensor dialect
+Interfaces/TilingInterface/tile-using-custom-op.mlir: later stage: linalg, tensor dialects
+Interfaces/TilingInterface/tile-using-interface.mlir: later stage: linalg, tensor dialects
+Interfaces/TilingInterface/tile-using-scfforall.mlir: never covered: gpu dialect
+Target/LLVMIR/Import/nvvmir.ll: never covered: nvvm dialect
+Target/LLVMIR/amx.mlir: never covered: x86 dialect
+Target/LLVMIR/arm-neon.mlir: never covered: arm_neon dialect
+Target/LLVMIR/arm-sme-invalid.mlir: never covered: arm_sme dialect
+Target/LLVMIR/arm-sme.mlir: never covered: arm_sme dialect
+Target/LLVMIR/arm-sve.mlir: never covered: arm_sve dialect
+Target/LLVMIR/external-func-dialect-attr.mlir: never covered: nvvm dialect
+Target/LLVMIR/gpu.mlir: never covered: gpu, nvvm, rocdl, spirv dialects
+Target/LLVMIR/mmra.mlir: never covered: rocdl dialect
+Target/LLVMIR/nvvm/addf/addf.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/addf/addf_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/addf/addf_vector.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/barrier.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/clusterlaunchcontrol.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/convert_fp16x2.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/convert_fp4x2.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/convert_fp4x2_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/convert_fp6x2.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/convert_fp6x2_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/convert_fp8x2.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/convert_fp8x2_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/convert_s2f6x2.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/convert_stochastic_rounding.mlir: never covered: gpu, nvvm dialects
+Target/LLVMIR/nvvm/convert_tf32.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/divf/divf.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/divf/divf_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/elect.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/fence-invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/fence.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/fma/fma.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/fma/fma_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/fma/fma_vector.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/invalid_convert_fp16x2.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_arr_drop_expect_tx.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_arr_expect_tx.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_arrive.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_arrive_drop.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_complete_tx.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_expect_tx.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_init.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_test_wait.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mbar_try_wait.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/membar.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mma-blockscale.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mma-sp-kind.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mma-sp-ordered.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mma-sp.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/mma-sparse-blockscale.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/permute_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/permute_valid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/pm_event.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/pm_event_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/prefetch.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/redux-sync-invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/rsqrt/rsqrt.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/shfl-sync-invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/sqrt/sqrt.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/sqrt/sqrt_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/subf/subf.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/subf/subf_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/subf/subf_vector.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-alloc.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-commit.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-cp.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-fence-wait.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-ld-invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-ld-red-invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-ld-red.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-ld.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-block-scale-shared.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-block-scale-tensor.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-shared.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-sp-block-scale-shared.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-sp-block-scale-tensor.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-sp-shared.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-sp-tensor.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-tensor.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-ws-shared.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-ws-sp-shared.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-ws-sp-tensor.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-mma-ws-tensor.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-shift.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-smem-desc.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tcgen05-st.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tensormap_replace.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tensormap_replace_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_bulk_copy.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_bulk_copy_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_load_cluster_im2col.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_load_cluster_tile.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_load_cta_im2col.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_load_cta_tile.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_load_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_prefetch.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_prefetch_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_store.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_store_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_store_reduce.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/tma_store_reduce_invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvm/transcendentals.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvmir-invalid.mlir: never covered: nvvm dialect
+Target/LLVMIR/nvvmir.mlir: never covered: nvvm dialect
+Target/LLVMIR/ptr.mlir: never covered: nvvm dialect
+Target/LLVMIR/rocdl-invalid.mlir: never covered: rocdl dialect
+Target/LLVMIR/rocdl-module-flags.mlir: never covered: amdgpu, rocdl dialects
+Target/LLVMIR/rocdl.mlir: never covered: rocdl dialect
+Target/LLVMIR/vcix-rv32.mlir: never covered: vcix dialect
+Target/LLVMIR/vcix-rv64.mlir: never covered: vcix dialect
+Target/LLVMIR/vector-to-llvm-ir.mlir: later stage: vector dialect
+Target/LLVMIR/x86.mlir: never covered: x86 dialect
+Transforms/canonicalize-debuginfo.mlir: later stage: affine dialect
+Transforms/canonicalize.mlir: later stage: affine, tensor dialects
+Transforms/constant-fold-debuginfo.mlir: later stage: affine dialect
+Transforms/constant-fold.mlir: later stage: affine, tensor dialects
+Transforms/cse.mlir: later stage: affine, tensor dialects
+Transforms/inlining.mlir: never covered: gpu dialect
+Transforms/loop-invariant-code-motion.mlir: later stage: affine, linalg, tensor, vector dialects
+Transforms/loop-invariant-subset-hoisting.mlir: later stage: linalg, tensor, vector dialects
+Transforms/make-composed-folded-affine-apply.mlir: later stage: affine dialect
+Transforms/make-isolated-from-above.mlir: later stage: tensor dialect
+Transforms/remove-dead-values.mlir: never covered: gpu dialect
+Transforms/sccp-structured.mlir: later stage: affine dialect
+Transforms/sccp.mlir: later stage: vector dialect
+Transforms/scf-loop-unroll.mlir: later stage: vector dialect
+Transforms/strip-debuginfo.mlir: later stage: affine dialect
+Transforms/test-bubble-down-memory-space-casts.mlir: later stage: vector dialect
+Transforms/test-legalize-type-conversion.mlir: never covered: gpu dialect

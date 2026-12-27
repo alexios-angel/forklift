@@ -1,0 +1,9 @@
+# Follows llvm/test/lit.cfg.py and the lit.local.cfg files of LLVM 23.1.4.
+suffixes = [".ll", ".s", ".td", ".test", ".txt"]
+exclude = ["Inputs"]
+features = ["system-linux", "target=x86_64-unknown-linux-gnu", "ansi-escapes"]
+
+[substitutions]
+"%ProtectFileCheckOutput" = "env -u FILECHECK_OPTS"
+"%python" = "python3"
+"%{reveal-ansi-escapes}" = """sed -e 's/\\x1b\\[1m/<bold>/g' -e 's/\\x1b\\[0m/<reset>/g' -e 's/\\x1b\\[0;1;31m/<bold-red>/g' -e 's/\\x1b\\[0;1;32m/<bold-green>/g' -e 's/\\x1b\\[0;1;35m/<bold-magenta>/g' -e 's/\\x1b\\[0;1;36m/<bold-cyan>/g' -e 's/\\x1b\\[0;1;90m/<bold-bright-black>/g' -e 's/\\x1b\\[0;1;46m/<bg-bold-cyan>/g'"""

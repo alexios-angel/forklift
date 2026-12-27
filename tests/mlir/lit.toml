@@ -1,0 +1,8 @@
+# Follows mlir/test/lit.cfg.py of LLVM 23.1.4.
+suffixes = [".td", ".mlir", ".toy", ".ll", ".tc", ".py", ".yaml", ".test", ".pdll", ".c", ".spvasm"]
+exclude = ["Inputs"]
+features = ["system-linux", "target=x86_64-unknown-linux-gnu", "asserts"]
+skip = "not-covered.txt"
+
+[environment]
+FILECHECK_OPTS = "-enable-var-scope --allow-unused-prefixes=false"

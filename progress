@@ -1,0 +1,11 @@
+#!/bin/sh -e
+# How many of MLIR's own test files pass, for each folder that Forklift aims to cover. Files that
+# aren't covered are listed in tests/mlir/not-covered.txt, each with its reason.
+cd "$(dirname "$0")"
+cargo build --release --locked --quiet -p forklift-cli
+cd tests/mlir
+exec ../../target/release/forklift lit --table \
+    IR Pass Transforms Analysis Interfaces Rewrite Bytecode Conversion Target/LLVMIR \
+    mlir-reduce mlir-lsp-server mlir-pdll \
+    Dialect/Builtin Dialect/Func Dialect/ControlFlow Dialect/Arith Dialect/SCF Dialect/UB \
+    Dialect/MemRef Dialect/LLVMIR

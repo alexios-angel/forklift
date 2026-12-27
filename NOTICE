@@ -11,9 +11,18 @@ Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm
   crates/forklift-cli/src/expected.rs     mlir/lib/IR/Diagnostics.cpp
   crates/forklift-cli/src/opt.rs          mlir/lib/Support/ToolUtilities.cpp
   crates/forklift-cli/src/filecheck.rs    llvm/utils/FileCheck/FileCheck.cpp
+  crates/forklift-cli/src/split_file.rs   llvm/utils/split-file/split-file.cpp
   crates/forklift-filecheck/src/dump.rs   llvm/utils/FileCheck/FileCheck.cpp
   crates/forklift-filecheck/src/*.rs      llvm/lib/FileCheck/FileCheck.cpp
   crates/forklift-ir/src/affine.rs        mlir/lib/IR/AffineExpr.cpp
   crates/forklift-ir/src/dominance.rs     mlir/lib/IR/Dominance.cpp
   crates/forklift-ir/src/text/*.rs        mlir/lib/AsmParser/*.cpp, mlir/lib/IR/AsmPrinter.cpp
   crates/forklift-ir/src/verify.rs        mlir/lib/IR/Verifier.cpp
+  crates/forklift-lit/src/shell.rs        llvm/utils/lit/lit/ShUtil.py
+  crates/forklift-lit/src/script.rs       llvm/utils/lit/lit/TestRunner.py, BooleanExpression.py
+
+Files copied unchanged from the LLVM Project, release 23.1.4 (licence: tests/LLVM-LICENSE.txt):
+
+  tests/mlir                              mlir/test
+  tests/llvm                              llvm/test
+  The files lit.toml, not-covered.txt and failing.txt in there are Forklift's own.

@@ -1,0 +1,3 @@
+# Follows mlir/test/mlir-pdll/lit.local.cfg of LLVM 23.1.4.
+suffixes = [".pdll", ".mlir"]
+exclude = ["include"]
