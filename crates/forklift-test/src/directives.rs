@@ -9,7 +9,8 @@ use forklift_ir::dialect::Directive;
 use forklift_ir::location::Checked;
 use forklift_ir::text::{Brackets, FormatState, OpReader, ParsedOp, Printer};
 
-const NONE: Directive = Directive {
+/// A part without functions.
+pub const NONE: Directive = Directive {
     name: "",
     is_next: None,
     read: None,

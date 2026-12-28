@@ -5,12 +5,16 @@
 
 mod checks;
 mod directives;
+mod dynamic;
 mod flow;
 mod names;
+mod params;
 mod syntax;
 
 use forklift_ir::declare::load;
 use forklift_ir::dialect::{Dialect, Trait};
+
+pub use dynamic::second_dialect;
 
 /// The dialect.
 ///
@@ -26,6 +30,8 @@ pub fn dialect() -> Dialect {
     dialect.op_mut("call").interfaces.symbol_uses = Some(checks::call);
     flow::add(&mut dialect);
     names::add(&mut dialect);
+    params::add(&mut dialect);
+    dynamic::add(&mut dialect);
     dialect.directives.extend(directives::FOR_OPS);
     dialect.directives.push(forklift_scf::SWITCH_CASES);
     dialect.conversions.extend(directives::CONVERSIONS);

@@ -137,7 +137,7 @@ fn dialects() -> Vec<Dialect> {
     #[allow(unused_mut)] // Only the feature adds to it.
     let mut all = forklift_all::dialects();
     #[cfg(feature = "mlir-test")]
-    all.push(forklift_test::dialect());
+    all.extend([forklift_test::dialect(), forklift_test::second_dialect()]);
     all
 }
 

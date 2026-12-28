@@ -72,6 +72,9 @@ fn name_type(cx: &Context, ty: Type) -> Option<String> {
         return is_named.then(|| "test_tuple".to_owned());
     }
     let (name, params) = own_type(cx, ty)?;
+    if name == "op_asm_type_interface" {
+        return Some("op_asm_type_interface_type".to_owned());
+    }
     let numbers: Vec<_> = params.iter().map(|&param| cx.as_i64(param?)).collect();
     // `!test.int<unsigned, 8>`
     (name == "int" && numbers == [Some(8), Some(2)]).then(|| "test_ui8".to_owned())
