@@ -16,6 +16,7 @@ import pytest
 from forklift import ErasedError, Module, VerifyException, _native
 from forklift.dialects.builtin import (
     IntegerAttr,
+    IntegerType,
     StringAttr,
     UnitAttr,
     UnregisteredOp,
@@ -91,6 +92,18 @@ def test_walking(module):
     inside_first = names(module.walk(region_first=True))
     assert inside_first[2:5] == ["my.add", "my.use", "my.loop"]
     assert inside_first[-3:] == ["my.leaf", "builtin.module", "builtin.module"]
+
+
+def test_of_equal_types_the_one_used_last_is_given_back():
+    first, second = IntegerType(77), IntegerType(77)
+    one = TestOp(result_types=[first])
+    assert one.results[0].type is first
+    two = TestOp(result_types=[second], operands=[one.results[0]])
+    assert two.results[0].type is second
+    Rewriter.replace_value_with_new_type(one.results[0], first)
+    assert one.results[0].type is first
+    assert two.operand_uses == tuple(one.results[0].uses)
+    assert two.successor_uses == ()
 
 
 # ---- Changing while walking ----------------------------------------------------------------------
@@ -187,7 +200,7 @@ def test_changing_operations(module):
     assert str(two) == '%b = "test.op"() {value = "x"} : () -> i32', "it took over the name"
 
     body = loop.regions[0].block
-    body.last_op.operands = [two.results[0]]
+    body.last_op.set_operands([two.results[0]])
     body.erase_op(body.first_op)
     body.erase_arg(body.args[0])
     new = Block(arg_types=[i32, i1])
@@ -260,7 +273,7 @@ def test_operations_move_between_modules():
     # Out of the function that it was in, to the module that is now around all.
     user = maker.next_op
     user.detach()
-    user.operands = []
+    user.set_operands([])
     source.body.block.add_op(user)
     assert user.parent_op() is source
     assert [op.name for op in source.walk()].count("test.op") == 3

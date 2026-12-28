@@ -80,6 +80,18 @@ pub fn remember(py: Python<'_>, attr: Attr, object: &Py<PyAny>) {
     drop(old); // Python code may run now, so nothing may be open.
 }
 
+/// Of several equal objects, the one that Python used last is given back, so that what it puts into an
+/// operation is also what it finds there.
+pub fn prefer(attr: Attr, object: &Bound<'_, PyAny>) {
+    let py = object.py();
+    let is_stand_in = |old: &Py<PyAny>| {
+        !old.is(object) && old.bind(py).get_type().is(object.get_type()) // not of a class of old
+    };
+    if KNOWN.borrow(py).attrs.get(&attr).is_some_and(is_stand_in) {
+        remember(py, attr, object.as_unbound());
+    }
+}
+
 /// Declares a kind of operation, which is not known by its name before a [`Names`] is told so.
 pub fn declare(def: OpDef) -> OpName {
     let (dialect, full) = (def.name.split('.').next().unwrap_or("").to_owned(), def.name.clone());

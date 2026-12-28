@@ -21,7 +21,7 @@ use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyBytes, PyDict, PyList, PyMapping, PyTuple, PyType};
 
 use crate::state::{
-    self, FromPython, Names, cx, keep_raised, known_attr, known_type, read_for, remember,
+    self, FromPython, Names, cx, keep_raised, known_attr, known_type, prefer, read_for, remember,
 };
 
 static BUILTIN: FromPython = FromPython::new("forklift.dialects", "builtin");
@@ -79,6 +79,7 @@ pub fn read_attr(given: &Bound<'_, PyAny>) -> PyResult<Attr> {
         return Err(PyTypeError::new_err(format!("expected an Attribute, but got {class}")));
     };
     if let Some(&number) = this.get().number.get() {
+        prefer(number, given);
         return Ok(number);
     }
     let class = class_name(given)?;

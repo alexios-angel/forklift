@@ -777,6 +777,12 @@ class _OwnUses(Sequence[Any]):
         """Give one or several."""
         return self._all()[index]
 
+    def __eq__(self, other: object) -> bool:
+        """Tell whether both are the same uses. A tuple of them will do."""
+        return isinstance(other, _OwnUses | tuple) and self._all() == tuple(other)
+
+    __hash__ = None
+
 
 # ---- Blocks -------------------------------------------------------------------------------------
 

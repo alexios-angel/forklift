@@ -522,8 +522,10 @@ impl Operation {
     fn operands(slf: &Bound<'_, Self>) -> OpOperands {
         OpOperands { op: slf.clone().unbind() }
     }
+    /// An older way to say `set_operands`.
     #[setter(operands)]
     fn replace_operands(&self, py: Python<'_>, new: Vec<Bound<'_, PyAny>>) -> PyResult<()> {
+        crate::names::warn(py, c"Use set_operands instead")?;
         self.set_operands(py, new)
     }
     /// Uses other values, which can be more or fewer than before.

@@ -12,7 +12,7 @@ from collections.abc import (
 )
 from typing import Any, Generic, NoReturn, Self, TypeAlias, final, overload
 
-from typing_extensions import TypeVar
+from typing_extensions import TypeVar, deprecated
 
 from forklift import ir
 from forklift.context import Context
@@ -91,6 +91,7 @@ class Operation:
     @property
     def operands(self) -> OpOperands: ...
     @operands.setter
+    @deprecated("Use set_operands instead")
     def operands(self, new: Sequence[SSAValue | ir.Operation]) -> None: ...
     def set_operands(self, new: Sequence[SSAValue | ir.Operation]) -> None: ...
     @property
@@ -200,6 +201,15 @@ class Block:
     def validate_name_hint(name_hint: str) -> None: ...
     @staticmethod
     def extract_valid_name_hint(name_spelling: str) -> str: ...
+    @staticmethod
+    @deprecated("Please use is_valid_name_spelling(name_spelling)")
+    def is_valid_name(name: str) -> bool: ...
+    @staticmethod
+    @deprecated("Please use extract_valid_name_hint(name_spelling)")
+    def extract_valid_name(name: str | None) -> str | None: ...
+    @staticmethod
+    @deprecated("Please use Block.is_default_name_spelling(name_spelling)")
+    def is_default_block_name(name: str) -> bool: ...
 
 class Region:
     def __new__(cls, *args: object, **kwargs: object) -> Self: ...
@@ -273,6 +283,12 @@ class SSAValue(Generic[AttributeCovT]):
     def validate_name_hint(name_hint: str) -> None: ...
     @staticmethod
     def extract_valid_name_hint(name_spelling: str) -> str: ...
+    @staticmethod
+    @deprecated("Please use is_valid_name_spelling(name_spelling)")
+    def is_valid_name(name: str) -> bool: ...
+    @staticmethod
+    @deprecated("Please use extract_valid_name_hint(name_spelling)")
+    def extract_valid_name(name: str | None) -> str | None: ...
 
 class OpResult(SSAValue[AttributeCovT], Generic[AttributeCovT]):
     @property

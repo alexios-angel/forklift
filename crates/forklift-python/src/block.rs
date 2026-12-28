@@ -377,7 +377,28 @@ impl Block {
     }
     /// The part of a name in a text that a block can have as its name.
     #[staticmethod]
-    fn extract_valid_name_hint(name_spelling: &str) -> &str {
-        names::hint_in(name_spelling, names::is_default_block)
+    fn extract_valid_name_hint<'a>(
+        py: Python<'_>,
+        name_spelling: Option<&'a str>,
+    ) -> PyResult<Option<&'a str>> {
+        names::maybe_hint(py, name_spelling, names::is_default_block)
+    }
+    /// An older name of `is_valid_name_spelling`.
+    #[staticmethod]
+    fn is_valid_name(py: Python<'_>, name: &str) -> PyResult<bool> {
+        names::warn(py, c"Please use is_valid_name_spelling(name_spelling)")?;
+        Ok(names::is_spelling(name))
+    }
+    /// An older name of `extract_valid_name_hint`.
+    #[staticmethod]
+    fn extract_valid_name<'a>(py: Python<'_>, name: Option<&'a str>) -> PyResult<Option<&'a str>> {
+        names::warn(py, c"Please use extract_valid_name_hint(name_spelling)")?;
+        Ok(name.map(|name| names::hint_in(name, names::is_default_block)))
+    }
+    /// An older name of `is_default_name_spelling`.
+    #[staticmethod]
+    fn is_default_block_name(py: Python<'_>, name: &str) -> PyResult<bool> {
+        names::warn(py, c"Please use Block.is_default_name_spelling(name_spelling)")?;
+        Ok(names::is_default_block(name))
     }
 }

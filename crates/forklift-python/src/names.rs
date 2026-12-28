@@ -1,8 +1,10 @@
 //! Which names values and blocks can have. The rules are xDSL's: a name is one that a text can use,
 //! without the number that a printer puts after it to tell two apart.
 
+use std::ffi::CStr;
+
 use forklift_ir::data::Str;
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyDeprecationWarning, PyValueError};
 use pyo3::prelude::*;
 
 use crate::state::cx;
@@ -54,6 +56,26 @@ pub fn is_default_block(name: &str) -> bool {
     !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// Says that something is only there for code that was written for an older xDSL.
+pub fn warn(py: Python<'_>, message: &CStr) -> PyResult<()> {
+    PyErr::warn(py, &py.get_type::<PyDeprecationWarning>(), message, 1)
+}
+
+/// The part of a name that can be kept, or nothing for nothing, which older code asks for.
+pub fn maybe_hint<'a>(
+    py: Python<'_>,
+    name: Option<&'a str>,
+    is_default: fn(&str) -> bool,
+) -> PyResult<Option<&'a str>> {
+    if name.is_none() {
+        warn(
+            py,
+            c"Passing None to extract_valid_name_hint is deprecated. Use an empty string instead.",
+        )?;
+    }
+    Ok(name.map(|name| hint_in(name, is_default)))
+}
+
 /// The name as it is kept, if a value or a block can have it.
 pub fn checked(
     py: Python<'_>,
@@ -62,9 +84,7 @@ pub fn checked(
     is_default: fn(&str) -> bool,
 ) -> PyResult<Option<Str>> {
     let Some(name) = name else {
-        let message = c"Setting name_hint to None is deprecated. Use an empty string instead.";
-        let category = py.get_type::<pyo3::exceptions::PyDeprecationWarning>();
-        PyErr::warn(py, &category, message, 1)?;
+        warn(py, c"Setting name_hint to None is deprecated. Use an empty string instead.")?;
         return Ok(None);
     };
     if !is_hint(name, is_default) {
