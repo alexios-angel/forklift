@@ -6,7 +6,7 @@
 use super::{AttrSlot, Condition, Constraint, Count, RegionSlot, Rule, Shape, Slot, Subject};
 use crate::body::OpRef;
 use crate::context::Context;
-use crate::data::{Attr, AttrData, DYNAMIC, Type, TypeData};
+use crate::data::{Attr, AttrData, DYNAMIC, Str, Type, TypeData};
 use crate::dialect::{Dialect, Trait};
 use crate::location::Checked;
 
@@ -24,9 +24,9 @@ fn is_case(cx: &Context, dialect: Option<&Dialect>, name: &str, attr: Attr) -> b
     let (Some(cases), AttrData::Integer { ty, .. }) = (cases, cx.attr_data(attr)) else {
         return false;
     };
-    let Some(value) = cx.as_i64(attr) else { return false };
-    let all = cases.cases.iter().fold(0, |all, case| all | case.1);
-    let is_one = cases.cases.iter().any(|case| case.1 == value);
+    let Some(value) = cx.as_i64(attr).map(|value| cases.low(value)) else { return false };
+    let all = cases.cases.iter().fold(0, |all, case| all | cases.low(case.1));
+    let is_one = cases.cases.iter().any(|case| cases.low(case.1) == value);
     *ty == cx.int_type(cases.width) && (is_one || cases.separator.is_some() && value & !all == 0)
 }
 
@@ -57,11 +57,9 @@ impl Shape {
             self.structure(cx, op, rule, around)?;
         }
         let dialect = cx.op_dialect(op.name());
-        let attr = |name: &str| op.attr(cx, name);
+        let attr = |slot: &AttrSlot| op.attr(cx, &slot.name);
         // Those that are missing are looked for first, in the order of their names.
-        let is_missing = |slot: &&AttrSlot| {
-            !slot.optional && slot.default.is_none() && attr(&slot.name).is_none()
-        };
+        let is_missing = |slot: &&AttrSlot| slot.is_needed() && attr(slot).is_none();
         if let Some(missing) = self.attrs.iter().filter(is_missing).min_by_key(|slot| &slot.name) {
             return Err(op.op_error(cx, &format!("requires attribute '{}'", missing.name)));
         }
@@ -165,38 +163,67 @@ impl Shape {
     pub(crate) fn wrong_attr(
         &self,
         cx: &Context,
-        attr: &dyn Fn(&str) -> Option<Attr>,
+        attr: &dyn Fn(&AttrSlot) -> Option<Attr>,
         dialect: Option<&Dialect>,
     ) -> Option<String> {
+        // What the text gives is kept in the right form. What other code gives may not be.
+        let is_kept = |slot: &AttrSlot, value| {
+            let Some(property) = &slot.constraint.property else { return true };
+            dialect.is_some_and(|dialect| property.kept(cx, dialect, value) == Ok(value))
+        };
         let wrong = self.attrs.iter().find(|slot| {
-            attr(&slot.name).is_some_and(|value| {
-                !slot.constraint.condition.holds_in(cx, dialect, Subject::Attr(value))
+            attr(slot).is_some_and(|value| {
+                let condition = &slot.constraint.condition;
+                !is_kept(slot, value) || !condition.holds_in(cx, dialect, Subject::Attr(value))
             })
         })?;
-        Some(format!(
-            "attribute '{}' failed to satisfy constraint: {}",
-            wrong.name, wrong.constraint.summary
-        ))
+        let what = if wrong.constraint.property.is_some() { "property" } else { "attribute" };
+        let (name, summary) = (&wrong.name, &wrong.constraint.summary);
+        Some(format!("{what} '{name}' failed to satisfy constraint: {summary}"))
     }
-    /// What is wrong with a dictionary of properties, if something is. As in MLIR, only the kind of
-    /// each attribute is looked at. The rest is checked together with the operation.
-    pub(crate) fn wrong_property(&self, cx: &Context, given: Attr) -> Option<String> {
-        for slot in &self.attrs {
+    /// Whether the text writes this name as a property. An attribute with the name is another thing.
+    pub(crate) fn has_property(&self, name: &str) -> bool {
+        self.attrs.iter().any(|slot| slot.name == name && slot.constraint.property.is_some())
+    }
+    /// The properties that a dictionary gives, or what is wrong with it. As in MLIR, only the kind of
+    /// each is looked at. The rest is checked together with the operation.
+    pub(crate) fn kept_properties(
+        &self,
+        cx: &Context,
+        dialect: &Dialect,
+        given: Attr,
+    ) -> Result<Attr, String> {
+        let mut changed = Vec::new();
+        let of_kind = |is_property: bool| {
+            self.attrs.iter().filter(move |slot| slot.constraint.property.is_some() == is_property)
+        };
+        for slot in of_kind(false).chain(of_kind(true)) {
             let Some(value) = cx.entry(given, &slot.name) else { continue };
-            let class = slot.constraint.class.as_ref();
-            if class.is_some_and(|class| !class.holds_in(cx, None, Subject::Attr(value))) {
-                let (name, value) = (&slot.name, cx.show_attr(value));
-                return Some(format!("Invalid attribute `{name}` in property conversion: {value}"));
+            let kept = slot.kept(cx, dialect, value)?;
+            if kept != value {
+                changed.push((cx.str(&slot.name), kept));
             }
         }
-        self.segments().find_map(|(name, want)| {
-            let problem = match cx.entry(given, name).map(|sizes| cx.i32_count(sizes))? {
-                Some(got) if got == want => return None,
-                Some(got) => format!("size mismatch in attribute conversion: {got} vs {want}"),
-                None => "expected DenseI32ArrayAttr".to_owned(),
-            };
-            Some(format!("for `{name}`: {problem}"))
-        })
+        for (name, want) in self.segments() {
+            match cx.entry(given, name).map(|sizes| cx.i32_count(sizes)) {
+                None => {}
+                Some(Some(got)) if got == want => {}
+                Some(Some(got)) => {
+                    return Err(format!(
+                        "for `{name}`: size mismatch in attribute conversion: {got} vs {want}"
+                    ));
+                }
+                Some(None) => return Err(format!("for `{name}`: expected DenseI32ArrayAttr")),
+            }
+        }
+        if changed.is_empty() {
+            return Ok(given);
+        }
+        let is_same =
+            |entry: &&(Str, Attr)| !changed.iter().any(|(name, _): &(Str, Attr)| *name == entry.0);
+        let mut entries: Vec<_> = cx.entries(given).iter().filter(is_same).copied().collect();
+        entries.extend(changed);
+        Ok(cx.dict(entries))
     }
     fn values(&self, cx: &Context, op: OpRef<'_>, dialect: Option<&Dialect>) -> Checked {
         let operands: Vec<_> = op.operand_types().collect();
@@ -249,6 +276,27 @@ impl Shape {
             }
         }
         Ok(())
+    }
+}
+
+impl AttrSlot {
+    /// What is kept for an attribute that `<{...}>` gives, or what is wrong with its kind.
+    pub(crate) fn kept(
+        &self,
+        cx: &Context,
+        dialect: &Dialect,
+        given: Attr,
+    ) -> Result<Attr, String> {
+        let name = &self.name;
+        if let Some(property) = &self.constraint.property {
+            let kept = property.kept(cx, dialect, given);
+            return kept.map_err(|wrong| format!("for `{name}`: {wrong}"));
+        }
+        if self.constraint.is_of_kind(cx, Subject::Attr(given)) {
+            return Ok(given);
+        }
+        let given = cx.show_attr(given);
+        Err(format!("Invalid attribute `{name}` in property conversion: {given}"))
     }
 }
 

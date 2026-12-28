@@ -15,7 +15,7 @@ use super::read::{Brackets, Reader, u64_value};
 use crate::body::{BlockId, Body, OpId, OpState, Place, RegionId, Shift, ValueId};
 use crate::context::Context;
 use crate::data::{Attr, AttrData, Location, OpName, Signature, Str, Type, TypeData};
-use crate::declare::Shape;
+use crate::declare::{AttrSlot, Shape};
 use crate::dialect::{OpDef, Trait};
 use crate::location::{Checked, Diagnostic, Loc};
 
@@ -69,6 +69,8 @@ pub struct ParsedOp {
     pub regions: SmallVec<[RegionId; 2]>,
     /// The attributes, whether the operation's declaration names them or not.
     pub attrs: Vec<(Str, Attr)>,
+    /// The properties that the operation's own syntax gives. An attribute can have the same name.
+    pub own: Vec<(Str, Attr)>,
     /// What stood in `<...>`.
     properties: Option<Attr>,
 }
@@ -78,6 +80,12 @@ impl ParsedOp {
     #[must_use]
     pub fn attr(&self, cx: &Context, name: &str) -> Option<Attr> {
         self.attrs.iter().rfind(|entry| cx.text(entry.0) == name).map(|entry| entry.1)
+    }
+    /// Sets what is there or not and has no other value.
+    pub(super) fn set_unit(&mut self, cx: &Context, slot: &AttrSlot) {
+        let is_property = slot.constraint.property.is_some();
+        let into = if is_property { &mut self.own } else { &mut self.attrs };
+        into.push((cx.str(&slot.name), Attr::UNIT));
     }
 }
 
@@ -638,7 +646,10 @@ impl<'a> OpReader<'a> {
     fn check_attrs(&self, name: OpName, loc: Loc, op: &ParsedOp) -> Checked {
         let cx = self.cx();
         let Some(shape) = cx.op_def(name).and_then(|def| def.shape.as_ref()) else { return Ok(()) };
-        match shape.wrong_attr(cx, &|name| op.attr(cx, name), cx.op_dialect(name)) {
+        let attr = |slot: &AttrSlot| {
+            op.attr(cx, &slot.name).filter(|_| slot.constraint.property.is_none())
+        };
+        match shape.wrong_attr(cx, &attr, cx.op_dialect(name)) {
             Some(message) => {
                 Err(Diagnostic::error(loc, format!("'{}' op {message}", cx.op_name(name))))
             }
@@ -811,10 +822,10 @@ impl<'a> OpReader<'a> {
         self.text.error_at(at, message).note(self.text.loc_at(at), note)
     }
     /// Makes the operation, after its location is read.
-    fn finish_op(&mut self, name: OpName, loc: Loc, op: ParsedOp) -> Checked<OpId> {
+    fn finish_op(&mut self, name: OpName, loc: Loc, mut op: ParsedOp) -> Checked<OpId> {
         let cx = self.cx();
         let def = cx.op_def(name);
-        let (properties, attrs) = split_attrs(cx, def, loc, name, op.properties, op.attrs)?;
+        let (properties, attrs) = split_attrs(cx, name, loc, &mut op)?;
         let state = OpState {
             name,
             loc: self.trailing_loc()?.unwrap_or(loc),
@@ -1077,40 +1088,50 @@ const STAND_IN: &str = "builtin.unrealized_conversion_cast";
 /// Sorts attributes into those that the declaration names and all others.
 fn split_attrs(
     cx: &Context,
-    def: Option<&OpDef>,
-    loc: Loc,
     name: OpName,
-    given: Option<Attr>,
-    attrs: Vec<(Str, Attr)>,
+    loc: Loc,
+    op: &mut ParsedOp,
 ) -> Checked<(Option<Attr>, Attr)> {
-    let Some(def) = def else { return Ok((given, cx.dict(attrs))) };
-    let is_property = |entry: &(Str, Attr)| def.properties.iter().any(|p| p == cx.text(entry.0));
-    let (mut properties, others): (Vec<_>, Vec<_>) = attrs.into_iter().partition(is_property);
+    let Some(def) = cx.op_def(name) else {
+        return Ok((op.properties, cx.dict(std::mem::take(&mut op.attrs))));
+    };
     let shape = def.shape.as_deref();
+    let is_known = |entry: &(Str, Attr)| def.properties.iter().any(|p| p == cx.text(entry.0));
+    let is_its_own = |entry: &(Str, Attr)| {
+        is_known(entry) && !shape.is_some_and(|shape| shape.has_property(cx.text(entry.0)))
+    };
+    let (mut properties, others): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut op.attrs).into_iter().partition(is_its_own);
     // Sizes that can't be right are dropped here, as in MLIR.
     for (name, count) in shape.into_iter().flat_map(Shape::segments) {
         properties
             .retain(|&(key, sizes)| cx.text(key) != name || cx.i32_count(sizes) == Some(count));
     }
-    if let Some(given) = given {
+    properties.append(&mut op.own);
+    if let Some(given) = op.properties {
         let given = with_new_names(cx, given);
-        let problem = if def.properties.is_empty() {
-            Some("this operation has empty properties".to_owned())
-        } else if !matches!(cx.attr_data(given), AttrData::Dict(_)) {
-            Some("expected DictionaryAttr to set properties".to_owned())
-        } else {
-            shape.and_then(|shape| shape.wrong_property(cx, given))
-        };
-        if let Some(problem) = problem {
+        let kept = kept_properties(cx, name, given).map_err(|problem| {
             let (given, name) = (cx.show_attr(given), cx.op_name(name));
             let message = format!("invalid properties {given} for op {name}: {problem}");
-            return Err(Diagnostic::error(loc, message));
-        }
-        properties.extend(cx.entries(given).iter().copied().filter(is_property));
+            Diagnostic::error(loc, message)
+        })?;
+        properties.extend(cx.entries(kept).iter().copied().filter(is_known));
     }
     cx.add_defaults(name, &mut properties);
     let properties = Some(cx.dict(properties)).filter(|&all| all != Attr::EMPTY);
     Ok((properties, cx.dict(others)))
+}
+
+/// What is kept for the properties that `<{...}>` gives, or what is wrong with them.
+fn kept_properties(cx: &Context, name: OpName, given: Attr) -> Result<Attr, String> {
+    let Some((def, dialect)) = cx.op_def(name).zip(cx.op_dialect(name)) else { return Ok(given) };
+    if def.properties.is_empty() {
+        return Err("this operation has empty properties".to_owned());
+    }
+    if !matches!(cx.attr_data(given), AttrData::Dict(_)) {
+        return Err("expected DictionaryAttr to set properties".to_owned());
+    }
+    def.shape.as_ref().map_or(Ok(given), |shape| shape.kept_properties(cx, dialect, given))
 }
 
 /// Older files call the sizes of segments by other names.

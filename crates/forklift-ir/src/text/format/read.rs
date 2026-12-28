@@ -4,7 +4,7 @@ use super::super::{Kind, OpReader, Operand, ParsedOp, parse_type};
 use super::{Declared, FormatState, unit_anchor, unit_attr};
 use crate::body::{BlockId, OpState, Place, RegionId};
 use crate::context::Context;
-use crate::data::{Attr, AttrData, OpName, Type};
+use crate::data::{Attr, AttrData, OpName, Str, Type};
 use crate::declare::format::{Element, Group, TypeSource};
 use crate::declare::{AttrSlot, Condition, Count, Derived, Shape, Subject};
 use crate::dialect::Trait;
@@ -118,7 +118,7 @@ impl<'a> OpReader<'a> {
             Ok(signature) => signature,
             Err(ty) => {
                 let function = Condition::Plain(crate::declare::condition::Kind::Function);
-                return self.wrong_kind(at, &function, ty);
+                return self.text.wrong_type(at, &function, ty);
             }
         };
         self.set_types(inputs, from, shape, state, at)?;
@@ -172,7 +172,7 @@ impl<'a> OpReader<'a> {
                 return Err(self.refuse_op(&message));
             }
             match unit_attr(parts, declared.shape) {
-                Some(slot) => op.attrs.push((self.text.context().str(&slot.name), Attr::UNIT)),
+                Some(slot) => op.set_unit(self.text.context(), slot),
                 None => self.elements(parts, declared, state, op)?,
             }
         }
@@ -184,28 +184,45 @@ impl<'a> OpReader<'a> {
         state: &mut FormatState<'a>,
         op: &mut ParsedOp,
     ) -> Checked {
-        let cx = self.text.context();
         let then = Group::to_read(&group.then);
-        let first_is_read = !matches!(then[0], Element::Literal(_));
         let is_there = self.group_is_next(&then[0], declared);
-        if is_there && !first_is_read {
-            self.text.advance();
-        }
+        let parts = match is_there {
+            true => &then[usize::from(self.group_begins(&then[0], declared, op)?)..],
+            false => Group::to_read(&group.otherwise),
+        };
         // A unit attribute that decides on the group isn't written itself.
         let elided = unit_anchor(group, declared.shape);
         if let Some((slot, _)) = elided
             && is_there != group.inverted
         {
-            op.attrs.push((cx.str(&slot.name), Attr::UNIT));
+            op.set_unit(self.text.context(), slot);
         }
-        let parts = if is_there { then } else { Group::to_read(&group.otherwise) };
-        let skipped = usize::from(is_there && !first_is_read);
-        for element in &parts[skipped..] {
+        for element in parts {
             if elided.is_none_or(|(_, anchor)| anchor != element) {
                 self.element(element, declared, state, op)?;
             }
         }
         Ok(())
+    }
+    /// Reads the first element of a group if it is a word or a property. Any other is read like the
+    /// rest of the group.
+    fn group_begins(
+        &mut self,
+        first: &Element,
+        declared: Declared<'_>,
+        op: &mut ParsedOp,
+    ) -> Checked<bool> {
+        match first {
+            Element::Literal(_) => self.text.advance(),
+            Element::Attr(at) => {
+                let slot = &declared.shape.attrs[*at];
+                let Some(property) = &slot.constraint.property else { return Ok(false) };
+                let value = self.text.property_slot(slot, property, declared.dialect, true)?;
+                op.own.push((self.text.context().str(&slot.name), value));
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
     }
     /// Whether a group that begins with this element is there.
     fn group_is_next(&self, first: &Element, declared: Declared<'_>) -> bool {
@@ -213,6 +230,9 @@ impl<'a> OpReader<'a> {
             Element::Literal(text) => self.text.sees(text),
             Element::Attr(at) => {
                 let slot = &declared.shape.attrs[*at];
+                if let Some(property) = &slot.constraint.property {
+                    return self.text.sees_property(property, declared.dialect);
+                }
                 match &slot.constraint.condition {
                     Condition::Enum(name) => {
                         let word = self.text.sees_word().then(|| self.text.spelling());
@@ -264,6 +284,11 @@ impl<'a> OpReader<'a> {
     ) -> Checked {
         let cx = self.text.context();
         let constraint = &slot.constraint;
+        if let Some(property) = &constraint.property {
+            let value = self.text.property_slot(slot, property, declared.dialect, false)?;
+            op.own.push((cx.str(&slot.name), value));
+            return Ok(());
+        }
         let at = self.text.place();
         let value = if let Condition::Enum(name) = &constraint.condition {
             self.enum_attr(slot, name, declared)?
@@ -411,7 +436,10 @@ impl<'a> OpReader<'a> {
         let before = op.attrs.len();
         self.optional_dict(keyword, op)?;
         let given = &op.attrs[before..];
-        let find = |name: &str| given.iter().find(|entry| cx.text(entry.0) == name).map(|e| e.1);
+        let find = |slot: &AttrSlot| {
+            let mut given = given.iter().filter(|_| slot.constraint.property.is_none());
+            given.find(|entry| cx.text(entry.0) == slot.name).map(|entry| entry.1)
+        };
         match declared.shape.wrong_attr(cx, &find, Some(declared.dialect)) {
             None => Ok(()),
             Some(message) => {
@@ -427,12 +455,12 @@ impl<'a> OpReader<'a> {
             given = self.text.attr()?;
             self.text.literal(">")?;
         }
-        if let Some(message) = wrong_properties(cx, declared, given) {
+        let kept = kept_properties(cx, declared, given).map_err(|message| {
             let (given, name) = (cx.show_attr(given), &declared.def.name);
             let message = format!("invalid properties {given} for op {name}: {message}");
-            return Err(Diagnostic::error(self.op_loc(), message));
-        }
-        op.attrs.extend(cx.entries(given));
+            Diagnostic::error(self.op_loc(), message)
+        })?;
+        op.own.extend(kept);
         Ok(())
     }
 
@@ -484,18 +512,10 @@ impl<'a> OpReader<'a> {
         };
         match &constraint.class {
             Some(class) if !constraint.is_of_kind(self.text.context(), Subject::Type(ty)) => {
-                self.wrong_kind(at, class, ty)
+                self.text.wrong_type(at, class, ty)
             }
             _ => Ok(ty),
         }
-    }
-    /// An error about a type that is not of the kind that has to be here.
-    fn wrong_kind<T>(&self, at: usize, wanted: &Condition, got: Type) -> Checked<T> {
-        let names = wanted.type_name().map(|wanted| {
-            format!(": expected {wanted}, but found {}", self.text.context().quoted(got))
-        });
-        let names = names.unwrap_or_default();
-        self.text.refuse_at(at, format!("invalid kind of type specified{names}"))
     }
     /// Gives types that were read to what they are for.
     fn set_types(
@@ -664,31 +684,34 @@ impl<'a> OpReader<'a> {
     }
 }
 
-/// What is wrong with the properties in `<{...}>`, if anything is.
-fn wrong_properties(cx: &Context, declared: Declared<'_>, given: Attr) -> Option<String> {
+/// The properties in `<{...}>`, or what is wrong with them.
+fn kept_properties(
+    cx: &Context,
+    declared: Declared<'_>,
+    given: Attr,
+) -> Result<Vec<(Str, Attr)>, String> {
     let AttrData::Dict(entries) = cx.attr_data(given) else {
-        return Some("expected DictionaryAttr to set properties".to_owned());
+        return Err("expected DictionaryAttr to set properties".to_owned());
     };
     let slots = declared.shape.attrs.iter().enumerate();
     let slots = slots.filter(|(at, _)| !declared.format.has(&Element::Attr(*at)));
     let slots: Vec<_> = slots.map(|(_, slot)| slot).collect();
+    let mut kept = Vec::new();
     for slot in &slots {
         let name = &slot.name;
         match cx.entry(given, name) {
             None if slot.optional || slot.default.is_some() => {}
             None => {
-                return Some(format!(
+                return Err(format!(
                     "expected key entry for {name} in DictionaryAttr to set Properties."
                 ));
             }
-            Some(value) if slot.constraint.is_of_kind(cx, Subject::Attr(value)) => {}
-            Some(value) => {
-                let value = cx.show_attr(value);
-                return Some(format!("Invalid attribute `{name}` in property conversion: {value}"));
-            }
+            Some(value) => kept.push((cx.str(name), slot.kept(cx, declared.dialect, value)?)),
         }
     }
     let is_known = |name: &str| slots.iter().any(|slot| slot.name == name);
-    let unknown = entries.iter().map(|entry| cx.text(entry.0)).find(|name| !is_known(name))?;
-    Some(format!("unknown key '{unknown}' when parsing properties dictionary"))
+    match entries.iter().map(|entry| cx.text(entry.0)).find(|name| !is_known(name)) {
+        Some(unknown) => Err(format!("unknown key '{unknown}' when parsing properties dictionary")),
+        None => Ok(kept),
+    }
 }

@@ -104,9 +104,7 @@ impl<'a> Printer<'a> {
         let cx = self.context();
         let Some(declared) = Declared::of(cx, op.name()) else { return false };
         let shape = declared.shape;
-        let is_missing = |slot: &AttrSlot| {
-            !slot.optional && slot.default.is_none() && op.attr(cx, &slot.name).is_none()
-        };
+        let is_missing = |slot: &AttrSlot| slot.is_needed() && op.attr(cx, &slot.name).is_none();
         let enough = |have: usize, many: bool, slots: usize| have == slots || many;
         shape.operand_groups(cx, op).is_some()
             && shape.result_groups(cx, op).is_some()
@@ -286,6 +284,9 @@ impl<'a> Printer<'a> {
     fn format_attr(&mut self, slot: &AttrSlot, qualified: bool, shown: &Shown<'a, '_>) {
         let cx = self.context();
         let Some(value) = shown.op.attr(cx, &slot.name) else { return };
+        if let Some(property) = &slot.constraint.property {
+            return self.property(property, shown.declared.dialect, value);
+        }
         if let Condition::Enum(name) = &slot.constraint.condition {
             let cases = shown.declared.dialect.cases(name);
             let text = cases.zip(cx.as_i64(value)).map(|(cases, number)| cases.text(number));

@@ -283,8 +283,19 @@ pub(crate) struct Kind {
     pub(crate) text: Str,
     /// Where its declaration is, if it has one.
     pub(crate) declared: Option<Declared>,
-    /// What missing attributes stand for, and whether they can stay missing.
-    pub(crate) defaults: OnceLock<Box<[(Str, Attr, bool)]>>,
+    /// What missing attributes stand for.
+    pub(crate) defaults: OnceLock<Box<[(Str, Attr, Fill)]>>,
+}
+
+/// What is done about a missing attribute that stands for another.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Fill {
+    /// The other is put there. A format leaves it out.
+    Default,
+    /// It stays missing. A format leaves the other out.
+    Optional,
+    /// The other is put there, and is written like any other value.
+    Zero,
 }
 
 /// A place in a dialect: the dialect's number and the place among its operations, types or

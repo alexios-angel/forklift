@@ -10,8 +10,9 @@ use rustc_hash::FxHashMap;
 
 use crate::affine::AffineMap;
 use crate::data::{
-    Attr, AttrData, Declared, Kind, Location, OpName, Sign, Stores, Str, Type, TypeData,
+    Attr, AttrData, Declared, Fill, Kind, Location, OpName, Sign, Stores, Str, Type, TypeData,
 };
+use crate::declare::AttrSlot;
 use crate::dialect::{Dialect, OpDef, ParamDef};
 use crate::float::{Float, FloatKind};
 use crate::int::Int;
@@ -133,34 +134,42 @@ impl Context {
     /// Reads the attributes that missing ones stand for. A text that can't be read is a mistake in a
     /// declaration, so the attribute then has no default.
     fn find_defaults(&self, number: u32) {
-        for (def, place) in self.stores.dialects.get(number).ops.iter().zip(0..) {
+        let dialect = self.stores.dialects.get(number);
+        for (def, place) in dialect.ops.iter().zip(0..) {
             let Some(shape) = &def.shape else { continue };
-            let read = |slot: &crate::declare::AttrSlot| {
-                let value = crate::text::parse_attr(self, slot.default.as_deref()?).ok()?;
-                Some((self.str(&slot.name), value, slot.optional))
-            };
-            let mut defaults: Vec<_> = shape.attrs.iter().filter_map(read).collect();
+            let read = shape.attrs.iter().filter_map(|slot| self.find_default(dialect, slot));
+            let mut defaults: Vec<_> = read.collect();
             for (name, count) in shape.segments() {
-                defaults.push((self.str(name), self.i32_array(&vec![0; count]), false));
+                defaults.push((self.str(name), self.i32_array(&vec![0; count]), Fill::Default));
             }
             let kind = self.kind(self.str(&def.name), Some((number, place)));
             // A dialect is loaded once, so the place is still empty.
             let _ = self.stores.names.get(kind.row()).defaults.set(defaults.into());
         }
     }
-    fn defaults(&self, op: OpName) -> &[(Str, Attr, bool)] {
+    fn find_default(&self, dialect: &Dialect, slot: &AttrSlot) -> Option<(Str, Attr, Fill)> {
+        let (value, fill) = match (&slot.default, &slot.constraint.property) {
+            (Some(text), _) => {
+                let fill = if slot.optional { Fill::Optional } else { Fill::Default };
+                (crate::text::parse_attr(self, text).ok()?, fill)
+            }
+            (None, property) => (property.as_ref()?.zero(self, dialect), Fill::Zero),
+        };
+        Some((self.str(&slot.name), value, fill))
+    }
+    fn defaults(&self, op: OpName) -> &[(Str, Attr, Fill)] {
         self.stores.names.get(op.row()).defaults.get().map_or(&[], |all| all)
     }
-    /// The attribute that a missing one stands for.
+    /// The attribute that a missing one stands for, if a format can leave it out.
     #[must_use]
     pub fn default_attr(&self, op: OpName, attr: &str) -> Option<Attr> {
-        let mut defaults = self.defaults(op).iter();
+        let mut defaults = self.defaults(op).iter().filter(|default| default.2 != Fill::Zero);
         defaults.find(|default| self.text(default.0) == attr).map(|default| default.1)
     }
     /// Adds the attributes that missing ones stand for, except where one can stay missing.
     pub fn add_defaults(&self, op: OpName, attrs: &mut Vec<(Str, Attr)>) {
-        for &(name, value, optional) in self.defaults(op) {
-            if !optional && !attrs.iter().any(|attr| attr.0 == name) {
+        for &(name, value, fill) in self.defaults(op) {
+            if fill != Fill::Optional && !attrs.iter().any(|attr| attr.0 == name) {
                 attrs.push((name, value));
             }
         }

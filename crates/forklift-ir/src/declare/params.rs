@@ -6,12 +6,18 @@
 use std::ops::RangeInclusive;
 
 use super::format::{Element, Group, space_before};
-use super::{Cases, ParamKind, ParamSlot};
+use super::{Cases, Condition, ParamKind, ParamSlot};
 use crate::context::Context;
 use crate::data::{Attr, Params, Type};
 use crate::dialect::{Dialect, ParamDef};
 use crate::location::Checked;
 use crate::text::{Kind, Printer, Reader};
+
+/// The numbers that a type of this width has.
+pub(crate) fn range_of(width: u32, signed: bool) -> RangeInclusive<i128> {
+    let width = width.clamp(1, 64);
+    if signed { -(1 << (width - 1))..=(1 << (width - 1)) - 1 } else { 0..=(1 << width) - 1 }
+}
 
 impl Cases {
     /// The number of a case, or of several cases with the separator between them.
@@ -25,10 +31,15 @@ impl Cases {
             _ => one(text),
         }
     }
+    /// The bits of a number that the enum's type has. A case of 255 in 8 bits is kept as -1.
+    pub(crate) fn low(&self, number: i64) -> i64 {
+        if self.width >= 64 { number } else { number & ((1 << self.width) - 1) }
+    }
     /// The name of a number, or the names of the bits in it.
     #[must_use]
     pub fn text(&self, number: i64) -> String {
-        let exact = self.cases.iter().find(|case| case.1 == number);
+        let number = self.low(number);
+        let exact = self.cases.iter().find(|case| self.low(case.1) == number);
         let Some(separator) = &self.separator else {
             return exact.map(|case| case.0.clone()).unwrap_or_default();
         };
@@ -48,7 +59,7 @@ impl Cases {
         names.extend(left.map(|case| case.0.as_str()));
         names.join(separator)
     }
-    fn list(&self) -> String {
+    pub(crate) fn list(&self) -> String {
         self.cases.iter().map(|case| case.0.as_str()).collect::<Vec<_>>().join(", ")
     }
 }
@@ -254,7 +265,7 @@ impl Reader<'_> {
             let Some((record, cpp)) = reading.record.zip(slot.cpp.as_ref()) else { return error };
             let name = &slot.name;
             let message = format!("failed to parse {record} parameter '{name}' which is to be a");
-            self.also_refuse(error, format!("{message} `{cpp}`"))
+            self.also_refuse(error, self.place(), format!("{message} `{cpp}`"))
         })?;
         reading.values[at] = Some(value);
         Ok(())
@@ -285,6 +296,14 @@ impl Reader<'_> {
                 Ok(cx.array(&items))
             }
         }
+    }
+    /// An error about a type that is not of the kind that has to be here.
+    pub(crate) fn wrong_type<T>(&self, at: usize, wanted: &Condition, got: Type) -> Checked<T> {
+        let names = wanted
+            .type_name()
+            .map(|wanted| format!(": expected {wanted}, but found {}", self.context().quoted(got)));
+        let names = names.unwrap_or_default();
+        self.refuse_at(at, format!("invalid kind of type specified{names}"))
     }
     /// Whether a whole number is next.
     #[must_use]
@@ -633,6 +652,7 @@ mod tests {
     fn flags(groups_first: bool) -> Cases {
         let cases = [("none", 0), ("a", 1), ("b", 2), ("c", 4), ("ab", 3), ("all", 7)];
         Cases {
+            summary: "flags".to_owned(),
             name: "Flags".into(),
             cpp: "Flags".into(),
             width: 32,

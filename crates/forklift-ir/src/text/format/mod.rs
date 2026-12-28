@@ -4,6 +4,7 @@
 //! `mlir/tools/mlir-tblgen/OpFormatGen.cpp` of LLVM 23.1.4 generates.
 
 mod print;
+mod property;
 mod read;
 
 use super::Operand;
@@ -11,7 +12,7 @@ use crate::body::{BlockId, RegionId};
 use crate::context::Context;
 use crate::data::{OpName, Type};
 use crate::declare::format::{Element, Format, Group};
-use crate::declare::{AttrSlot, Condition, Constraint, Rule, Shape, Subject};
+use crate::declare::{AttrSlot, Condition, Constraint, Property, Rule, Shape, Subject};
 use crate::dialect::{Dialect, OpDef};
 
 /// What a format has read so far. Each list has an entry for each slot of the declaration.
@@ -72,7 +73,7 @@ impl<'d> Declared<'d> {
 }
 
 impl Constraint {
-    fn is_of_kind(&self, cx: &Context, subject: Subject) -> bool {
+    pub(crate) fn is_of_kind(&self, cx: &Context, subject: Subject) -> bool {
         self.class.as_ref().is_none_or(|class| class.holds_in(cx, None, subject))
     }
     fn declared(&self) -> Option<(&str, &str)> {
@@ -132,5 +133,6 @@ fn unit_anchor<'d, 'g>(group: &'g Group, shape: &'d Shape) -> Option<(&'d AttrSl
 impl Constraint {
     fn is_unit(&self) -> bool {
         self.condition == Condition::Plain(crate::declare::condition::Kind::Unit)
+            || self.property == Some(Property::Unit)
     }
 }

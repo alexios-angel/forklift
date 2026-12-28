@@ -9,7 +9,7 @@ use toml::{Table, Value};
 use super::format::{self, Element, Format};
 use super::{
     AttrSlot, ByHand, Cases, Condition, Constraint, Count, Derived, Effect, ParamKind, ParamSlot,
-    RegionSlot, Rule, Shape, Slot, SuccessorSlot,
+    Property, RegionSlot, Rule, Shape, Slot, SuccessorSlot,
 };
 use crate::dialect::{Dialect, OpDef, ParamDef, Trait};
 
@@ -24,6 +24,8 @@ struct File {
     types: Table,
     #[serde(default, rename = "attr_constraint")]
     attrs: Table,
+    #[serde(default, rename = "property")]
+    properties: Table,
     #[serde(default, rename = "enum")]
     enums: Table,
     #[serde(default, rename = "type")]
@@ -42,6 +44,14 @@ struct ConstraintText {
     class: Option<String>,
     #[serde(rename = "type")]
     only_type: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PropertyText {
+    summary: String,
+    kind: String,
+    is: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -83,6 +93,8 @@ struct OpText {
     #[serde(default)]
     results: Table,
     #[serde(default)]
+    properties: Table,
+    #[serde(default)]
     attributes: Table,
     #[serde(default)]
     regions: Table,
@@ -101,13 +113,19 @@ struct OpText {
 
 type Constraints = FxHashMap<String, Arc<Constraint>>;
 
+/// What the parts of operations can be, by name.
+struct Known {
+    types: Constraints,
+    attrs: Constraints,
+    properties: Constraints,
+}
+
 /// Reads the declarations of a dialect.
 ///
 /// # Errors
 /// What is wrong with the file, and where.
 pub fn load(text: &str) -> Result<Dialect, String> {
     let file: File = toml::from_str(text).map_err(|error| error.to_string())?;
-    let types = constraints(file.types)?;
     let mut attrs = constraints(file.attrs)?;
     let mut enums = Vec::new();
     for (name, value) in file.enums {
@@ -115,13 +133,14 @@ pub fn load(text: &str) -> Result<Dialect, String> {
         attrs.insert(name, Arc::new(cases.1));
         enums.push(cases.0);
     }
-    let mut ops = Vec::new();
-    for (name, value) in file.op {
-        let shape =
-            op(&name, value, &types, &attrs).map_err(|error| format!("op {name}: {error}"))?;
-        let def = definition(format!("{}.{name}", file.name), shape);
-        ops.push(def.map_err(|error| format!("op {name}: {error}"))?);
-    }
+    let known =
+        Known { types: constraints(file.types)?, attrs, properties: properties(file.properties)? };
+    let op = |(name, value): (String, Value)| {
+        op(&name, value, &known)
+            .and_then(|shape| definition(format!("{}.{name}", file.name), shape))
+            .map_err(|error| format!("op {name}: {error}"))
+    };
+    let ops = file.op.into_iter().map(op).collect::<Result<_, _>>()?;
     Ok(Dialect {
         name: file.name,
         allows_unknown: file.allows_unknown,
@@ -233,10 +252,32 @@ fn constraints(table: Table) -> Result<Constraints, String> {
             None => is_word.then(|| condition.clone()),
         };
         let ConstraintText { summary, only_type, .. } = text;
-        let constraint = Constraint { name: name.clone(), summary, condition, class, only_type };
+        let name_too = name.clone();
+        let constraint =
+            Constraint { name: name_too, summary, condition, class, only_type, property: None };
         Ok((name, Arc::new(constraint)))
     };
     table.into_iter().map(one).collect()
+}
+
+fn properties(table: Table) -> Result<Constraints, String> {
+    let one = |(name, value): (String, Value)| {
+        let property = property(&name, value).map_err(|error| format!("{name}: {error}"))?;
+        Ok((name, Arc::new(property)))
+    };
+    table.into_iter().map(one).collect()
+}
+
+fn property(name: &str, value: Value) -> Result<Constraint, String> {
+    let PropertyText { summary, kind, is } = part(value)?;
+    Ok(Constraint {
+        name: name.to_owned(),
+        summary,
+        condition: is.map_or(Ok(Condition::ANY), |text| Condition::parse(&text))?,
+        class: None,
+        only_type: None,
+        property: Some(Property::parse(&kind)?),
+    })
 }
 
 fn cases(name: &str, value: Value) -> Result<(Cases, Constraint), String> {
@@ -247,14 +288,16 @@ fn cases(name: &str, value: Value) -> Result<(Cases, Constraint), String> {
     };
     let constraint = Constraint {
         name: name.to_owned(),
-        summary: text.summary,
+        summary: text.summary.clone(),
         condition: Condition::Enum(name.to_owned()),
         class: None,
         only_type: Some(format!("i{}", text.width)),
+        property: None,
     };
     let cases = Cases {
         name: name.to_owned(),
         cpp: text.cpp,
+        summary: text.summary,
         width: text.width,
         cases: text.cases.into_iter().map(number).collect::<Result<_, _>>()?,
         separator: text.separator,
@@ -263,14 +306,17 @@ fn cases(name: &str, value: Value) -> Result<(Cases, Constraint), String> {
     Ok((cases, constraint))
 }
 
-fn op(name: &str, value: Value, types: &Constraints, attrs: &Constraints) -> Result<Shape, String> {
+fn op(name: &str, value: Value, known: &Known) -> Result<Shape, String> {
     let text: OpText = part(value)?;
+    let types = &known.types;
+    let mut attrs = each(text.properties, |name, text| attr_slot(name, text, &known.properties))?;
+    attrs.extend(each(text.attributes, |name, text| attr_slot(name, text, &known.attrs))?);
     Ok(Shape {
         summary: text.summary,
         class: text.class.unwrap_or_else(|| camel_case(name) + "Op"),
         operands: each(text.operands, |name, text| slot(name, text, types))?,
         results: each(text.results, |name, text| slot(name, text, types))?,
-        attrs: each(text.attributes, |name, text| attr_slot(name, text, attrs))?,
+        attrs,
         regions: each(text.regions, region_slot)?,
         successors: each(text.successors, successor_slot)?,
         rules: text.traits.iter().map(|text| rule(text)).collect::<Result<_, _>>()?,
@@ -434,6 +480,10 @@ is = "signless"
 [attr_constraint.Name]
 summary = "string attribute"
 is = "string"
+[property.Small]
+summary = "a small number"
+kind = "int(8)"
+is = "max(9)"
 [enum.Way]
 summary = "a way"
 cpp = "Way"
@@ -442,6 +492,7 @@ cases = { up = 0, down = 1 }
 [op.go]
 operands = { from = "Int", rest = "Int*" }
 results = { to = "Int?" }
+properties = { size = "Small = 1 : i8" }
 attributes = { way = "Way = 0 : i32", name = "Name?" }
 regions = { body = "1+*" }
 successors = { next = "any" }
@@ -454,13 +505,16 @@ traits = ["Terminator", "AllTypesMatch(from, to)"]
         let def = &dialect.ops[0];
         let shape = def.shape.as_ref().expect("a declared operation");
         assert_eq!((&*def.name, &*shape.class), ("t.go", "GoOp"));
-        assert_eq!(def.properties, ["way", "name"]);
+        assert_eq!(def.properties, ["size", "way", "name"]);
         assert!(def.has(Trait::Terminator) && !def.has(Trait::ZeroOperands));
         let names: Vec<_> = shape.operands.iter().map(|slot| (&*slot.name, &slot.count)).collect();
         assert_eq!(names, [("from", &Count::One), ("rest", &Count::Many)]);
         assert_eq!(shape.results[0].count, Count::Optional);
-        assert_eq!(shape.attrs[0].default.as_deref(), Some("0 : i32"));
-        assert!(shape.attrs[1].optional);
+        assert_eq!(shape.attrs[0].default.as_deref(), Some("1 : i8"));
+        let kind = Property::Int { width: 8, signed: true };
+        assert_eq!(shape.attrs[0].constraint.property, Some(kind));
+        assert_eq!(shape.attrs[1].default.as_deref(), Some("0 : i32"));
+        assert!(shape.attrs[2].optional);
         let blocks = Some((1, None));
         assert_eq!(shape.regions, [RegionSlot { name: "body".into(), blocks, many: true }]);
         assert_eq!(dialect.enums[0].cases, [("up".to_owned(), 0), ("down".to_owned(), 1)]);
@@ -474,6 +528,8 @@ traits = ["Terminator", "AllTypesMatch(from, to)"]
             ("\"signless\"", "\"sign\"", "Int: unknown condition 'sign'"),
             ("1+*", "x", "op go: 'x' is not a number of blocks"),
             ("up = 0", "up = 'a'", "enum Way: 'up' is not a number"),
+            ("int(8)", "int", "Small: expected '(' before ''"),
+            ("\"Small ", "\"Large ", "op go: no constraint is named 'Large'"),
         ] {
             assert!(FILE.contains(from));
             assert_eq!(load(&FILE.replace(from, to)).err().as_deref(), Some(error));

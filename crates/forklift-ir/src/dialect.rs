@@ -7,6 +7,7 @@ use crate::body::OpRef;
 use crate::context::Context;
 use crate::data::{Attr, Params, Type};
 use crate::declare::format::{Element, Format};
+use crate::declare::property::Convert;
 use crate::declare::{Cases, ParamSlot, Shape};
 use crate::interfaces::Interfaces;
 use crate::location::Checked;
@@ -29,6 +30,8 @@ pub struct Dialect {
     pub enums: Vec<Cases>,
     /// The parts of formats that are written by hand.
     pub directives: Vec<Directive>,
+    /// What makes the values of properties that are kept in a way of their own, by name.
+    pub conversions: Vec<(&'static str, Convert)>,
     /// The Rust enum of its operations, if it has one.
     pub view: Option<TypeId>,
 }

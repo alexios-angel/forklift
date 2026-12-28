@@ -9,6 +9,7 @@ pub mod condition;
 pub mod format;
 mod load;
 pub(crate) mod params;
+pub mod property;
 mod shape;
 mod tokens;
 
@@ -17,6 +18,7 @@ use std::sync::Arc;
 pub use check::shape_fits;
 pub use condition::{Condition, Subject};
 pub use load::load;
+pub use property::Property;
 
 use crate::dialect::Trait;
 
@@ -34,6 +36,8 @@ pub struct Constraint {
     pub class: Option<Condition>,
     /// The one type that a value or attribute of this kind has. The text can leave it out.
     pub only_type: Option<String>,
+    /// How it is kept and written, if it is a property and not an attribute.
+    pub property: Option<Property>,
 }
 
 /// How many values a name stands for.
@@ -71,6 +75,14 @@ pub struct AttrSlot {
     pub optional: bool,
     /// The text of the attribute that a missing one stands for.
     pub default: Option<String>,
+}
+
+impl AttrSlot {
+    /// Whether an operation without it is wrong. A property always has a value.
+    #[must_use]
+    pub fn is_needed(&self) -> bool {
+        !self.optional && self.default.is_none() && self.constraint.property.is_none()
+    }
 }
 
 /// Regions with a name.
@@ -143,7 +155,7 @@ pub struct Shape {
     pub operands: Vec<Slot>,
     /// The results.
     pub results: Vec<Slot>,
-    /// The attributes.
+    /// The properties, and then the attributes.
     pub attrs: Vec<AttrSlot>,
     /// The regions.
     pub regions: Vec<RegionSlot>,
@@ -197,6 +209,8 @@ pub struct Cases {
     pub name: String,
     /// What C++ calls it, for error messages.
     pub cpp: String,
+    /// What it is, for error messages.
+    pub summary: String,
     /// The width of the integer type that holds one.
     pub width: u32,
     /// The cases in order.

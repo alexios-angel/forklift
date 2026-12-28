@@ -229,9 +229,10 @@ impl<'a> Reader<'a> {
     pub(crate) fn also_refuse(
         &self,
         mut error: Box<Diagnostic>,
+        at: usize,
         message: String,
     ) -> Box<Diagnostic> {
-        error.more.push(*self.error_at(self.place(), self.with_op(message)));
+        error.more.push(*self.error_at(at, self.with_op(message)));
         error
     }
     /// A message about a dialect's own syntax, with the operation that it belongs to.
