@@ -1,7 +1,7 @@
 //! Reading, checking and printing whole modules.
 
 use forklift_ir::Context;
-use forklift_ir::body::{Body, OpId, OpState, Place, ValueId};
+use forklift_ir::body::{Body, OpId, OpState, Place, RegionId, ValueId};
 use forklift_ir::data::{Attr, Type};
 use forklift_ir::float::FloatKind;
 use forklift_ir::location::Loc;
@@ -202,6 +202,47 @@ fn order_in_a_block() {
         let later = order.iter().map(|other| body.is_before(*one, *other));
         assert_eq!(later.collect::<Vec<_>>(), [0, 1, 2, 3].map(|other| at < other));
     }
+}
+
+/// An operation with a region of two blocks, and one without after it.
+fn two_operations(cx: &Context) -> (Body, [OpId; 2], RegionId) {
+    let text = "\"a.b\"() ({\n  \"a.c\"()[^bb1, ^bb1] : () -> ()\n^bb1:\n  \"a.d\"() : () -> ()\n}) : \
+                () -> ()\n\"a.e\"() : () -> ()";
+    let body = read(cx, text).expect("a right module");
+    let block = body.entry(body.regions(body.root())[0]).expect("a module's block");
+    let ops: Vec<OpId> = body.block_ops(block).collect();
+    let region = body.regions(ops[0])[0];
+    (body, [ops[0], ops[1]], region)
+}
+
+#[test]
+fn successors_can_change() {
+    let (mut body, [_, other], region) = two_operations(&context());
+    let blocks: Vec<_> = body.region_blocks(region).collect();
+    let jump = body.first_op(blocks[0]).expect("a.c");
+    let uses = |body: &Body| body.block_uses(blocks[1]).collect::<Vec<_>>();
+    assert_eq!(uses(&body), [(jump, 0), (jump, 1)]);
+
+    body.set_successors(jump, &blocks[1..]);
+    assert_eq!(uses(&body), [(jump, 0)]);
+    body.set_successors(other, &blocks[1..]);
+    assert_eq!(uses(&body), [(other, 0), (jump, 0)], "the newest comes first");
+    body.set_successors(other, &[]);
+    assert_eq!(uses(&body), [(jump, 0)]);
+}
+
+#[test]
+fn a_region_can_go_to_another_operation() {
+    let cx = context();
+    let (mut body, [first, second], region) = two_operations(&cx);
+    body.detach_region(region);
+    assert_eq!((body.regions(first).len(), body.owner(region)), (0, None));
+    body.add_region(second, region);
+    assert_eq!((body.regions(second), body.owner(region)), (&[region][..], Some(second)));
+    let expected = "module {\n  \"a.b\"() : () -> ()\n  \"a.e\"() ({\n    \"a.c\"()[^bb1, ^bb1] : () -> \
+                    ()\n  ^bb1:  // 2 preds: ^bb0, ^bb0\n    \"a.d\"() : () -> ()\n  }) : () -> ()\n}\n";
+    let printed = print_op(&cx, body.op(body.root()), &PrintOptions::default());
+    assert_eq!(printed, expected);
 }
 
 #[test]

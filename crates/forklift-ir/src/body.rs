@@ -314,6 +314,12 @@ impl Body {
     pub fn child(&self, op: OpId) -> Option<&Body> {
         self.extra(op)?.child.as_deref()
     }
+    /// The body that a stub stands for, to be read from elsewhere. The stub can't change it before
+    /// all that share it have let it go.
+    #[must_use]
+    pub fn share_child(&self, op: OpId) -> Option<Arc<Body>> {
+        self.extra(op)?.child.clone()
+    }
     /// The body that a stub stands for, to change it.
     pub fn child_mut(&mut self, op: OpId) -> Option<&mut Body> {
         let extra = self.ops[op].extra?;
@@ -470,6 +476,15 @@ impl Body {
         std::iter::successors(self.values[value].first_use, |&one| self.uses[one].next).map(|one| {
             let owner = self.uses[one].owner;
             (owner, one.row() - self.row(owner).operands as usize)
+        })
+    }
+    /// The operations that can jump to a block, with the index among their successors, the newest
+    /// first. This looks at every operation of the body.
+    pub fn block_uses(&self, block: BlockId) -> impl Iterator<Item = (OpId, usize)> + '_ {
+        let has_more = |op: &OpId| self.row(*op).extra.is_some();
+        self.ops.ids().rev().filter(has_more).flat_map(move |op| {
+            let places = self.successors(op).iter().enumerate();
+            places.filter(move |&(_, &next)| next == block).map(move |(index, _)| (op, index))
         })
     }
     /// Whether nothing uses the value.
@@ -835,6 +850,26 @@ impl Body {
         self.detach(op);
         self.put(op, to);
     }
+    /// Gives an operation one more region, which has no owner yet.
+    pub fn add_region(&mut self, op: OpId, region: RegionId) {
+        debug_assert!(self.regions[region].owner.is_none(), "take it away from the other first");
+        self.regions[region].owner = Some(op);
+        let extra = self.ops[op].extra.unwrap_or_else(|| self.extras.push(Extra::default()));
+        self.ops[op].extra = Some(extra);
+        self.extras[extra].regions.push(region);
+    }
+    /// Takes a region away from the operation that holds it, and keeps what is in it.
+    pub fn detach_region(&mut self, region: RegionId) {
+        let Some(owner) = self.regions[region].owner.take() else { return };
+        let extra = self.ops[owner].extra.expect("the owner has a list of its regions");
+        self.extras[extra].regions.retain(|&mut other| other != region);
+    }
+    /// Sets all blocks that the operation can jump to, which may be more or fewer than before.
+    pub fn set_successors(&mut self, op: OpId, blocks: &[BlockId]) {
+        let extra = self.ops[op].extra.unwrap_or_else(|| self.extras.push(Extra::default()));
+        self.ops[op].extra = Some(extra);
+        self.extras[extra].successors = SmallVec::from_slice(blocks);
+    }
     /// Erases an operation and all that is inside it. Nothing outside may use its results.
     pub fn erase(&mut self, op: OpId) {
         self.drop_uses_inside(op);
@@ -1094,7 +1129,7 @@ impl Body {
     /// block yet. Operands without an entry in the mapping stay the same.
     pub fn copy_op(&mut self, from: Option<&Self>, op: OpId, map: &mut Mapping) -> OpId {
         let source = from.unwrap_or(self);
-        if let Some(child) = source.extra(op).and_then(|extra| extra.child.clone()) {
+        if let Some(child) = source.share_child(op) {
             return self.create_stub(child);
         }
         let mut state = source.state_of(op, map);

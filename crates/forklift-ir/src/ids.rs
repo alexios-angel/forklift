@@ -78,7 +78,7 @@ impl<I: Id, T> Table<I, T> {
         self.rows.get(id.row())
     }
     /// All ids, oldest first.
-    pub fn ids(&self) -> impl Iterator<Item = I> + use<I, T> {
+    pub fn ids(&self) -> impl DoubleEndedIterator<Item = I> + use<I, T> {
         (0..self.rows.len()).map(I::new)
     }
     /// The `count` rows from `start` on.
