@@ -427,6 +427,7 @@ impl Importer<'_> {
         for found in op.defs("traits") {
             self.native_trait(found, &mut parts)?;
         }
+        parts.add_token_traits();
         if parts.traits.iter().any(|name| name == "Pure") {
             parts.traits.retain(|name| name != "NoMemoryEffect");
         }
@@ -566,6 +567,16 @@ fn block_place(record: Record<'_>) -> Result<&'static str, String> {
 }
 
 impl OpText {
+    /// Adds the traits of operations that take or give tokens. MLIR's generator does the same.
+    fn add_token_traits(&mut self) {
+        let is_token = |slot: &(String, String)| slot.1.trim_end_matches(['*', '?']) == "Token";
+        let has_token = |slots: &[(String, String)]| slots.iter().any(is_token);
+        for (slots, name) in [(&self.operands, "TokenConsumer"), (&self.results, "TokenProducer")] {
+            if has_token(slots) && !self.traits.iter().any(|known| known == name) {
+                self.traits.push(name.to_owned());
+            }
+        }
+    }
     fn write(self, op: Record<'_>, format: Option<&str>) -> Result<String, String> {
         let summary = one_line(op.text("summary").unwrap_or_default());
         let class = class_name(op.name());

@@ -4187,6 +4187,7 @@ format = "$value attr-dict `:` type($value)"
 summary = ""
 class = "TestTokenConsumeOp"
 operands = { token = "Token" }
+traits = ["TokenConsumer"]
 format = "$token attr-dict"
 
 [op."token.consume_without_trait"]
@@ -4199,6 +4200,7 @@ format = "$token attr-dict `:` type($token)"
 summary = ""
 class = "TestTokenProduceOp"
 results = { token = "Token" }
+traits = ["TokenProducer"]
 format = "attr-dict"
 
 [op."token.produce_without_trait"]

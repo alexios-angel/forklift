@@ -275,7 +275,6 @@ IR/test-take-body.mlir
 IR/test-verification-order.mlir
 IR/test-verifiers-attr.mlir
 IR/test-walk-pattern-rewrite-driver.mlir
-IR/token-type.mlir
 IR/traits.mlir
 IR/wrapping_op.mlir
 Interfaces/DestinationStyleOpInterface/verify-destination-style-op-interface.mlir
