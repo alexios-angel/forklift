@@ -8,7 +8,7 @@ from forklift.ir import Attribute, Dialect, Operation, TypeAttribute
 
 __all__ = ["class_of_attribute", "class_of_operation", "get_all_dialects"]
 
-_NAMES = ("builtin", "test")
+_NAMES = ("arith", "builtin", "cf", "func", "scf", "test", "ub")
 
 
 def get_all_dialects() -> dict[str, Callable[[], Dialect]]:

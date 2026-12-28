@@ -443,7 +443,31 @@ fn python_class(condition: &Condition, is_attr: bool, classes: &Classes<'_>) -> 
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
+
+    /// The classes in the repository have to be what the declarations give.
+    #[test]
+    fn classes_are_up_to_date() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut seen = 0;
+        for dir in std::fs::read_dir(root.join("crates")).expect("a folder of crates").flatten() {
+            let name = dir.file_name().to_string_lossy().replace("forklift-", "");
+            // Python's `test` dialect is that of xDSL, and not MLIR's.
+            if name == "test" {
+                continue;
+            }
+            let module = root.join(format!("python/forklift/dialects/{name}.py"));
+            let declarations = dir.path().join(format!("src/{name}.toml"));
+            let Ok(declarations) = std::fs::read_to_string(declarations) else { continue };
+            let Ok(code) = std::fs::read_to_string(&module) else { continue };
+            let wanted = generate(&declarations, &code).expect("right declarations");
+            assert!(code == wanted, "{} is out of date: run import.sh", module.display());
+            seen += 1;
+        }
+        assert!(seen > 3);
+    }
 
     #[test]
     fn a_module_without_a_place_is_refused() {

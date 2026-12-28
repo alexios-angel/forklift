@@ -239,7 +239,12 @@ def ensure_terminator(op: Operation, trait: SingleBlockImplicitTerminator) -> No
                 )
 
     from forklift.builder import ImplicitBuilder
-    from forklift.ir import Block
+    from forklift.ir import Block, Region
+    from forklift.irdl import IRDLOperation
+
+    # `scf.forall.in_parallel` has a region itself, with an empty block.
+    is_declared = issubclass(trait.op_type, IRDLOperation)
+    inside = trait.op_type.get_irdl_definition().regions if is_declared else ()
 
     for region in op.regions:
         if not region.blocks:
@@ -250,7 +255,7 @@ def ensure_terminator(op: Operation, trait: SingleBlockImplicitTerminator) -> No
                 IsTerminator, value_if_unregistered=False
             ):
                 with ImplicitBuilder(block):
-                    trait.op_type.create()
+                    trait.op_type.create(regions=[Region(Block()) for _ in inside])
 
 
 class IsolatedFromAbove(OpTrait):
