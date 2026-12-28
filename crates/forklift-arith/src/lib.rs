@@ -2,8 +2,12 @@
 //!
 //! What a declaration can't hold follows `mlir/lib/Dialect/Arith/IR/ArithOps.cpp` of LLVM 23.1.4.
 
+mod compare;
+mod folds;
+mod numbers;
 #[rustfmt::skip]
 mod ops;
+mod patterns;
 
 use std::sync::Arc;
 
@@ -12,11 +16,16 @@ use forklift_ir::body::OpRef;
 use forklift_ir::data::{AttrData, Sign, Type, TypeData};
 use forklift_ir::declare::shape_fits;
 use forklift_ir::dialect::Dialect;
+use forklift_ir::effects::Early;
+use forklift_ir::int::Int;
 use forklift_ir::interfaces::{FitsCast, SetName};
 use forklift_ir::location::Checked;
 use forklift_ir::text::{OpReader, ParsedOp, Printer};
 
+use folds::FOLDS;
+use numbers::one;
 pub use ops::*;
+use patterns::{materialize, patterns};
 
 /// The dialect.
 ///
@@ -37,7 +46,35 @@ pub fn dialect() -> Dialect {
             dialect.op_mut(name).interfaces.cast = Some(fits);
         }
     }
+    for (name, fold) in FOLDS {
+        dialect.op_mut(name).fold = Some(Arc::new(fold));
+    }
+    for (name, patterns) in patterns() {
+        dialect.op_mut(name).canonicalize = patterns;
+    }
+    dialect.materialize = Some(Arc::new(materialize));
+    for (name, early) in EARLY {
+        dialect.op_mut(name).interfaces.early = Some(early);
+    }
     dialect
+}
+
+type CanBeEarly = fn(&Context, OpRef<'_>) -> Early;
+
+/// When divisions can be done although it isn't sure that they would have been: when they always
+/// have a result.
+const EARLY: [(&str, CanBeEarly); 6] = [
+    ("divui", |cx, op| divides(cx, op, Int::is_zero)),
+    ("ceildivui", |cx, op| divides(cx, op, Int::is_zero)),
+    ("remui", |cx, op| divides(cx, op, Int::is_zero)),
+    ("remsi", |cx, op| divides(cx, op, Int::is_zero)),
+    ("divsi", |cx, op| divides(cx, op, |by| by.is_zero() || by.is_all_ones())),
+    ("ceildivsi", |cx, op| divides(cx, op, |by| by.is_zero() || by.is_all_ones())),
+];
+
+fn divides(cx: &Context, op: OpRef<'_>, is_bad: impl Fn(&Int) -> bool) -> Early {
+    let divisor: Option<Int> = one(cx, op.body.constant(cx, op.operand(1)));
+    if divisor.is_some_and(|by| !is_bad(&by)) { Early::Yes } else { Early::No }
 }
 
 /// Which casts are possible. The C++ has checks of the widths besides these, with messages of their

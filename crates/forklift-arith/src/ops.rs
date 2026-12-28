@@ -4,18 +4,19 @@
 //! An operation that passed the checks has all its parts. One that didn't can lack one, and
 //! asking for it may panic.
 
-#![allow(clippy::too_many_lines)]
+#![allow(clippy::too_many_arguments, clippy::too_many_lines)]
 
 use std::any::TypeId;
 
 #[allow(unused_imports)]
 use forklift_ir::Context;
 #[allow(unused_imports)]
-use forklift_ir::body::{BlockId, OpRef, RegionId, ValueId};
+use forklift_ir::body::{BlockId, OpRef, OpState, RegionId, ValueId};
 #[allow(unused_imports)]
-use forklift_ir::data::Attr;
+use forklift_ir::data::{Attr, Type};
 use forklift_ir::declare::load;
 use forklift_ir::dialect::Dialect;
+use forklift_ir::location::Loc;
 
 /// Reads the declarations.
 pub(crate) fn declarations() -> Dialect {
@@ -219,6 +220,8 @@ impl<'a> AddFOp<'a> {
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
     /// `roundingmode`: Floating point rounding mode.
     pub fn roundingmode(self, cx: &Context) -> Option<RoundingMode> { self.0.case(cx, "roundingmode").and_then(RoundingMode::from_number) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.addf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.addi`: integer addition operation.
@@ -238,6 +241,8 @@ impl<'a> AddIOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `overflowFlags`: Integer overflow arith flags.
     pub fn overflow_flags(self, cx: &Context) -> IntegerOverflowFlags { IntegerOverflowFlags(self.0.case(cx, "overflowFlags").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.addi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.addui_extended`: extended unsigned integer addition operation returning sum and overflow bit.
@@ -257,6 +262,8 @@ impl<'a> AddUIExtendedOp<'a> {
     pub fn sum(self) -> ValueId { self.0.result(0) }
     /// `overflow`: bool-like.
     pub fn overflow(self) -> ValueId { self.0.result(1) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, sum: Type, overflow: Type) -> OpState { OpState::new(cx.name("arith.addui_extended"), loc).operands(&[lhs]).operands(&[rhs]).results(&[sum]).results(&[overflow]).with_defaults(cx) }
 }
 
 /// `arith.andi`: integer binary and.
@@ -274,6 +281,8 @@ impl<'a> AndIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.andi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.bitcast`: bitcast between values of equal bit width.
@@ -289,6 +298,8 @@ impl<'a> BitcastOp<'a> {
     pub fn in_(self) -> ValueId { self.0.operand(0) }
     /// `out`: non-zero-bitwidth-signless-integer-or-float-like or memref of non-zero-bitwidth signless integer or float.
     pub fn out(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.bitcast"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.ceildivsi`: signed ceil integer division operation.
@@ -306,6 +317,8 @@ impl<'a> CeilDivSIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.ceildivsi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.ceildivui`: unsigned ceil integer division operation.
@@ -323,6 +336,8 @@ impl<'a> CeilDivUIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.ceildivui"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.cmpf`: floating-point comparison operation.
@@ -344,6 +359,8 @@ impl<'a> CmpFOp<'a> {
     pub fn predicate(self, cx: &Context) -> Option<CmpFPredicate> { self.0.case(cx, "predicate").and_then(CmpFPredicate::from_number) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type, predicate: Attr) -> OpState { OpState::new(cx.name("arith.cmpf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).set(cx, "predicate", predicate).with_defaults(cx) }
 }
 
 /// `arith.cmpi`: integer comparison operation.
@@ -363,6 +380,8 @@ impl<'a> CmpIOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `predicate`: allowed 64-bit signless integer cases: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9.
     pub fn predicate(self, cx: &Context) -> Option<CmpIPredicate> { self.0.case(cx, "predicate").and_then(CmpIPredicate::from_number) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type, predicate: Attr) -> OpState { OpState::new(cx.name("arith.cmpi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).set(cx, "predicate", predicate).with_defaults(cx) }
 }
 
 /// `arith.constant`: integer or floating point constant.
@@ -378,6 +397,8 @@ impl<'a> ConstantOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `value`: TypedAttr instance.
     pub fn value(self, cx: &Context) -> Option<Attr> { self.0.attr(cx, "value") }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, result: Type, value: Attr) -> OpState { OpState::new(cx.name("arith.constant"), loc).results(&[result]).set(cx, "value", value).with_defaults(cx) }
 }
 
 /// `arith.convertf`: cast between floating-point types of the same bitwidth.
@@ -397,6 +418,8 @@ impl<'a> ConvertFOp<'a> {
     pub fn roundingmode(self, cx: &Context) -> Option<RoundingMode> { self.0.case(cx, "roundingmode").and_then(RoundingMode::from_number) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.convertf"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.divf`: floating point division operation.
@@ -418,6 +441,8 @@ impl<'a> DivFOp<'a> {
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
     /// `roundingmode`: Floating point rounding mode.
     pub fn roundingmode(self, cx: &Context) -> Option<RoundingMode> { self.0.case(cx, "roundingmode").and_then(RoundingMode::from_number) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.divf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.divsi`: signed integer division operation.
@@ -437,6 +462,8 @@ impl<'a> DivSIOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `isExact`: unit attribute.
     pub fn is_exact(self, cx: &Context) -> bool { self.0.attr(cx, "isExact").is_some() }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.divsi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.divui`: unsigned integer division operation.
@@ -456,6 +483,8 @@ impl<'a> DivUIOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `isExact`: unit attribute.
     pub fn is_exact(self, cx: &Context) -> bool { self.0.attr(cx, "isExact").is_some() }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.divui"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.extf`: cast from floating-point to wider floating-point.
@@ -473,6 +502,8 @@ impl<'a> ExtFOp<'a> {
     pub fn out(self) -> ValueId { self.0.result(0) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.extf"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.extsi`: integer sign extension operation.
@@ -488,6 +519,8 @@ impl<'a> ExtSIOp<'a> {
     pub fn in_(self) -> ValueId { self.0.operand(0) }
     /// `out`: signless-fixed-width-integer-like.
     pub fn out(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.extsi"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.extui`: integer zero extension operation.
@@ -505,6 +538,8 @@ impl<'a> ExtUIOp<'a> {
     pub fn out(self) -> ValueId { self.0.result(0) }
     /// `nonNeg`: unit attribute.
     pub fn non_neg(self, cx: &Context) -> bool { self.0.attr(cx, "nonNeg").is_some() }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.extui"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.floordivsi`: signed floor integer division operation.
@@ -522,6 +557,8 @@ impl<'a> FloorDivSIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.floordivsi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.flush_denormals`: flush denormal floating-point values to zero.
@@ -539,6 +576,8 @@ impl<'a> FlushDenormalsOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, operand: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.flush_denormals"), loc).operands(&[operand]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.fptosi`: cast from floating-point type to integer type.
@@ -554,6 +593,8 @@ impl<'a> FPToSIOp<'a> {
     pub fn in_(self) -> ValueId { self.0.operand(0) }
     /// `out`: signless-fixed-width-integer-like.
     pub fn out(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.fptosi"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.fptoui`: cast from floating-point type to integer type.
@@ -569,6 +610,8 @@ impl<'a> FPToUIOp<'a> {
     pub fn in_(self) -> ValueId { self.0.operand(0) }
     /// `out`: signless-fixed-width-integer-like.
     pub fn out(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.fptoui"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.index_cast`: cast between index and integer types.
@@ -584,6 +627,8 @@ impl<'a> IndexCastOp<'a> {
     pub fn in_(self) -> ValueId { self.0.operand(0) }
     /// `out`: signless-non-zero-bitwidth-integer-like or memref of signless-integer.
     pub fn out(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.index_cast"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.index_castui`: unsigned cast between index and integer types.
@@ -601,6 +646,8 @@ impl<'a> IndexCastUIOp<'a> {
     pub fn out(self) -> ValueId { self.0.result(0) }
     /// `nonNeg`: unit attribute.
     pub fn non_neg(self, cx: &Context) -> bool { self.0.attr(cx, "nonNeg").is_some() }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.index_castui"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.maximumf`: floating-point maximum operation.
@@ -620,6 +667,8 @@ impl<'a> MaximumFOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.maximumf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.maxnumf`: floating-point maximum operation.
@@ -639,6 +688,8 @@ impl<'a> MaxNumFOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.maxnumf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.maxsi`: signed integer maximum operation.
@@ -656,6 +707,8 @@ impl<'a> MaxSIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.maxsi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.maxui`: unsigned integer maximum operation.
@@ -673,6 +726,8 @@ impl<'a> MaxUIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.maxui"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.minimumf`: floating-point minimum operation.
@@ -692,6 +747,8 @@ impl<'a> MinimumFOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.minimumf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.minnumf`: floating-point minimum operation.
@@ -711,6 +768,8 @@ impl<'a> MinNumFOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.minnumf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.minsi`: signed integer minimum operation.
@@ -728,6 +787,8 @@ impl<'a> MinSIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.minsi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.minui`: unsigned integer minimum operation.
@@ -745,6 +806,8 @@ impl<'a> MinUIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.minui"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.mulf`: floating point multiplication operation.
@@ -766,6 +829,8 @@ impl<'a> MulFOp<'a> {
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
     /// `roundingmode`: Floating point rounding mode.
     pub fn roundingmode(self, cx: &Context) -> Option<RoundingMode> { self.0.case(cx, "roundingmode").and_then(RoundingMode::from_number) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.mulf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.muli`: Integer multiplication operation.
@@ -785,6 +850,8 @@ impl<'a> MulIOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `overflowFlags`: Integer overflow arith flags.
     pub fn overflow_flags(self, cx: &Context) -> IntegerOverflowFlags { IntegerOverflowFlags(self.0.case(cx, "overflowFlags").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.muli"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.mulsi_extended`: extended signed integer multiplication operation.
@@ -804,6 +871,8 @@ impl<'a> MulSIExtendedOp<'a> {
     pub fn low(self) -> ValueId { self.0.result(0) }
     /// `high`: signless-non-zero-bitwidth-integer-like.
     pub fn high(self) -> ValueId { self.0.result(1) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, low: Type, high: Type) -> OpState { OpState::new(cx.name("arith.mulsi_extended"), loc).operands(&[lhs]).operands(&[rhs]).results(&[low]).results(&[high]).with_defaults(cx) }
 }
 
 /// `arith.mului_extended`: extended unsigned integer multiplication operation.
@@ -823,6 +892,8 @@ impl<'a> MulUIExtendedOp<'a> {
     pub fn low(self) -> ValueId { self.0.result(0) }
     /// `high`: signless-non-zero-bitwidth-integer-like.
     pub fn high(self) -> ValueId { self.0.result(1) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, low: Type, high: Type) -> OpState { OpState::new(cx.name("arith.mului_extended"), loc).operands(&[lhs]).operands(&[rhs]).results(&[low]).results(&[high]).with_defaults(cx) }
 }
 
 /// `arith.negf`: floating point negation.
@@ -840,6 +911,8 @@ impl<'a> NegFOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, operand: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.negf"), loc).operands(&[operand]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.ori`: integer binary or.
@@ -857,6 +930,8 @@ impl<'a> OrIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.ori"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.remf`: floating point division remainder operation.
@@ -876,6 +951,8 @@ impl<'a> RemFOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.remf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.remsi`: signed integer division remainder operation.
@@ -893,6 +970,8 @@ impl<'a> RemSIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.remsi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.remui`: unsigned integer division remainder operation.
@@ -910,6 +989,8 @@ impl<'a> RemUIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.remui"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.scaling_extf`: Upcasts input floats using provided scales values following OCP MXFP Spec.
@@ -929,6 +1010,8 @@ impl<'a> ScalingExtFOp<'a> {
     pub fn out(self) -> ValueId { self.0.result(0) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, scale: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.scaling_extf"), loc).operands(&[in_]).operands(&[scale]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.scaling_truncf`: Downcasts input floating point values using provided scales values following OCP MXFP Spec.
@@ -950,6 +1033,8 @@ impl<'a> ScalingTruncFOp<'a> {
     pub fn roundingmode(self, cx: &Context) -> Option<RoundingMode> { self.0.case(cx, "roundingmode").and_then(RoundingMode::from_number) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, scale: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.scaling_truncf"), loc).operands(&[in_]).operands(&[scale]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.select`: select operation.
@@ -969,6 +1054,8 @@ impl<'a> SelectOp<'a> {
     pub fn false_value(self) -> ValueId { self.0.operand(2) }
     /// `result`: any non-token type.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, condition: ValueId, true_value: ValueId, false_value: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.select"), loc).operands(&[condition]).operands(&[true_value]).operands(&[false_value]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.shli`: integer left-shift.
@@ -988,6 +1075,8 @@ impl<'a> ShLIOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `overflowFlags`: Integer overflow arith flags.
     pub fn overflow_flags(self, cx: &Context) -> IntegerOverflowFlags { IntegerOverflowFlags(self.0.case(cx, "overflowFlags").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.shli"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.shrsi`: signed integer right-shift.
@@ -1007,6 +1096,8 @@ impl<'a> ShRSIOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `isExact`: unit attribute.
     pub fn is_exact(self, cx: &Context) -> bool { self.0.attr(cx, "isExact").is_some() }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.shrsi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.shrui`: unsigned integer right-shift.
@@ -1026,6 +1117,8 @@ impl<'a> ShRUIOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `isExact`: unit attribute.
     pub fn is_exact(self, cx: &Context) -> bool { self.0.attr(cx, "isExact").is_some() }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.shrui"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.sitofp`: cast from integer type to floating-point.
@@ -1041,6 +1134,8 @@ impl<'a> SIToFPOp<'a> {
     pub fn in_(self) -> ValueId { self.0.operand(0) }
     /// `out`: floating-point-like.
     pub fn out(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.sitofp"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.subf`: floating point subtraction operation.
@@ -1062,6 +1157,8 @@ impl<'a> SubFOp<'a> {
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
     /// `roundingmode`: Floating point rounding mode.
     pub fn roundingmode(self, cx: &Context) -> Option<RoundingMode> { self.0.case(cx, "roundingmode").and_then(RoundingMode::from_number) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.subf"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.subi`: Integer subtraction operation.
@@ -1081,6 +1178,8 @@ impl<'a> SubIOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `overflowFlags`: Integer overflow arith flags.
     pub fn overflow_flags(self, cx: &Context) -> IntegerOverflowFlags { IntegerOverflowFlags(self.0.case(cx, "overflowFlags").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.subi"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// `arith.subui_extended`: extended unsigned integer subtraction operation returning difference and borrow bit.
@@ -1100,6 +1199,8 @@ impl<'a> SubUIExtendedOp<'a> {
     pub fn diff(self) -> ValueId { self.0.result(0) }
     /// `borrow`: bool-like.
     pub fn borrow(self) -> ValueId { self.0.result(1) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, diff: Type, borrow: Type) -> OpState { OpState::new(cx.name("arith.subui_extended"), loc).operands(&[lhs]).operands(&[rhs]).results(&[diff]).results(&[borrow]).with_defaults(cx) }
 }
 
 /// `arith.truncf`: cast from floating-point to narrower floating-point.
@@ -1119,6 +1220,8 @@ impl<'a> TruncFOp<'a> {
     pub fn roundingmode(self, cx: &Context) -> Option<RoundingMode> { self.0.case(cx, "roundingmode").and_then(RoundingMode::from_number) }
     /// `fastmath`: Floating point fast math flags.
     pub fn fastmath(self, cx: &Context) -> FastMathFlags { FastMathFlags(self.0.case(cx, "fastmath").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.truncf"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.trunci`: integer truncation operation.
@@ -1136,6 +1239,8 @@ impl<'a> TruncIOp<'a> {
     pub fn out(self) -> ValueId { self.0.result(0) }
     /// `overflowFlags`: Integer overflow arith flags.
     pub fn overflow_flags(self, cx: &Context) -> IntegerOverflowFlags { IntegerOverflowFlags(self.0.case(cx, "overflowFlags").unwrap_or(0)) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.trunci"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.uitofp`: cast from unsigned integer type to floating-point.
@@ -1153,6 +1258,8 @@ impl<'a> UIToFPOp<'a> {
     pub fn out(self) -> ValueId { self.0.result(0) }
     /// `nonNeg`: unit attribute.
     pub fn non_neg(self, cx: &Context) -> bool { self.0.attr(cx, "nonNeg").is_some() }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, in_: ValueId, out: Type) -> OpState { OpState::new(cx.name("arith.uitofp"), loc).operands(&[in_]).results(&[out]).with_defaults(cx) }
 }
 
 /// `arith.xori`: integer binary xor.
@@ -1170,6 +1277,8 @@ impl<'a> XOrIOp<'a> {
     pub fn rhs(self) -> ValueId { self.0.operand(1) }
     /// `result`: signless-non-zero-bitwidth-integer-like.
     pub fn result(self) -> ValueId { self.0.result(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lhs: ValueId, rhs: ValueId, result: Type) -> OpState { OpState::new(cx.name("arith.xori"), loc).operands(&[lhs]).operands(&[rhs]).results(&[result]).with_defaults(cx) }
 }
 
 /// One of the numbers of `CmpFPredicate`.
@@ -1234,6 +1343,11 @@ impl CmpFPredicate {
     }
 }
 
+impl CmpFPredicate {
+    /// The attribute for it.
+    pub fn attr(self, cx: &Context) -> Attr { cx.int(cx.int_type(64), self as i64) }
+}
+
 /// One of the numbers of `CmpIPredicate`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CmpIPredicate {
@@ -1278,6 +1392,11 @@ impl CmpIPredicate {
     }
 }
 
+impl CmpIPredicate {
+    /// The attribute for it.
+    pub fn attr(self, cx: &Context) -> Attr { cx.int(cx.int_type(64), self as i64) }
+}
+
 /// Any of the bits of `FastMathFlags`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct FastMathFlags(pub i64);
@@ -1305,6 +1424,11 @@ impl FastMathFlags {
     pub fn has(self, other: Self) -> bool { self.0 & other.0 == other.0 }
 }
 
+impl FastMathFlags {
+    /// The attribute for it.
+    pub fn attr(self, cx: &Context) -> Attr { cx.case_attr("arith", "fastmath", self.0) }
+}
+
 /// Any of the bits of `IntegerOverflowFlags`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct IntegerOverflowFlags(pub i64);
@@ -1318,6 +1442,11 @@ impl IntegerOverflowFlags {
     pub const NUW: Self = Self(2);
     /// Whether all bits of another are in this one.
     pub fn has(self, other: Self) -> bool { self.0 & other.0 == other.0 }
+}
+
+impl IntegerOverflowFlags {
+    /// The attribute for it.
+    pub fn attr(self, cx: &Context) -> Attr { cx.case_attr("arith", "overflow", self.0) }
 }
 
 /// One of the numbers of `RoundingMode`.
@@ -1347,4 +1476,9 @@ impl RoundingMode {
             _ => return None,
         })
     }
+}
+
+impl RoundingMode {
+    /// The attribute for it.
+    pub fn attr(self, cx: &Context) -> Attr { cx.int(cx.int_type(32), self as i64) }
 }

@@ -4,18 +4,19 @@
 //! An operation that passed the checks has all its parts. One that didn't can lack one, and
 //! asking for it may panic.
 
-#![allow(clippy::too_many_lines)]
+#![allow(clippy::too_many_arguments, clippy::too_many_lines)]
 
 use std::any::TypeId;
 
 #[allow(unused_imports)]
 use forklift_ir::Context;
 #[allow(unused_imports)]
-use forklift_ir::body::{BlockId, OpRef, RegionId, ValueId};
+use forklift_ir::body::{BlockId, OpRef, OpState, RegionId, ValueId};
 #[allow(unused_imports)]
-use forklift_ir::data::Attr;
+use forklift_ir::data::{Attr, Type};
 use forklift_ir::declare::load;
 use forklift_ir::dialect::Dialect;
+use forklift_ir::location::Loc;
 
 /// Reads the declarations.
 pub(crate) fn declarations() -> Dialect {
@@ -57,6 +58,8 @@ impl<'a> PoisonOp<'a> {
     pub fn result(self) -> ValueId { self.0.result(0) }
     /// `value`: PoisonAttrInterface instance.
     pub fn value(self, cx: &Context) -> Option<Attr> { self.0.attr(cx, "value") }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, result: Type) -> OpState { OpState::new(cx.name("ub.poison"), loc).results(&[result]).with_defaults(cx) }
 }
 
 /// `ub.unreachable`: Unreachable operation.
@@ -68,4 +71,6 @@ impl<'a> UnreachableOp<'a> {
     pub fn view(cx: &Context, op: OpRef<'a>) -> Option<Self> {
         if let Some(Ub::Unreachable(op)) = Ub::view(cx, op) { Some(op) } else { None }
     }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc) -> OpState { OpState::new(cx.name("ub.unreachable"), loc).with_defaults(cx) }
 }

@@ -248,6 +248,7 @@ dependencies = [
  "forklift-cf",
  "forklift-func",
  "forklift-ir",
+ "forklift-passes",
  "forklift-scf",
  "forklift-ub",
 ]
@@ -257,6 +258,9 @@ name = "forklift-arith"
 version = "0.1.0"
 dependencies = [
  "forklift-ir",
+ "forklift-ub",
+ "num-bigint",
+ "smallvec",
 ]
 
 [[package]]
@@ -275,6 +279,7 @@ dependencies = [
  "forklift-filecheck",
  "forklift-ir",
  "forklift-lit",
+ "forklift-passes",
  "forklift-test",
  "regex",
 ]
@@ -333,6 +338,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "forklift-passes"
+version = "0.1.0"
+dependencies = [
+ "forklift-arith",
+ "forklift-func",
+ "forklift-ir",
+ "forklift-rewrite",
+ "rustc-hash",
+ "smallvec",
+]
+
+[[package]]
 name = "forklift-python"
 version = "0.1.0"
 dependencies = [
@@ -340,6 +357,20 @@ dependencies = [
  "forklift-ir",
  "num-bigint",
  "pyo3",
+ "rustc-hash",
+ "smallvec",
+]
+
+[[package]]
+name = "forklift-rewrite"
+version = "0.1.0"
+dependencies = [
+ "forklift-arith",
+ "forklift-cf",
+ "forklift-func",
+ "forklift-ir",
+ "forklift-scf",
+ "forklift-ub",
  "rustc-hash",
  "smallvec",
 ]
