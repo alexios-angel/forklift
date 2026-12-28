@@ -357,6 +357,7 @@ name = "forklift-test"
 version = "0.1.0"
 dependencies = [
  "forklift-ir",
+ "forklift-scf",
 ]
 
 [[package]]

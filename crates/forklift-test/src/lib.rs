@@ -3,8 +3,11 @@
 //!
 //! What a declaration can't hold follows `mlir/test/lib/Dialect/Test/*.cpp` of LLVM 23.1.4.
 
+mod directives;
+mod syntax;
+
 use forklift_ir::declare::load;
-use forklift_ir::dialect::Dialect;
+use forklift_ir::dialect::{Dialect, Trait};
 
 /// The dialect.
 ///
@@ -14,6 +17,13 @@ use forklift_ir::dialect::Dialect;
 pub fn dialect() -> Dialect {
     let mut dialect = load(include_str!("test.toml")).expect("right declarations");
     dialect.allows_unknown = true;
+    dialect.add_syntax(&syntax::OWN);
+    dialect.directives.extend(directives::FOR_OPS);
+    dialect.directives.push(forklift_scf::SWITCH_CASES);
+    dialect.conversions.extend(directives::CONVERSIONS);
+    for name in ["graph_region", "isolated_graph_region"] {
+        dialect.op_mut(name).traits.push(Trait::GraphRegion);
+    }
     dialect
 }
 

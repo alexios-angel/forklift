@@ -212,7 +212,6 @@ Dialect/UB/inlining.mlir
 IR/affine-walk.mlir
 IR/check-help-output.mlir
 IR/custom-float-attr-roundtrip.mlir
-IR/custom-print-parse.mlir
 IR/custom-struct-attr-roundtrip.mlir
 IR/dense-elements-type-interface.mlir
 IR/dense-resource-elements-attr.mlir
@@ -249,9 +248,7 @@ IR/print-unique-ssa-ids.mlir
 IR/print-unsafe-null-operand.mlir
 IR/print-value-users.mlir
 IR/properties-bytecode-roundtrip.mlir
-IR/properties.mlir
 IR/recursive-type.mlir
-IR/region.mlir
 IR/test-branch-types-compatible.mlir
 IR/test-builtin-distinct-attrs.mlir
 IR/test-clone.mlir
@@ -265,7 +262,6 @@ IR/test-func-set-type.mlir
 IR/test-manual-cpp-fold.mlir
 IR/test-matchers.mlir
 IR/test-pattern-logging-listener.mlir
-IR/test-region-branch-op-verifier.mlir
 IR/test-side-effects.mlir
 IR/test-symbol-rauw.mlir
 IR/test-symbol-uses.mlir
@@ -274,7 +270,6 @@ IR/test-verification-order.mlir
 IR/test-verifiers-attr.mlir
 IR/test-walk-pattern-rewrite-driver.mlir
 IR/traits.mlir
-IR/wrapping_op.mlir
 Interfaces/DestinationStyleOpInterface/verify-destination-style-op-interface.mlir
 Interfaces/InferIntRangeInterface/infer-int-range-test-ops-invalid.mlir
 Interfaces/InferIntRangeInterface/infer-int-range-test-ops.mlir

@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 forklift-ir.workspace = true
+forklift-scf.workspace = true
 
 [lints]
 workspace = true
