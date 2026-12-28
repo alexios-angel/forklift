@@ -7,6 +7,7 @@ use crate::context::Context;
 use crate::data::{Attr, Params, Type};
 use crate::declare::format::{Element, Format};
 use crate::declare::{Cases, ParamSlot, Shape};
+use crate::interfaces::Interfaces;
 use crate::location::Checked;
 use crate::text::{FormatState, OpReader, ParsedOp, Printer, Reader};
 
@@ -194,12 +195,16 @@ pub struct OpDef {
     pub format: Option<Arc<Format>>,
     /// A check written by hand.
     pub verify: Option<Verify>,
+    /// A check written by hand that comes after those of the operations inside.
+    pub verify_regions: Option<Verify>,
     /// The operation's own syntax. Without one, the generic form is used.
     pub print: Option<Print>,
     /// Reads the operation's own syntax.
     pub parse: Option<Parse>,
     /// Works out the types of the results from what else was read.
     pub infer: Option<Infer>,
+    /// What it answers to questions that can be asked about any operation.
+    pub interfaces: Interfaces,
 }
 
 impl OpDef {

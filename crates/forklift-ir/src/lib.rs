@@ -9,10 +9,13 @@ pub mod declare;
 pub mod dialect;
 pub mod dominance;
 pub mod float;
+pub mod function;
 pub mod ids;
 pub mod int;
+pub mod interfaces;
 pub mod location;
 mod store;
+pub mod symbol;
 pub mod text;
 pub mod verify;
 

@@ -7,7 +7,7 @@ use std::fmt::{Display, Write as _};
 use rustc_hash::FxHashMap;
 
 use super::alias::{Aliases, Collector, Item, inside_attr, inside_type, is_identity};
-use super::names::{Names, ValueName, named_result};
+use super::names::{Names, ValueName};
 use super::{write_name, write_quoted};
 use crate::body::{BlockId, Body, OpId, OpRef, RegionId, ValueId};
 use crate::context::Context;
@@ -215,7 +215,7 @@ impl<'a> Printer<'a> {
         }
     }
     /// Ends a line inside an operation.
-    pub(super) fn line_inside(&mut self) {
+    pub fn line_inside(&mut self) {
         self.new_line();
         self.spaces();
     }
@@ -903,7 +903,7 @@ impl<'a> Printer<'a> {
             return;
         }
         let Some(body) = self.body else { return };
-        let (head, number) = named_result(body, value);
+        let (head, number) = self.names.head(body, value);
         match self.names.value(body, head) {
             Some(ValueName::Number(number)) => {
                 let _ = write!(self.out, "%{number}");
@@ -925,18 +925,24 @@ impl<'a> Printer<'a> {
             None => self.text("INVALIDBLOCK"),
         }
     }
+    /// Writes `^name(%a : i32)`: a block to jump to and what it gets.
+    pub fn jump(&mut self, block: BlockId, values: &[ValueId]) {
+        let Some(body) = self.body else { return };
+        self.block_name(block);
+        if values.is_empty() {
+            return;
+        }
+        self.text("(");
+        self.values(values.iter().copied());
+        self.text(" : ");
+        self.types(values.iter().map(|&value| body.type_of(value)));
+        self.text(")");
+    }
     /// Writes a line: the results, the operation, and where it came from.
     fn full_op(&mut self, body: &'a Body, id: OpId) {
         let around = self.body.replace(body);
         self.spaces();
-        let count = body.result_count(id);
-        if count > 0 {
-            self.value_part(body.result(id, 0), false);
-            if count > 1 {
-                self.show(format_args!(":{count}"));
-            }
-            self.text(" = ");
-        }
+        self.result_names(body, id);
         let op = body.op(id);
         self.body = Some(op.body);
         self.op(op);
@@ -946,6 +952,20 @@ impl<'a> Printer<'a> {
             self.op_users(body, id);
         }
         self.body = around;
+    }
+    /// Writes `%a, %b:2 = `.
+    fn result_names(&mut self, body: &Body, op: OpId) {
+        if body.result_count(op) == 0 {
+            return;
+        }
+        let groups = self.names.groups(body, op);
+        self.list(groups, |p, (head, count)| {
+            p.value_part(head, false);
+            if count > 1 {
+                p.show(format_args!(":{count}"));
+            }
+        });
+        self.text(" = ");
     }
     fn op(&mut self, op: OpRef<'a>) {
         if !self.options.generic
@@ -991,6 +1011,16 @@ impl<'a> Printer<'a> {
         self.optional_dict(self.cx.entries(op.body.attrs(op.id)), false, &[]);
         self.text(" : ");
         self.function_type(op.operand_types(), op.result_types());
+    }
+    /// Writes `%a: i32 {x.y}`, the argument of a region where the text names it before the region.
+    pub fn argument(&mut self, arg: ValueId, attrs: &[(Str, Attr)]) {
+        let Some(body) = self.body else { return };
+        self.value(arg);
+        self.text(": ");
+        self.ty(body.type_of(arg));
+        self.optional_dict(attrs, false, &[]);
+        let loc = body.home(arg).map(|block| body.arg_loc(block, body.index(arg)));
+        self.trailing_loc(loc.unwrap_or(Loc::UNKNOWN), false);
     }
     /// Writes a region. The entry block's arguments, the last operation of the entry block, and the
     /// name of an entry block without operations can be left out.

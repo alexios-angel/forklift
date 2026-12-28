@@ -4,6 +4,7 @@
 //! the same names in both.
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use smallvec::SmallVec;
 
 use super::print::PrintOptions;
 use super::sanitized;
@@ -79,6 +80,26 @@ impl Names {
     pub(super) fn value(&self, body: &Body, value: ValueId) -> Option<&ValueName> {
         self.body(body)?.values.get(value.row())?.as_ref()
     }
+    /// The result that carries the name, and the number of this one after it.
+    pub(super) fn head(&self, body: &Body, value: ValueId) -> (ValueId, Option<usize>) {
+        let Source::Op(op) = body.source(value) else { return (value, None) };
+        let (number, count) = (body.index(value), body.result_count(op));
+        let is_named = |at: &usize| self.value(body, body.result(op, *at)).is_some();
+        let start = (0..=number).rev().find(is_named).unwrap_or(0);
+        let end = (number + 1..count).find(is_named).unwrap_or(count);
+        (body.result(op, start), (end - start > 1).then_some(number - start))
+    }
+    /// The results that carry names, and how many results each name stands for.
+    pub(super) fn groups(&self, body: &Body, op: OpId) -> SmallVec<[(ValueId, usize); 1]> {
+        let mut groups = SmallVec::<[(ValueId, usize); 1]>::new();
+        for value in body.results(op) {
+            match groups.last_mut() {
+                Some(group) if self.value(body, value).is_none() => group.1 += 1,
+                _ => groups.push((value, 1)),
+            }
+        }
+        groups
+    }
     pub(super) fn block(&self, body: &Body, block: BlockId) -> Option<u32> {
         self.body(body)?.blocks.get(block.row()).copied()
     }
@@ -153,8 +174,23 @@ impl Namer<'_> {
             }
             return;
         }
-        let name = self.name_in_loc(body.loc(op).to_attr(self.cx));
-        self.set(body, body.result(op, 0), name);
+        let from_loc = self.name_in_loc(body.loc(op).to_attr(self.cx));
+        for (value, name) in self.own_names(body.op(op)) {
+            self.set(body, value, from_loc.clone().or(Some(name)));
+        }
+        let first = body.result(op, 0);
+        if self.names(body).values[first.row()].is_none() {
+            self.set(body, first, from_loc);
+        }
+    }
+    /// The names that an operation gives to its results.
+    fn own_names(&self, op: OpRef<'_>) -> Vec<(ValueId, String)> {
+        let mut given = Vec::new();
+        let names = op.def(self.cx).and_then(|def| def.interfaces.result_names);
+        if let Some(names) = names.filter(|_| !self.options.generic) {
+            names(self.cx, op, &mut |value, name| given.push((value, name.to_owned())));
+        }
+        given
     }
     fn name_in_loc(&self, loc: Attr) -> Option<String> {
         if self.options.names_from_locations { find_name(self.cx, loc) } else { None }
@@ -191,15 +227,5 @@ fn find_name(cx: &Context, loc: Attr) -> Option<String> {
         }
         Location::Fused { parts, .. } => parts.iter().find_map(|&part| find_name(cx, part)),
         Location::Unknown | Location::File { .. } => None,
-    }
-}
-
-/// The result that carries the name, and the number of this one after it.
-pub(super) fn named_result(body: &Body, value: ValueId) -> (ValueId, Option<usize>) {
-    match body.source(value) {
-        Source::Op(op) if body.result_count(op) > 1 => {
-            (body.result(op, 0), Some(body.index(value)))
-        }
-        _ => (value, None),
     }
 }

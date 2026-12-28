@@ -141,7 +141,8 @@ fn definition(name: String, shape: Shape) -> Result<OpDef, String> {
     if shape.results.is_empty() {
         traits.push(Trait::ZeroResults);
     }
-    if shape.interfaces.iter().any(|name| name == "SymbolOpInterface") {
+    let is_symbol = |name: &String| ["SymbolOpInterface", "FunctionOpInterface"].contains(&&**name);
+    if shape.interfaces.iter().any(is_symbol) {
         traits.push(Trait::Symbol);
     }
     let mut properties: Vec<_> = shape.attrs.iter().map(|attr| attr.name.clone()).collect();

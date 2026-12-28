@@ -1,0 +1,153 @@
+//! Operations that others refer to by name.
+//!
+//! The checks and their messages follow `mlir/lib/IR/SymbolTable.cpp` and `SymbolInterfaces.td` of
+//! LLVM 23.1.4.
+
+use rustc_hash::FxHashMap;
+
+use crate::body::{Body, OpId, OpRef, RegionId};
+use crate::context::Context;
+use crate::data::{Attr, Str};
+use crate::dialect::Trait;
+use crate::location::Checked;
+
+/// The operations directly inside an operation that have a name.
+pub struct SymbolTable<'a> {
+    around: OpRef<'a>,
+    names: FxHashMap<Str, OpId>,
+}
+
+/// The name that an operation has as a symbol.
+#[must_use]
+pub fn symbol_name(cx: &Context, op: OpRef<'_>) -> Option<Str> {
+    match cx.attr_data(op.attr(cx, "sym_name")?) {
+        crate::data::AttrData::String { text, .. } => Some(*text),
+        _ => None,
+    }
+}
+
+impl<'a> SymbolTable<'a> {
+    /// Collects the names in an operation.
+    #[must_use]
+    pub fn new(cx: &Context, around: OpRef<'a>) -> Self {
+        let mut names = FxHashMap::default();
+        for op in ops_directly_in(around) {
+            if let Some(name) = symbol_name(cx, around.body.op(op)) {
+                names.entry(name).or_insert(op);
+            }
+        }
+        Self { around, names }
+    }
+    /// The operation with a name.
+    #[must_use]
+    pub fn get(&self, name: Str) -> Option<OpRef<'a>> {
+        self.names.get(&name).map(|&op| self.around.body.op(op))
+    }
+    /// The operation that a reference means: `@a`, or `@a::@b` for one inside another, which can't
+    /// be private.
+    #[must_use]
+    pub fn find(&self, cx: &Context, reference: Attr) -> Option<OpRef<'a>> {
+        let (root, nested) = cx.as_symbol(reference)?;
+        let mut found = self.get(root)?;
+        for &name in nested {
+            if !found.def(cx).is_some_and(|def| def.has(Trait::SymbolTable)) {
+                return None;
+            }
+            found = SymbolTable::new(cx, found).get(name)?;
+            let visibility = found.attr(cx, "sym_visibility").and_then(|text| cx.as_str(text));
+            if visibility == Some("private") {
+                return None;
+            }
+        }
+        Some(found)
+    }
+}
+
+fn ops_directly_in(op: OpRef<'_>) -> impl Iterator<Item = OpId> + '_ {
+    let body = op.body;
+    let blocks = op.regions().iter().flat_map(|&region| body.region_blocks(region));
+    blocks.flat_map(|block| body.block_ops(block))
+}
+
+/// Checks an operation that has a name. `around` is the operation around it.
+pub(crate) fn check_symbol(cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked {
+    let Some(def) = op.def(cx).filter(|def| def.has(Trait::Symbol)) else { return Ok(()) };
+    let slot = def.shape.iter().flat_map(|shape| &shape.attrs).find(|slot| slot.name == "sym_name");
+    if slot.is_some_and(|slot| slot.optional) && op.attr(cx, "sym_name").is_none() {
+        return Ok(());
+    }
+    if symbol_name(cx, op).is_none() {
+        return Err(op.op_error(cx, "requires string attribute 'sym_name'"));
+    }
+    let visibility = op.attr(cx, "sym_visibility");
+    if let Some(given) = visibility {
+        let Some(text) = cx.as_str(given) else {
+            let message = format!(
+                "requires visibility attribute 'sym_visibility' to be a string attribute, but got {}",
+                cx.show_attr(given)
+            );
+            return Err(op.op_error(cx, &message));
+        };
+        if !matches!(text, "public" | "private" | "nested") {
+            let message = format!(
+                "visibility expected to be one of [\"public\", \"private\", \"nested\"], but got {}",
+                cx.show_attr(given)
+            );
+            return Err(op.op_error(cx, &message));
+        }
+    }
+    let is_public = visibility.is_none_or(|given| cx.as_str(given) == Some("public"));
+    let is_function = def.interfaces.function.is_some();
+    if is_function && crate::function::is_external(op) && is_public {
+        return Err(op.op_error(cx, "symbol declaration cannot have public visibility"));
+    }
+    let around = around.and_then(|around| around.def(cx));
+    if around.is_some_and(|around| !around.has(Trait::SymbolTable)) {
+        return Err(op.op_error(cx, "symbol's parent must have the SymbolTable trait"));
+    }
+    Ok(())
+}
+
+/// Checks the names in an operation and what refers to them. All inside has been checked.
+pub(crate) fn check_table(cx: &Context, op: OpRef<'_>) -> Checked {
+    let &[region] = op.regions() else {
+        let message = "Operations with a 'SymbolTable' must have exactly one region";
+        return Err(op.op_error(cx, message));
+    };
+    if op.body.single_block(region).is_none() {
+        let message = "Operations with a 'SymbolTable' must have exactly one block";
+        return Err(op.op_error(cx, message));
+    }
+    let mut seen = FxHashMap::default();
+    for inner in ops_directly_in(op).map(|inner| op.body.op(inner)) {
+        let Some(name) = symbol_name(cx, inner) else { continue };
+        if let Some(first) = seen.insert(name, inner) {
+            let message = format!("redefinition of symbol named '{}'", cx.text(name));
+            let note = "see existing symbol definition here";
+            return Err(inner.error(cx, &message).note(first.loc(), note));
+        }
+    }
+    check_uses(cx, op, &SymbolTable::new(cx, op))
+}
+
+fn regions_of(op: OpRef<'_>) -> Vec<(&Body, RegionId)> {
+    op.regions().iter().map(|&region| (op.body, region)).collect()
+}
+
+/// Checks the names that operations inside use, except in those with a table of their own.
+fn check_uses(cx: &Context, around: OpRef<'_>, table: &SymbolTable<'_>) -> Checked {
+    let has_own_table = |op: &OpRef<'_>| op.def(cx).is_some_and(|def| def.has(Trait::SymbolTable));
+    let mut open = regions_of(around);
+    while let Some((body, region)) = open.pop() {
+        let ops = body.region_blocks(region).flat_map(|block| body.block_ops(block));
+        let ops: Vec<_> = ops.map(|op| body.op(op)).collect();
+        ops.iter().try_for_each(|&op| check_uses_of(cx, op, table))?;
+        open.extend(ops.into_iter().filter(|op| !has_own_table(op)).flat_map(regions_of));
+    }
+    Ok(())
+}
+
+fn check_uses_of(cx: &Context, op: OpRef<'_>, table: &SymbolTable<'_>) -> Checked {
+    let check = op.def(cx).and_then(|def| def.interfaces.symbol_uses);
+    check.map_or(Ok(()), |check| check(cx, op, table))
+}

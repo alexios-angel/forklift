@@ -7,7 +7,9 @@ use crate::context::Context;
 use crate::data::Type;
 use crate::dialect::Trait;
 use crate::dominance::Dominance;
+use crate::interfaces;
 use crate::location::{Checked, Diagnostic};
+use crate::symbol;
 
 /// Checks an operation and all in it.
 ///
@@ -83,7 +85,8 @@ impl<'a> Verifier<'a> {
         if let Some(shape) = &def.shape {
             shape.check_rest(cx, here)?;
         }
-        Ok(())
+        interfaces::check(cx, here)?;
+        symbol::check_symbol(cx, here, around)
     }
     /// Checks what can only be known once all inside is right.
     fn op_whole(&self, op: OpId) -> Checked {
@@ -95,7 +98,11 @@ impl<'a> Verifier<'a> {
         if self.is_isolated(op) {
             self.isolation(op)?;
         }
-        Ok(())
+        if def.has(Trait::SymbolTable) {
+            symbol::check_table(cx, here)?;
+        }
+        interfaces::check_regions(cx, here)?;
+        def.verify_regions.as_ref().map_or(Ok(()), |verify| verify(cx, here))
     }
     fn region_shape(&self, op: OpId, number: usize, region: RegionId) -> Checked {
         let (cx, body, here) = (self.cx, self.body, self.at(op));
