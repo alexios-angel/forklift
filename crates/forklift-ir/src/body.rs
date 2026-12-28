@@ -1306,6 +1306,13 @@ impl<'a> OpRef<'a> {
     pub fn regions(self) -> &'a [RegionId] {
         self.body.regions(self.id)
     }
+    /// The arguments of the first block in the region with this number, or none if there is no such
+    /// block.
+    #[must_use]
+    pub fn entry_args(self, region: usize) -> &'a [ValueId] {
+        let entry = self.regions().get(region).and_then(|&region| self.body.entry(region));
+        entry.map_or(&[], |entry| self.body.args(entry))
+    }
     /// The blocks that it can jump to.
     #[must_use]
     pub fn successors(self) -> &'a [BlockId] {

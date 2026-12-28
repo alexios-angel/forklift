@@ -9,8 +9,7 @@ use forklift_ir::text::{
     Argument, Assignments, Brackets, FormatState, IndexList, OpReader, ParsedOp, Printer,
 };
 
-use crate::flow::entry_args;
-use crate::{ExecuteRegionOp, ForOp, ForallOp, IndexSwitchOp, ParallelOp};
+use crate::{ExecuteRegionOp, ForOp, ForallOp, ParallelOp};
 
 /// The operations with a syntax of their own: how it is read, and how it is written.
 pub const OWN: [OwnSyntax; 7] = [
@@ -23,7 +22,7 @@ pub const OWN: [OwnSyntax; 7] = [
     ("while", read_while, write_while),
 ];
 
-/// `case 1 {...} case 2 {...}` in the format of `scf.index_switch`.
+/// `case 1 {...} case 2 {...}`, where the regions are the last ones that the operation has.
 pub const SWITCH_CASES: Directive = Directive {
     name: "SwitchCases",
     is_next: None,
@@ -111,7 +110,7 @@ fn read_for(r: &mut OpReader<'_>, op: &mut ParsedOp) -> Checked {
 
 fn write_for<'a>(p: &mut Printer<'a>, op: OpRef<'a>) {
     let (cx, op) = (p.context(), ForOp(op));
-    let (args, inits) = (entry_args(op.0, 0), op.init_args());
+    let (args, inits) = (op.0.entry_args(0), op.init_args());
     p.text(if op.unsigned_cmp(cx) { " unsigned " } else { " " });
     p.value(args[0]);
     for (before, value) in
@@ -202,7 +201,7 @@ fn write_forall<'a>(p: &mut Printer<'a>, op: OpRef<'a>) {
     let (cx, op) = (p.context(), ForallOp(op));
     let (from, to, step) =
         (op.static_lower_bound(cx), op.static_upper_bound(cx), op.static_step(cx));
-    let (counters, shared) = entry_args(op.0, 0).split_at(to.len());
+    let (counters, shared) = op.0.entry_args(0).split_at(to.len());
     p.text(" (");
     p.values(counters.iter().copied());
     if are_all(p, op.0, &from, op.dynamic_lower_bound(cx), 0)
@@ -321,7 +320,7 @@ fn read_parallel(r: &mut OpReader<'_>, op: &mut ParsedOp) -> Checked {
 fn write_parallel<'a>(p: &mut Printer<'a>, op: OpRef<'a>) {
     let (cx, op) = (p.context(), ParallelOp(op));
     p.text(" (");
-    p.values(entry_args(op.0, 0).iter().copied());
+    p.values(op.0.entry_args(0).iter().copied());
     p.text(") = (");
     p.values(op.lower_bound(cx));
     p.text(") to (");
@@ -369,7 +368,7 @@ fn read_while(r: &mut OpReader<'_>, op: &mut ParsedOp) -> Checked {
 }
 
 fn write_while<'a>(p: &mut Printer<'a>, op: OpRef<'a>) {
-    p.assignments(" ", entry_args(op, 0), op.operands());
+    p.assignments(" ", op.entry_args(0), op.operands());
     p.text(" : ");
     p.function_type(op.operand_types(), op.result_types());
     p.text(" ");
@@ -386,19 +385,20 @@ fn read_cases<'a>(
     op: &mut ParsedOp,
 ) -> Checked {
     let cx = r.text.context();
-    let mut cases = Vec::new();
+    let (mut cases, mut regions) = (Vec::new(), Vec::new());
     while r.text.accept("case") {
         cases.push(r.text.integer()?);
-        // The first name in the declaration is for the region of all other numbers.
-        state.regions[1].push(r.region(false)?);
+        regions.push(r.region(false)?);
     }
+    state.regions.last_mut().expect("the declaration names the regions").extend(regions);
     op.attrs.push((cx.str("cases"), cx.i64_array(&cases)));
     Ok(())
 }
 
 fn write_cases<'a>(p: &mut Printer<'a>, _: &[Element], op: OpRef<'a>) {
-    let op = IndexSwitchOp(op);
-    for (case, &region) in op.cases(p.context()).iter().zip(op.case_regions()) {
+    let cases = op.ints(p.context(), "cases");
+    let regions = &op.regions()[op.regions().len().saturating_sub(cases.len())..];
+    for (case, &region) in cases.iter().zip(regions) {
         p.line_inside();
         p.text(&format!("case {case} "));
         p.region(region, false, true, false);

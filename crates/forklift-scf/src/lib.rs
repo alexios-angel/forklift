@@ -12,6 +12,7 @@ use forklift_ir::dialect::Dialect;
 
 pub use flow::trip_count;
 pub use ops::*;
+pub use syntax::SWITCH_CASES;
 
 /// The dialect.
 ///
@@ -21,7 +22,7 @@ pub use ops::*;
 pub fn dialect() -> Dialect {
     let mut dialect = ops::declarations();
     flow::add(&mut dialect);
-    dialect.directives.push(syntax::SWITCH_CASES);
+    dialect.directives.push(SWITCH_CASES);
     dialect.add_syntax(&syntax::OWN);
     dialect.add_checks(&checks::BEFORE_REGIONS, &checks::AFTER_REGIONS);
     dialect

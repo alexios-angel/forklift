@@ -7,7 +7,7 @@ use forklift_ir::dialect::OwnCheck;
 use forklift_ir::interfaces::check_index_list;
 use forklift_ir::location::Checked;
 
-use crate::flow::{end, entry_args, rank};
+use crate::flow::{end, rank};
 use crate::{ForallOp, ParallelOp, YieldOp};
 
 /// Checks that come before those of the operations inside.
@@ -33,13 +33,13 @@ fn problem(cx: &Context, op: OpRef<'_>, message: Option<String>) -> Checked {
 
 /// The types of the arguments of the first block of a region.
 fn arg_types<'a>(op: OpRef<'a>, region: usize) -> impl ExactSizeIterator<Item = Type> + Clone + 'a {
-    entry_args(op, region).iter().map(move |&arg| op.body.type_of(arg))
+    op.entry_args(region).iter().map(move |&arg| op.body.type_of(arg))
 }
 
 fn execute_region(cx: &Context, op: OpRef<'_>) -> Checked {
     let message = if op.body.entry(op.regions()[0]).is_none() {
         "region needs to have at least one block"
-    } else if !entry_args(op, 0).is_empty() {
+    } else if !op.entry_args(0).is_empty() {
         "region cannot have any arguments"
     } else {
         return Ok(());
@@ -48,7 +48,7 @@ fn execute_region(cx: &Context, op: OpRef<'_>) -> Checked {
 }
 
 fn for_loop(cx: &Context, op: OpRef<'_>) -> Checked {
-    let message = if entry_args(op, 0).is_empty() {
+    let message = if op.entry_args(0).is_empty() {
         "expected body to have at least 1 argument(s) for the induction variable, but got 0"
     } else if op.operands().len() - 3 != op.results().len() {
         "mismatch in number of loop-carried values and defined values"

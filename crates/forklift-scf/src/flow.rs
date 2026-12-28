@@ -27,7 +27,7 @@ pub fn add(dialect: &mut Dialect) {
     dialect.op_mut("while").interfaces.looping = Some(while_loop);
     dialect.op_mut("forall").interfaces.looping = Some(forall_loop);
     dialect.op_mut("parallel").interfaces.looping =
-        Some(|_, op| Loop { counters: entry_args(op, 0).to_vec(), ..Loop::default() });
+        Some(|_, op| Loop { counters: op.entry_args(0).to_vec(), ..Loop::default() });
     dialect.op_mut("forall").interfaces.destinations =
         Some(|cx, op| op.operand_range(cx, "outputs"));
 }
@@ -60,7 +60,7 @@ const FLOWS: [(&str, RegionBranch); 7] = [
             operands: |_, op, _| 3..op.operands().len(),
             inputs: |_, op, next| match next {
                 After => op.results().collect(),
-                Region(_) => entry_args(op, 0).iter().skip(1).copied().collect(),
+                Region(_) => op.entry_args(0).iter().skip(1).copied().collect(),
             },
             ..PLAIN
         },
@@ -73,7 +73,7 @@ const FLOWS: [(&str, RegionBranch); 7] = [
             operands: |_, op, _| 0..op.operands().len(),
             inputs: |_, op, next| match next {
                 After => op.results().collect(),
-                Region(number) => entry_args(op, number).to_vec(),
+                Region(number) => op.entry_args(number).to_vec(),
             },
             ..PLAIN
         },
@@ -94,12 +94,6 @@ const FLOWS: [(&str, RegionBranch); 7] = [
 
 fn none(_: &Context, _: OpRef<'_>, _: Next) -> Vec<ValueId> {
     Vec::new()
-}
-
-/// The arguments of a region's first block.
-pub fn entry_args(op: OpRef<'_>, region: usize) -> &[ValueId] {
-    let entry = op.regions().get(region).and_then(|&region| op.body.entry(region));
-    entry.map_or(&[], |entry| op.body.args(entry))
 }
 
 /// The operation that ends a region's first block.
@@ -138,7 +132,7 @@ fn yielded(cx: &Context, op: OpRef<'_>, region: usize) -> Vec<ValueId> {
 }
 
 fn for_loop(cx: &Context, op: OpRef<'_>) -> Loop {
-    let args = entry_args(op, 0);
+    let args = op.entry_args(0);
     let (counters, carried) = args.split_at(args.len().min(1));
     Loop {
         counters: counters.to_vec(),
@@ -153,14 +147,14 @@ fn for_loop(cx: &Context, op: OpRef<'_>) -> Loop {
 fn while_loop(cx: &Context, op: OpRef<'_>) -> Loop {
     Loop {
         inits: 0..WhileOp(op).inits().len(),
-        carried: entry_args(op, 0).to_vec(),
+        carried: op.entry_args(0).to_vec(),
         yielded: yielded(cx, op, 1),
         ..Loop::default()
     }
 }
 
 fn forall_loop(cx: &Context, op: OpRef<'_>) -> Loop {
-    let args = entry_args(op, 0);
+    let args = op.entry_args(0);
     let (counters, carried) = args.split_at(rank(cx, op).min(args.len()));
     Loop {
         counters: counters.to_vec(),
