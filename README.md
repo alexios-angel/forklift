@@ -347,30 +347,31 @@ it passes. Most of them test passes, which come next.
 
 ```text
                                       passed  failed  not covered
-IR                                        20      81           12
+IR                                        20      80           13
 Pass                                       0      30            0
-Transforms                                 0      75           17
-Analysis                                   0      20            4
-Interfaces                                 0       7           15
+Transforms                                 0      70           22
+Analysis                                   0      19            5
+Interfaces                                 0       4           18
 Rewrite                                    0       1            0
 Bytecode                                   0      29            1
-Conversion                                 0     158          237
-Target/LLVMIR                              0     290          112
+Conversion                                 0      63          332
+Target/LLVMIR                              0     110          292
 mlir-reduce                                0       8            0
 mlir-lsp-server                            0      15            0
 mlir-pdll                                  0      21            0
 Dialect/Builtin                            3       4            0
-Dialect/Func                               0       3            1
-Dialect/ControlFlow                        1       4            2
-Dialect/Arith                              2      15           11
-Dialect/SCF                                1      18           26
+Dialect/Func                               0       1            3
+Dialect/ControlFlow                        1       3            3
+Dialect/Arith                              2      14           12
+Dialect/SCF                                1      14           30
 Dialect/UB                                 1       2            0
-Dialect/MemRef                             0      20           12
-Dialect/LLVMIR                             0      51           23
-total                                     28     852          473
+Dialect/MemRef                             0      19           13
+Dialect/LLVMIR                             0      45           29
+total                                     28     552          773
 ```
 
-For each file that isn't covered, [not-covered.txt](tests/mlir/not-covered.txt) gives the reason.
+For each file that isn't covered, [not-covered.txt](tests/mlir/not-covered.txt) gives the reason:
+a dialect that comes later, such as `tensor` or OpenMP, or one that never will.
 
 </details>
 
