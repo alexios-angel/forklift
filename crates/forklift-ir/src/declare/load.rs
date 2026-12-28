@@ -480,6 +480,7 @@ fn rule(text: &str) -> Result<Rule, String> {
     match (name, names.as_slice()) {
         ("AllTypesMatch", _) => Ok(Rule::SameTypes(names)),
         ("HasParent", _) => Ok(Rule::Parent(names)),
+        ("HasAncestor", _) => Ok(Rule::Ancestor(names)),
         ("SingleBlockImplicitTerminator", [end]) => Ok(Rule::ImplicitEnd(end.clone())),
         ("TypesMatchWith", [from, to, by]) => {
             let summary = summary.trim_start_matches(':').trim().to_owned();

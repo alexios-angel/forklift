@@ -13,7 +13,8 @@ use pyo3::types::{PyDict, PyMapping, PyTuple, PyType};
 use pyo3::{PyTraverseError, PyVisit};
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
-use std::sync::OnceLock;
+use std::iter;
+use std::sync::{Arc, OnceLock};
 
 use crate::arena::{
     Arena, Handles, Home, Row, Table, Wanted, blank, current, join, lend, read_alive, seen_from,
@@ -163,6 +164,20 @@ impl Operation {
     pub fn outside<T>(&self, py: Python<'_>, read: impl FnOnce(&Body, OpId) -> T) -> PyResult<T> {
         let (arena, id) = self.place(py)?;
         read_alive(py, &arena, id, read)
+    }
+    /// Each body that it is in, from the inside out, with the nearest operation there that is around
+    /// it.
+    fn bodies_around(&self, py: Python<'_>) -> PyResult<Vec<(Arc<Body>, OpId)>> {
+        let mut found = Vec::new();
+        let (mut arena, mut id) = self.place(py)?;
+        loop {
+            let body = arena.get().share(py)?;
+            let Some(around) = body.parent(id) else { return Ok(found) };
+            let outermost = iter::successors(Some(around), |&op| body.parent(op)).last();
+            found.push((body, around));
+            id = outermost.unwrap_or(around);
+            (arena, id) = arena.get().stub(py, id)?.unwrap_or((arena, id));
+        }
     }
     fn find_outside<J: Row>(
         &self,
@@ -524,16 +539,14 @@ impl Operation {
     /// it if `nested`.
     #[pyo3(name = "_check")]
     fn check(&self, py: Python<'_>, nested: bool) -> PyResult<()> {
-        let around = self.parent_op(py)?.map(|op| op.get().home.get(py)).transpose()?;
-        let around =
-            around.map(|(arena, op)| Ok::<_, PyErr>((arena.get().share(py)?, op))).transpose()?;
+        let around = self.bodies_around(py)?;
         if lend(py, &self.home, uses_erased)? {
             return Err(PyValueError::new_err("Erased SSA value is used by the operation"));
         }
         let checked = lend(py, &self.home, |op| {
-            let around = around.as_ref().map(|(body, op)| body.op(*op));
+            let around: Vec<_> = around.iter().map(|(body, op)| body.op(*op)).collect();
             let check = if nested { verify_in } else { verify_alone };
-            check(cx(), op, around)
+            check(cx(), op, &around)
         })?;
         checked.map_err(|problem| verify_error(py, &problem))
     }

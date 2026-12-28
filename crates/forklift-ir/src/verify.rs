@@ -10,6 +10,7 @@ use crate::dominance::Dominance;
 use crate::interfaces;
 use crate::location::{Checked, Diagnostic};
 use crate::symbol;
+use std::iter;
 
 /// Checks an operation and all in it.
 ///
@@ -17,14 +18,15 @@ use crate::symbol;
 /// The first thing that is wrong. Operations that are isolated from each other are checked apart, so
 /// there can be one for each.
 pub fn verify(cx: &Context, op: OpRef<'_>) -> Checked {
-    verify_in(cx, op, op.parent())
+    verify_in(cx, op, op.parent().as_slice())
 }
 
-/// Checks an operation and all in it when the one around it can be in another body.
+/// Checks an operation and all in it when the ones around it can be in other bodies. `around` has the
+/// nearest one in each of these bodies, from the inside out.
 ///
 /// # Errors
 /// As for [`verify`].
-pub fn verify_in(cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked {
+pub fn verify_in(cx: &Context, op: OpRef<'_>, around: &[OpRef<'_>]) -> Checked {
     let check = Verifier { cx, body: op.body, start: op.id, around };
     check.op(op.id)?;
     if !op.regions().is_empty() {
@@ -37,25 +39,27 @@ pub fn verify_in(cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Chec
 ///
 /// # Errors
 /// What is wrong with it.
-pub fn verify_alone(cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked {
+pub fn verify_alone(cx: &Context, op: OpRef<'_>, around: &[OpRef<'_>]) -> Checked {
     Verifier { cx, body: op.body, start: op.id, around }.op_alone(op.id)
 }
 
 struct Verifier<'a> {
     cx: &'a Context,
     body: &'a Body,
-    /// Where the check began, and the operation around it.
+    /// Where the check began, and the nearest operation around it in each body.
     start: OpId,
-    around: Option<OpRef<'a>>,
+    around: &'a [OpRef<'a>],
 }
 
 impl<'a> Verifier<'a> {
     fn at(&self, op: OpId) -> OpRef<'a> {
         OpRef { body: self.body, id: op }
     }
-    /// The operation around another.
-    fn around(&self, op: OpId) -> Option<OpRef<'a>> {
-        if op == self.start { self.around } else { self.at(op).parent() }
+    /// The operations around another, from the inside out.
+    fn around(&self, op: OpId) -> impl Iterator<Item = OpRef<'a>> + Clone {
+        let here = if op == self.start { None } else { self.at(op).parent() };
+        let nearest = here.into_iter().chain(self.around.iter().copied());
+        nearest.flat_map(|op| iter::successors(Some(op), |op| op.parent()))
     }
     /// Whether a trait holds, or may hold because the operation isn't known.
     fn might_have(&self, op: OpId, what: Trait) -> bool {
@@ -85,13 +89,13 @@ impl<'a> Verifier<'a> {
     }
     /// Checks what doesn't depend on the operations inside.
     fn op_alone(&self, op: OpId) -> Checked {
-        let (cx, here, around) = (self.cx, self.at(op), self.around(op));
+        let (cx, here, mut around) = (self.cx, self.at(op), self.around(op));
         let Some(def) = here.def(cx) else { return Ok(()) };
         if let Some(shape) = &def.shape {
-            shape.check(cx, here, around)?;
+            shape.check(cx, here, &around)?;
             shape.check_rest(cx, here)?;
         }
-        symbol::check_symbol(cx, here, around)?;
+        symbol::check_symbol(cx, here, around.next())?;
         interfaces::check(cx, here)?;
         def.verify.as_ref().map_or(Ok(()), |verify| verify(cx, here))
     }
@@ -174,8 +178,10 @@ impl<'a> Verifier<'a> {
     }
 
     fn apart(&self, around: OpId, op: OpId) -> Checked {
+        let around: Vec<_> =
+            iter::once(self.at(around)).chain(self.around.iter().copied()).collect();
         // `Body::op` looks through a stub to the body of the operation.
-        verify_in(self.cx, self.body.op(op), Some(self.at(around)))
+        verify_in(self.cx, self.body.op(op), &around)
     }
 
     fn block_start(&self, op: OpId, region: RegionId, block: BlockId) -> Checked {

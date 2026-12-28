@@ -140,6 +140,8 @@ pub enum Rule {
     },
     /// It is directly inside one of these.
     Parent(Vec<String>),
+    /// It is somewhere inside one of these.
+    Ancestor(Vec<String>),
     /// Each region is one block that ends with this operation, which the text leaves out.
     ImplicitEnd(String),
 }

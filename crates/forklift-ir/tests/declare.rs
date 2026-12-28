@@ -103,6 +103,15 @@ summary = "has a region"
 regions = { body = "any" }
 traits = ["NoTerminator"]
 format = "$body attr-dict"
+[op.wall]
+summary = "keeps what is in it apart"
+regions = { body = "any" }
+traits = ["NoTerminator", "IsolatedFromAbove"]
+format = "$body attr-dict"
+[op.nail]
+summary = "is held, by whatever it is in"
+traits = ["HasAncestor(toy.hold)"]
+format = "attr-dict"
 "##;
 
 fn read(text: &str, generic: bool) -> Result<String, String> {
@@ -132,6 +141,7 @@ fn formats_come_back() {
         "toy.maybe empty",
         "toy.maybe empty {a}",
         "toy.hold {\n  toy.maybe empty\n}",
+        "toy.hold {\n  toy.wall {\n    toy.wall {\n      toy.nail\n    }\n  }\n}",
         "%1 = toy.call \"f\"() : () -> !toy.box<i32>",
         "%1 = toy.call \"f\"() : () -> !toy.box<!toy.box<i32>, 4>",
         "toy.maybe empty {a = #toy.mode<fast>}",
@@ -159,7 +169,7 @@ fn defaults_are_filled_in() {
 }
 
 /// What is wrong, and the error.
-const ERRORS: [(&str, &str); 17] = [
+const ERRORS: [(&str, &str); 18] = [
     ("toy.add %0#0 : i32", "2:13: error: expected ','"),
     (
         "%1 = toy.add %0#0, %0#1 : f32",
@@ -191,6 +201,7 @@ const ERRORS: [(&str, &str); 17] = [
     ),
     ("\"toy.hold\"() : () -> ()", "2:1: error: 'toy.hold' op requires one region"),
     ("toy.end", "2:1: error: 'toy.end' op expects parent op to be one of 'toy.block, toy.hold'"),
+    ("toy.wall {\n toy.nail\n}", "3:2: error: 'toy.nail' op expects ancestor op 'toy.hold'"),
     (
         "\"toy.ask\"() ({\n^a:\n}) {answer = 1 : i32} : () -> ()",
         "2:1: error: 'toy.ask' op attribute 'answer' failed to satisfy constraint: an answer",

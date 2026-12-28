@@ -50,8 +50,14 @@ impl Needed {
 }
 
 impl Shape {
-    /// Checks what can be known from the declaration, but not what a region ends with.
-    pub(crate) fn check(&self, cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked {
+    /// Checks what can be known from the declaration, but not what a region ends with. `around` gives
+    /// the operations around it, from the inside out.
+    pub(crate) fn check<'a>(
+        &self,
+        cx: &Context,
+        op: OpRef<'_>,
+        around: &(impl Iterator<Item = OpRef<'a>> + Clone),
+    ) -> Checked {
         self.counts(op).map_or(Ok(()), |message| Err(op.op_error(cx, &message)))?;
         for rule in self.rules.iter().filter(|rule| rule.is_structural()) {
             self.structure(cx, op, rule, around)?;
@@ -137,12 +143,12 @@ impl Shape {
             fixed => format!("expected {fixed}{} operands, but found {got}", more(&operands)),
         })
     }
-    fn structure(
+    fn structure<'a>(
         &self,
         cx: &Context,
         op: OpRef<'_>,
         rule: &Rule,
-        around: Option<OpRef<'_>>,
+        around: &(impl Iterator<Item = OpRef<'a>> + Clone),
     ) -> Checked {
         let message = match rule {
             Rule::Trait(Trait::OperandSegments) => {
@@ -153,7 +159,8 @@ impl Shape {
             }
             Rule::Trait(Trait::NoRegionArguments) => region_arguments(op),
             Rule::Trait(Trait::SingleBlock) | Rule::ImplicitEnd(_) => single_blocks(op, self),
-            Rule::Parent(names) => parent(cx, around, names),
+            Rule::Parent(names) => inside(cx, around.clone().take(1), "parent", names),
+            Rule::Ancestor(names) => inside(cx, around.clone(), "ancestor", names),
             _ => None,
         };
         message.map_or(Ok(()), |message| Err(op.op_error(cx, &message)))
@@ -319,7 +326,7 @@ impl Rule {
     /// Whether it is about how many parts there are and where, which is checked first.
     fn is_structural(&self) -> bool {
         match self {
-            Self::Parent(_) | Self::ImplicitEnd(_) => true,
+            Self::Parent(_) | Self::Ancestor(_) | Self::ImplicitEnd(_) => true,
             Self::Trait(what) => matches!(
                 what,
                 Trait::OperandSegments
@@ -442,13 +449,18 @@ fn single_blocks(op: OpRef<'_>, shape: &Shape) -> Option<String> {
     None
 }
 
-fn parent(cx: &Context, around: Option<OpRef<'_>>, names: &[String]) -> Option<String> {
-    let around = around.map(|around| cx.op_name(around.name()));
-    if around.is_some_and(|around| names.iter().any(|name| name == around)) {
+/// What is wrong if no operation around has one of the names.
+fn inside<'a>(
+    cx: &Context,
+    mut around: impl Iterator<Item = OpRef<'a>>,
+    who: &str,
+    names: &[String],
+) -> Option<String> {
+    if around.any(|op| names.iter().any(|name| name == cx.op_name(op.name()))) {
         return None;
     }
     let one_of = if names.len() == 1 { "" } else { "to be one of " };
-    Some(format!("expects parent op {one_of}'{}'", names.join(", ")))
+    Some(format!("expects {who} op {one_of}'{}'", names.join(", ")))
 }
 
 fn sizes_fit(a: &[i64], b: &[i64]) -> bool {
