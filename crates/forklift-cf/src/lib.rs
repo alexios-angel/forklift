@@ -97,7 +97,7 @@ fn print_cases<'a>(p: &mut Printer<'a>, _: &[Element], op: OpRef<'a>) {
     let cx = p.context();
     let jump = |p: &mut Printer<'a>, number: usize| {
         let passed = passed_by_switch(cx, op, number);
-        p.jump(op.successors()[number], &op.operands_in(passed.operands));
+        p.jump(op.successors()[number], &op.operands_in(passed.operands).collect::<Vec<_>>());
     };
     p.text("  default: ");
     jump(p, 0);

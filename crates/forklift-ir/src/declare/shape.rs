@@ -18,6 +18,11 @@ impl Shape {
     pub fn has(&self, what: Trait) -> bool {
         self.rules.contains(&Rule::Trait(what))
     }
+    /// Whether an interface with this name in MLIR is among those that the operation answers.
+    #[must_use]
+    pub fn has_interface(&self, name: &str) -> bool {
+        self.interfaces.iter().any(|interface| interface == name)
+    }
     /// The attributes that tell how many operands or results each name stands for, and how many
     /// names there are.
     pub(crate) fn segments(&self) -> impl Iterator<Item = (&'static str, usize)> {
@@ -50,8 +55,7 @@ impl Shape {
     /// many is that of the first.
     pub(crate) fn name_results(&self, cx: &Context, op: OpRef<'_>, set: SetName<'_>) {
         let has_names = self.results.iter().any(|slot| !slot.name.is_empty());
-        let names_them_itself = self.interfaces.iter().any(|name| name == "OpAsmOpInterface");
-        if self.results.len() < 2 || !has_names || names_them_itself {
+        if self.results.len() < 2 || !has_names || self.has_interface("OpAsmOpInterface") {
             return;
         }
         let groups = self.result_groups(cx, op).unwrap_or_default();

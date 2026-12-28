@@ -120,7 +120,7 @@ fn verify_returns(cx: &Context, func: OpRef<'_>) -> Checked {
 fn verify_return(cx: &Context, end: OpRef<'_>, func: &str, results: &[Type]) -> Checked {
     let Some(rule) = end.region_end(cx) else { return Ok(()) };
     let given = end.operands_in((rule.operands)(cx, end, Next::After));
-    let given: Vec<_> = given.into_iter().map(|value| end.body.type_of(value)).collect();
+    let given: Vec<_> = given.map(|value| end.body.type_of(value)).collect();
     if given.len() != results.len() {
         let message = format!(
             "has {} operands, but enclosing function (@{func}) returns {}",

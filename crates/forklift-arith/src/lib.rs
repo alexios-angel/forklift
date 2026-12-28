@@ -142,7 +142,7 @@ fn verify_select(cx: &Context, op: OpRef<'_>) -> Checked {
 
 /// Reads `%condition, %a, %b : i32`. A condition that isn't one `i1` has its type first.
 fn parse_select(r: &mut OpReader<'_>, op: &mut ParsedOp) -> Checked {
-    let at = r.text.place();
+    let at = r.text.loc_at(r.text.place());
     let operands = r.operands_exactly(3)?;
     r.optional_dict(false, op)?;
     r.text.literal(":")?;

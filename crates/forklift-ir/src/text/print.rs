@@ -778,16 +778,7 @@ impl<'a> Printer<'a> {
         self.text("(");
         self.types(inputs);
         self.text(") -> ");
-        let first = results.clone().next();
-        let is_function = |ty| matches!(self.cx.type_data(ty), TypeData::Function { .. });
-        match first {
-            Some(ty) if results.len() == 1 && !is_function(ty) => self.ty(ty),
-            _ => {
-                self.text("(");
-                self.types(results);
-                self.text(")");
-            }
-        }
+        self.results(results);
     }
     fn dimensions(&mut self, shape: &[i64]) {
         for &size in shape {

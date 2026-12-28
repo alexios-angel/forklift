@@ -108,7 +108,7 @@ impl<'a> Verifier<'a> {
         if def.has(Trait::SymbolTable) {
             symbol::check_table(cx, here)?;
         }
-        interfaces::check_regions(cx, here)?;
+        interfaces::check_whole(cx, here)?;
         def.verify_regions.as_ref().map_or(Ok(()), |verify| verify(cx, here))
     }
     fn region_shape(&self, op: OpId, number: usize, region: RegionId) -> Checked {
@@ -286,17 +286,25 @@ impl<'a> Verifier<'a> {
     ) -> Checked {
         let body = self.body;
         for inner in body.region_blocks(region).flat_map(|block| body.block_ops(block)) {
-            if body.operands(inner).any(|value| !self.is_inside(outer, value)) {
-                let error = self.at(inner);
-                let error = error.op_error(self.cx, "using value defined outside the region");
-                let note = "required by region isolation constraints";
-                return Err(error.note(body.loc(op), note));
+            let outside = body.operands(inner).find(|&value| !self.is_inside(outer, value));
+            if let Some(value) = outside {
+                return Err(self.not_isolated(op, inner, value));
             }
             if !self.is_isolated(inner) {
                 more.extend(body.regions(inner));
             }
         }
         Ok(())
+    }
+    /// What is wrong with an operand that comes from around the isolated operation, or from an
+    /// operation that is in no block.
+    fn not_isolated(&self, isolated: OpId, user: OpId, value: ValueId) -> Box<Diagnostic> {
+        let user = self.at(user);
+        if self.body.home(value).is_none() {
+            return user.error(self.cx, "operation's operand is unlinked");
+        }
+        let error = user.op_error(self.cx, "using value defined outside the region");
+        error.note(self.body.loc(isolated), "required by region isolation constraints")
     }
     fn is_inside(&self, region: RegionId, value: ValueId) -> bool {
         let home = self.body.home(value).and_then(|block| self.body.region_of(block));

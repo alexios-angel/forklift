@@ -509,19 +509,21 @@ impl<'a> OpReader<'a> {
         }
         Ok(found.value)
     }
-    /// Finds the values that names stand for, one type for each.
+    /// Finds the values that names stand for, one type for each. The location is for the error that
+    /// there are more or fewer types.
     pub fn resolve_all(
         &mut self,
         operands: &[Operand<'a>],
         types: &[Type],
-        at: usize,
+        at: Loc,
         into: &mut ParsedOp,
     ) -> Checked {
         if operands.len() != types.len() {
             let (got, types) = (operands.len(), types.len());
-            return self.text.refuse_at(at, format!(
+            let message = format!(
                 "number of operands and types do not match: got {got} operands and {types} types"
-            ));
+            );
+            return Err(Diagnostic::error(at, self.text.with_op(message)));
         }
         for (&operand, &ty) in operands.iter().zip(types) {
             into.operands.push(self.resolve(operand, ty)?);

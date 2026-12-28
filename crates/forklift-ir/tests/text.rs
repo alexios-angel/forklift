@@ -118,7 +118,7 @@ fn a_value_of_an_operation_in_no_block_is_only_right_outside_a_module() {
     let [maker, user] = body.block_ops(block).collect::<Vec<_>>()[..] else { panic!("two") };
     body.detach(maker);
     let error = verify(&cx, body.op(body.root())).unwrap_err();
-    assert!(error.message.ends_with("using value defined outside the region"), "{error:?}");
+    assert_eq!(error.message, "operation's operand is unlinked");
     body.detach(user);
     assert!(verify(&cx, body.op(user)).is_ok(), "neither has a place yet");
 }

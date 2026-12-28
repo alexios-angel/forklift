@@ -5,9 +5,9 @@
 
 use std::ops::Range;
 
-use crate::body::{OpId, OpRef, ValueId};
+use crate::body::{Body, OpId, OpRef, ValueId};
 use crate::context::Context;
-use crate::data::{Attr, Signature, Type};
+use crate::data::{Attr, DYNAMIC, Sign, Signature, Type, TypeData};
 use crate::dialect::Trait;
 use crate::location::Checked;
 use crate::symbol::SymbolTable;
@@ -59,6 +59,23 @@ pub struct RegionEnd {
     pub next: Option<FindNext>,
 }
 
+/// What a loop says about itself.
+#[derive(Clone, Default, Debug)]
+pub struct Loop {
+    /// The arguments of its regions that count, if it has such.
+    pub counters: Vec<ValueId>,
+    /// Whether these can have any signless integer type, and not only `index`.
+    pub counts_in_integers: bool,
+    /// The operands that are the first values of what goes from round to round.
+    pub inits: Range<usize>,
+    /// The arguments that hold these values in each round.
+    pub carried: Vec<ValueId>,
+    /// What the end of a round gives for the next, if it gives anything.
+    pub yielded: Vec<ValueId>,
+    /// Whether the results are the values that were carried last.
+    pub gives_carried: bool,
+}
+
 /// Finds where control goes when some operands are known.
 pub type FindNext = fn(&Context, OpRef<'_>, &[Option<Attr>]) -> Vec<Next>;
 
@@ -80,6 +97,10 @@ pub struct Interfaces {
     pub region_branch: Option<RegionBranch>,
     /// What it does as the end of a region. A `ReturnLike` operation passes on all operands.
     pub region_end: Option<RegionEnd>,
+    /// What it says about itself as a loop.
+    pub looping: Option<fn(&Context, OpRef<'_>) -> Loop>,
+    /// The operands that it writes its results into.
+    pub destinations: Option<fn(&Context, OpRef<'_>) -> Range<usize>>,
     /// What it takes and gives as a function.
     pub function: Option<fn(&Context, OpRef<'_>) -> Option<Signature>>,
     /// Whether it can cast these types to those.
@@ -100,18 +121,31 @@ impl<'a> OpRef<'a> {
     fn interfaces(self, cx: &'a Context) -> Option<&'a Interfaces> {
         self.def(cx).map(|def| &def.interfaces)
     }
-    /// The operands with these numbers.
-    #[must_use]
-    pub fn operands_in(self, range: Range<usize>) -> Vec<ValueId> {
-        self.operands().skip(range.start).take(range.len()).collect()
-    }
-    /// The operands or results that a name in the declaration stands for.
+    /// The operands that a name in the declaration stands for.
     #[must_use]
     pub fn operand_range(self, cx: &Context, name: &str) -> Range<usize> {
         let shape = self.def(cx).and_then(|def| def.shape.as_ref());
         let at = shape.and_then(|shape| shape.operands.iter().position(|slot| slot.name == name));
         let groups = shape.and_then(|shape| shape.operand_groups(cx, self));
         groups.zip(at).map_or(0..0, |(mut groups, at)| groups.swap_remove(at))
+    }
+    /// The results that a name in the declaration stands for.
+    #[must_use]
+    pub fn result_range(self, cx: &Context, name: &str) -> Range<usize> {
+        let shape = self.def(cx).and_then(|def| def.shape.as_ref());
+        let at = shape.and_then(|shape| shape.results.iter().position(|slot| slot.name == name));
+        let groups = shape.and_then(|shape| shape.result_groups(cx, self));
+        groups.zip(at).map_or(0..0, |(mut groups, at)| groups.swap_remove(at))
+    }
+    /// The attribute that it gives as a constant, if it is one.
+    #[must_use]
+    pub fn constant(self, cx: &Context) -> Option<Attr> {
+        if self.def(cx)?.has(Trait::ConstantLike) { self.attr(cx, "value") } else { None }
+    }
+    /// What it says about itself as a loop, if it is one.
+    #[must_use]
+    pub fn looping(self, cx: &'a Context) -> Option<Loop> {
+        self.interfaces(cx)?.looping.map(|looping| looping(cx, self))
     }
     /// What the block with this number among the successors gets.
     #[must_use]
@@ -149,6 +183,14 @@ impl<'a> OpRef<'a> {
     }
 }
 
+impl Body {
+    /// The attribute that a value always is, if a constant makes it.
+    #[must_use]
+    pub fn constant(&self, cx: &Context, value: ValueId) -> Option<Attr> {
+        self.op(self.maker(value)?).constant(cx)
+    }
+}
+
 /// Checks what the interfaces of an operation ask for, before the operations inside are checked.
 pub(crate) fn check(cx: &Context, op: OpRef<'_>) -> Checked {
     let Some(def) = op.def(cx) else { return Ok(()) };
@@ -163,11 +205,35 @@ pub(crate) fn check(cx: &Context, op: OpRef<'_>) -> Checked {
             check_branch(cx, op, number)?;
         }
     }
-    let names = def.shape.iter().flat_map(|shape| &shape.interfaces);
-    if names.into_iter().any(|name| name == "WeightedBranchOpInterface") {
+    let shape = def.shape.as_deref();
+    if shape.is_some_and(|shape| shape.has_interface("WeightedBranchOpInterface")) {
         check_weights(cx, op, op.successors().len(), ("branch", "successors"))?;
     }
     Ok(())
+}
+
+/// Checks numbers of which some are values: how many there have to be, the numbers with [`DYNAMIC`]
+/// for each value, and how many values there are. The name is for errors.
+///
+/// # Errors
+/// What is wrong with them.
+pub fn check_index_list(
+    cx: &Context,
+    op: OpRef<'_>,
+    name: &str,
+    count: usize,
+    numbers: &[i64],
+    values: usize,
+) -> Checked {
+    let wanted = numbers.iter().filter(|&&number| number == DYNAMIC).count();
+    let message = if numbers.len() != count {
+        format!("expected {count} {name} values, got {}", numbers.len())
+    } else if values != wanted {
+        format!("expected {wanted} dynamic {name} values")
+    } else {
+        return Ok(());
+    };
+    Err(op.error(cx, &message))
 }
 
 fn check_cast(cx: &Context, op: OpRef<'_>, fits: FitsCast) -> Checked {
@@ -204,7 +270,7 @@ fn check_branch(cx: &Context, op: OpRef<'_>, number: usize) -> Checked {
         return Err(op.error(cx, &message));
     }
     let made = passed.made;
-    let values = op.operands_in(passed.operands);
+    let values: Vec<_> = op.operands_in(passed.operands).collect();
     let differs = |(&value, &arg)| op.body.type_of(value) != op.body.type_of(arg);
     let Some(at) = values.iter().zip(&args[made..]).position(differs) else { return Ok(()) };
     let at = made + at;
@@ -235,8 +301,96 @@ fn check_weights(cx: &Context, op: OpRef<'_>, count: usize, words: (&str, &str))
     Ok(())
 }
 
+/// Checks what the interfaces of an operation ask for, after the operations inside are checked.
+pub(crate) fn check_whole(cx: &Context, op: OpRef<'_>) -> Checked {
+    let Some(shape) = op.def(cx).and_then(|def| def.shape.as_ref()) else { return Ok(()) };
+    for name in &shape.interfaces {
+        match name.as_str() {
+            "LoopLikeOpInterface" => check_loop(cx, op)?,
+            "RegionBranchOpInterface" => check_flow(cx, op)?,
+            "DestinationStyleOpInterface" => check_destinations(cx, op)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Checks a loop. The types of what goes from round to round are left to [`check_flow`], because
+/// every loop here says how control moves.
+fn check_loop(cx: &Context, op: OpRef<'_>) -> Checked {
+    let Some(about) = op.looping(cx) else { return Ok(()) };
+    let (inits, carried, yielded) = (about.inits.len(), about.carried.len(), about.yielded.len());
+    let results = if about.gives_carried { op.results().len() } else { carried };
+    let problem = if inits != carried {
+        format!("different number of inits and region iter_args: {inits} != {carried}")
+    } else if yielded != 0 && carried != yielded {
+        format!("different number of region iter_args and yielded values: {carried} != {yielded}")
+    } else if results != carried {
+        format!("different number of loop results and region iter_args: {results} != {carried}")
+    } else {
+        let is_right = |ty| match cx.type_data(ty) {
+            TypeData::Index => true,
+            TypeData::Integer { sign: Sign::None, .. } => about.counts_in_integers,
+            _ => false,
+        };
+        let mut counters = about.counters.iter().map(|&value| op.body.type_of(value)).enumerate();
+        let Some((at, ty)) = counters.find(|&(_, ty)| !is_right(ty)) else { return Ok(()) };
+        format!("{at}-th induction variable has invalid type: {}", cx.quoted(ty))
+    };
+    Err(op.op_error(cx, &problem))
+}
+
+/// Checks that the results have the types of the tensors that they are written into.
+fn check_destinations(cx: &Context, op: OpRef<'_>) -> Checked {
+    let find = op.interfaces(cx).and_then(|interfaces| interfaces.destinations);
+    let Some(range) = find.map(|find| find(cx, op)) else { return Ok(()) };
+    let tensors = tensors_among(cx, op, range.clone())?;
+    let count = op.result_types().filter(|&ty| is_tensor(cx, ty)).count();
+    if count != tensors.len() {
+        let message = format!(
+            "expected the number of tensor results ({count}) to be equal to the number of output \
+             tensors ({})",
+            tensors.len()
+        );
+        return Err(op.op_error(cx, &message));
+    }
+    let tied = |number: usize| op.result_types().nth(number - range.start);
+    let differs = |&&(number, ty): &&(usize, Type)| tied(number).is_some_and(|result| result != ty);
+    let Some(&(number, ty)) = tensors.iter().find(differs) else { return Ok(()) };
+    let result = tied(number).map_or(String::new(), |result| cx.quoted(result));
+    let message = format!(
+        "expected type of operand #{number} ({}) to match type of corresponding result ({result})",
+        cx.quoted(ty)
+    );
+    Err(op.op_error(cx, &message))
+}
+
+fn is_tensor(cx: &Context, ty: Type) -> bool {
+    matches!(cx.type_data(ty), TypeData::Tensor { .. } | TypeData::UnrankedTensor { .. })
+}
+
+/// The numbers and types of the operands that are tensors. The others have to be memrefs.
+fn tensors_among(
+    cx: &Context,
+    op: OpRef<'_>,
+    mut numbers: Range<usize>,
+) -> Checked<Vec<(usize, Type)>> {
+    let ty = |number| op.body.type_of(op.operand(number));
+    let is_memref =
+        |ty| matches!(cx.type_data(ty), TypeData::MemRef { .. } | TypeData::UnrankedMemRef { .. });
+    let tensors = numbers.clone().map(|number| (number, ty(number)));
+    let tensors = tensors.filter(|&(_, ty)| is_tensor(cx, ty)).collect();
+    match numbers.find(|&number| !is_tensor(cx, ty(number)) && !is_memref(ty(number))) {
+        Some(number) => {
+            let message = format!("expected that operand #{number} is a tensor or a memref");
+            Err(op.op_error(cx, &message))
+        }
+        None => Ok(tensors),
+    }
+}
+
 /// Checks that what goes from one region to the next, and out of the last, has the right types.
-pub(crate) fn check_regions(cx: &Context, op: OpRef<'_>) -> Checked {
+fn check_flow(cx: &Context, op: OpRef<'_>) -> Checked {
     let Some(flow) = op.region_branch(cx) else { return Ok(()) };
     let unknown = vec![None; op.operands().len()];
     for next in (flow.entry)(cx, op, &unknown) {
@@ -257,7 +411,7 @@ fn check_edge(cx: &Context, op: OpRef<'_>, from: Option<OpRef<'_>>, to: Next) ->
         None => (flow.operands)(cx, op, to),
         Some(end) => end.region_end(cx).map_or(0..0, |rule| (rule.operands)(cx, end, to)),
     };
-    let operands = from.unwrap_or(op).operands_in(range);
+    let operands = from.unwrap_or(op).operands_in(range).collect();
     let types = |values: Vec<ValueId>| values.iter().map(|&v| op.body.type_of(v)).collect();
     let Some(problem) = misfit(cx, types(operands), types((flow.inputs)(cx, op, to))) else {
         return Ok(());

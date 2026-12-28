@@ -4,13 +4,14 @@
 //! of its own: a module, a function. It is the first operation of its body. The body around it holds
 //! a *stub* in its place. So passes can work on many functions at once without locks.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 use crate::context::Context;
-use crate::data::{Attr, OpName, Str, Type};
+use crate::data::{Attr, AttrData, OpName, Str, Type};
 use crate::dialect::OpDef;
 use crate::ids;
 use crate::ids::{Id as _, Table};
@@ -1262,6 +1263,36 @@ impl<'a> OpRef<'a> {
     pub fn results(self) -> impl ExactSizeIterator<Item = ValueId> + Clone + use<'a> {
         self.body.results(self.id)
     }
+    /// The operand with this number.
+    ///
+    /// # Panics
+    /// If there are fewer.
+    #[must_use]
+    pub fn operand(self, at: usize) -> ValueId {
+        self.body.operand(self.id, at)
+    }
+    /// The operands with these numbers.
+    pub fn operands_in(
+        self,
+        range: Range<usize>,
+    ) -> impl ExactSizeIterator<Item = ValueId> + Clone + use<'a> {
+        self.body.operands(self.id).skip(range.start).take(range.len())
+    }
+    /// The result with this number.
+    ///
+    /// # Panics
+    /// If there are fewer.
+    #[must_use]
+    pub fn result(self, at: usize) -> ValueId {
+        self.body.result(self.id, at)
+    }
+    /// The results with these numbers.
+    pub fn results_in(
+        self,
+        range: Range<usize>,
+    ) -> impl ExactSizeIterator<Item = ValueId> + Clone + use<'a> {
+        self.results().skip(range.start).take(range.len())
+    }
     /// The types of its operands.
     pub fn operand_types(self) -> impl ExactSizeIterator<Item = Type> + Clone + 'a {
         self.operands().map(move |value| self.body.type_of(value))
@@ -1285,6 +1316,24 @@ impl<'a> OpRef<'a> {
     pub fn attr(self, cx: &Context, name: &str) -> Option<Attr> {
         let named = self.body.properties(self.id).and_then(|all| cx.entry(all, name));
         named.or_else(|| cx.entry(self.body.attrs(self.id), name))
+    }
+    /// The number in an attribute that holds one: an integer, a flag, or a case of an enum that is
+    /// the only parameter of a declared attribute.
+    #[must_use]
+    pub fn case(self, cx: &Context, name: &str) -> Option<i64> {
+        let attr = self.attr(cx, name)?;
+        let number = match cx.attr_data(attr) {
+            AttrData::Dialect { params, .. } => (*params.first()?)?,
+            _ => attr,
+        };
+        let number = cx.as_int(number)?;
+        // An `i1` counts as 1 when it is true.
+        if number.width() == 1 { number.as_u64()?.try_into().ok() } else { number.as_i64() }
+    }
+    /// The numbers of an attribute `array<iN: ...>`, or none if it is missing.
+    #[must_use]
+    pub fn ints(self, cx: &Context, name: &str) -> Vec<i64> {
+        self.attr(cx, name).and_then(|attr| cx.as_ints(attr)).unwrap_or_default()
     }
     /// The properties and the other attributes together, sorted by name.
     #[must_use]

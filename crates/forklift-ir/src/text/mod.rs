@@ -5,6 +5,7 @@ mod alias;
 mod dense;
 mod format;
 mod lex;
+mod lists;
 mod names;
 mod ops;
 mod print;
@@ -12,6 +13,7 @@ mod read;
 
 pub use format::FormatState;
 pub use lex::{Kind, Token};
+pub use lists::{Assignments, IndexList};
 pub use ops::{Argument, OpReader, Operand, ParsedOp, parse, parse_file};
 pub(crate) use print::show_op;
 pub use print::{PrintOptions, Printer, TypeSuffix, print_op};

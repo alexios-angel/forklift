@@ -376,11 +376,22 @@ impl<'a> OpReader<'a> {
         let cx = self.text.context();
         let loc = self.op_loc();
         let body = self.body();
-        let block = body.entry(region).unwrap_or_else(|| body.append_block(region));
-        let is_end = |op| body.op(op).def(cx).is_none_or(|def| def.has(Trait::Terminator));
-        if !body.last_op(block).is_some_and(is_end) {
-            body.insert(OpState::new(cx.name(end), loc), Place::End(block));
+        let block = body.last_block(region).unwrap_or_else(|| body.append_block(region));
+        // An operation that nobody declared doesn't count as an end, as in MLIR.
+        let is_end = |op| body.op(op).def(cx).is_some_and(|def| def.has(Trait::Terminator));
+        if body.last_op(block).is_some_and(is_end) {
+            return;
         }
+        let mut end = OpState::new(cx.name(end), loc);
+        // The end of `scf.forall` has a region of its own, with a block that is empty at first.
+        let shape = cx.op_def(end.name).and_then(|def| def.shape.as_deref());
+        let regions = shape.map_or(&[][..], |shape| &shape.regions);
+        for _ in regions.iter().filter(|region| !region.many) {
+            let region = body.new_region();
+            body.append_block(region);
+            end = end.region(region);
+        }
+        body.insert(end, Place::End(block));
     }
     fn successor_slot(&mut self, many: bool) -> Checked<Vec<BlockId>> {
         let mut blocks = Vec::new();
@@ -576,7 +587,8 @@ impl<'a> OpReader<'a> {
         if format.has_all_operand_types() {
             let operands: Vec<_> = state.operands.iter().flatten().copied().collect();
             let all = if in_one_place { &state.all_operands } else { &operands };
-            return self.resolve_all(all, &state.all_operand_types, state.all_operands_at, op);
+            let at = self.text.loc_at(state.all_operands_at);
+            return self.resolve_all(all, &state.all_operand_types, at, op);
         }
         let mut all_types = Vec::new();
         for (at, slot) in declared.shape.operands.iter().enumerate() {
@@ -592,10 +604,11 @@ impl<'a> OpReader<'a> {
             // One type that is known stands for all of them.
             let one_for_all = !matches!(source, TypeSource::Written) && types.len() == 1;
             let types = if one_for_all { vec![types[0]; operands.len()] } else { types };
-            self.resolve_all(operands, &types, state.places[at], op)?;
+            self.resolve_all(operands, &types, self.text.loc_at(state.places[at]), op)?;
         }
         if in_one_place {
-            return self.resolve_all(&state.all_operands, &all_types, state.all_operands_at, op);
+            let at = self.text.loc_at(state.all_operands_at);
+            return self.resolve_all(&state.all_operands, &all_types, at, op);
         }
         Ok(())
     }

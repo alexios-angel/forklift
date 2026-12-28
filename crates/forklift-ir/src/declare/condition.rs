@@ -245,9 +245,7 @@ impl Condition {
             }
             (Self::Declared(dialect, name), _) => declared(cx, subject)
                 .is_some_and(|(of, def)| of.name == *dialect && def.name == *name),
-            (Self::Interface(name), _) => {
-                declared(cx, subject).is_some_and(|(_, def)| def.interfaces.contains(name))
-            }
+            (Self::Interface(name), _) => has_interface(cx, subject, name),
             (Self::Enum(name), Subject::Attr(attr)) => cases(name, attr),
             (Self::Number(measure, number), _) => measures(cx, subject, *measure, *number),
             (Self::Plain(kind), Subject::Type(ty)) => is_type(cx, ty, *kind),
@@ -270,6 +268,15 @@ fn declared(cx: &Context, subject: Subject) -> Option<(&Dialect, &ParamDef)> {
             _ => None,
         },
     }
+}
+
+/// Whether it has an interface. Something of a dialect that isn't here may have any.
+fn has_interface(cx: &Context, subject: Subject, name: &String) -> bool {
+    let is_unknown = match subject {
+        Subject::Type(ty) => matches!(cx.type_data(ty), TypeData::Opaque { .. }),
+        Subject::Attr(attr) => matches!(cx.attr_data(attr), AttrData::Opaque { .. }),
+    };
+    is_unknown || declared(cx, subject).is_some_and(|(_, def)| def.interfaces.contains(name))
 }
 
 fn measures(cx: &Context, subject: Subject, measure: Measure, number: i64) -> bool {

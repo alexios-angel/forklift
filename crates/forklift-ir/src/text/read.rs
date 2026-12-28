@@ -51,7 +51,7 @@ pub enum Brackets {
 }
 
 impl Brackets {
-    fn marks(self) -> (&'static str, &'static str) {
+    pub(super) fn marks(self) -> (&'static str, &'static str) {
         match self {
             Self::Round => ("(", ")"),
             Self::Square => ("[", "]"),
