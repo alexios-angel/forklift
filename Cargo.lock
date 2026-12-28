@@ -275,6 +275,7 @@ dependencies = [
  "forklift-filecheck",
  "forklift-ir",
  "forklift-lit",
+ "forklift-test",
  "regex",
 ]
 
@@ -348,6 +349,13 @@ name = "forklift-scf"
 version = "0.1.0"
 dependencies = [
  "forklift-arith",
+ "forklift-ir",
+]
+
+[[package]]
+name = "forklift-test"
+version = "0.1.0"
+dependencies = [
  "forklift-ir",
 ]
 

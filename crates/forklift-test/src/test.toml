@@ -1,0 +1,4555 @@
+# The `test` dialect of MLIR 23.1.4. forklift-declare wrote this from its TableGen records, so don't
+# edit it: see crates/forklift-declare/import.sh.
+
+name = "test"
+
+[type_constraint.0D_1D_memref_of_8_bit_signless_integer_or_32_bit_float_values]
+summary = "0D/1D memref of 8-bit signless integer or 32-bit float values"
+is = "memref & element(signless(8) | f32) & ranked & (rank(0) | rank(1))"
+class = "memref"
+
+[type_constraint.0D_1D_tensor_of_8_bit_signless_integer_or_32_bit_signless_integer_or_32_bit_float_values]
+summary = "0D/1D tensor of 8-bit signless integer or 32-bit signless integer or 32-bit float values"
+is = "ranked_tensor & ranked & (rank(0) | rank(1)) & element(signless(8) | signless(32) | f32)"
+class = "ranked_tensor"
+
+[type_constraint.0D_tensor_of_32_bit_float_values]
+summary = "0D tensor of 32-bit float values"
+is = "ranked_tensor & ranked & rank(0) & element(f32)"
+class = "ranked_tensor"
+
+[type_constraint.1D_tensor_of_32_bit_float_values]
+summary = "1D tensor of 32-bit float values"
+is = "ranked_tensor & ranked & rank(1) & element(f32)"
+class = "ranked_tensor"
+
+[type_constraint.2D_tensor_of_16_bit_signless_integer_values]
+summary = "2D tensor of 16-bit signless integer values"
+is = "ranked_tensor & ranked & rank(2) & element(signless(16))"
+class = "ranked_tensor"
+
+[type_constraint.2D_tensor_of_any_non_token_type_values]
+summary = "2D tensor of any non-token type values"
+is = "ranked_tensor & ranked & rank(2) & element(!token)"
+class = "ranked_tensor"
+
+[type_constraint.32_bit_signless_integer_or]
+summary = "32-bit signless integer or"
+is = "signless(32) | is(test.i32)"
+
+[type_constraint.3D_tensor_of_16_bit_signless_integer_values]
+summary = "3D tensor of 16-bit signless integer values"
+is = "ranked_tensor & ranked & rank(3) & element(signless(16))"
+class = "ranked_tensor"
+
+[type_constraint.4D_tensor_of_16_bit_signless_integer_values]
+summary = "4D tensor of 16-bit signless integer values"
+is = "ranked_tensor & ranked & rank(4) & element(signless(16))"
+class = "ranked_tensor"
+
+[type_constraint.AnyI16]
+summary = "16-bit integer"
+is = "width(16)"
+
+[type_constraint.AnyInteger]
+summary = "integer"
+is = "integer"
+
+[type_constraint.AnyMemRef]
+summary = "memref of any non-token type values"
+is = "memref & element(!token)"
+class = "memref"
+
+[type_constraint.AnyRankedOrUnrankedMemRef]
+summary = "ranked or unranked memref of any non-token type values"
+is = "(memref | unranked_memref) & element(!token)"
+class = "memref | unranked_memref"
+
+[type_constraint.AnyRankedTensor]
+summary = "ranked tensor of any non-token type values"
+is = "ranked_tensor & element(!token)"
+class = "ranked_tensor"
+
+[type_constraint.AnyShaped]
+summary = "shaped of any non-token type values"
+is = "shaped & element(!token)"
+class = "shaped"
+
+[type_constraint.AnySignlessInteger]
+summary = "signless integer"
+is = "signless"
+class = "integer"
+
+[type_constraint.AnyStaticShapeMemRef]
+summary = "statically shaped memref of any non-token type values"
+is = "memref & element(!token) & static_shape"
+class = "memref"
+
+[type_constraint.AnyTensor]
+summary = "tensor of any non-token type values"
+is = "tensor & element(!token)"
+class = "tensor"
+
+[type_constraint.AnyType]
+summary = "any non-token type"
+is = "!token"
+
+[type_constraint.ComplexF64]
+summary = "complex type with 64-bit float elements"
+is = "complex & element(f64)"
+class = "complex"
+type = "complex<f64>"
+
+[type_constraint.CompoundNestedOuterType]
+summary = ""
+is = "is(test.cmpnd_nested_outer)"
+
+[type_constraint.F32]
+summary = "32-bit float"
+is = "f32"
+class = "float"
+type = "f32"
+
+[type_constraint.FunctionType]
+summary = "function type"
+is = "function"
+
+[type_constraint.I1]
+summary = "1-bit signless integer"
+is = "signless(1)"
+class = "integer"
+type = "i1"
+
+[type_constraint.I32]
+summary = "32-bit signless integer"
+is = "signless(32)"
+class = "integer"
+type = "i32"
+
+[type_constraint.I64]
+summary = "64-bit signless integer"
+is = "signless(64)"
+class = "integer"
+type = "i64"
+
+[type_constraint.Index]
+summary = "index"
+is = "index"
+type = "index"
+
+[type_constraint.InferIntRangeType]
+summary = "integer or index or vector of integer or index values"
+is = "integer | index | vector & least_rank(1) & element(integer | index)"
+
+[type_constraint.SI32]
+summary = "32-bit signed integer"
+is = "signed & width(32)"
+class = "integer"
+type = "si32"
+
+[type_constraint.SignlessIntegerLike]
+summary = "signless-integer"
+is = "signless | value_semantics & element(signless)"
+
+[type_constraint.TestTypeOptionalValueType]
+summary = ""
+is = "is(test.optional_value_type)"
+
+[type_constraint.Token]
+summary = "token"
+is = "token"
+type = "token"
+
+[type_constraint.UI64]
+summary = "64-bit unsigned integer"
+is = "unsigned & width(64)"
+class = "integer"
+type = "ui64"
+
+[type_constraint.memref_of_32_bit_signed_integer_values]
+summary = "memref of 32-bit signed integer values"
+is = "memref & element(signed & width(32))"
+class = "memref"
+
+[type_constraint.memref_of_32_bit_signless_integer_or_32_bit_float_values]
+summary = "memref of 32-bit signless integer or 32-bit float values"
+is = "memref & element(signless(32) | f32)"
+class = "memref"
+
+[type_constraint.memref_of_32_bit_signless_integer_values]
+summary = "memref of 32-bit signless integer values"
+is = "memref & element(signless(32))"
+class = "memref"
+
+[type_constraint.memref_of_32_bit_unsigned_integer_values]
+summary = "memref of 32-bit unsigned integer values"
+is = "memref & element(unsigned & width(32))"
+class = "memref"
+
+[type_constraint.ranked_tensor_of_1_bit_signless_integer_values]
+summary = "ranked tensor of 1-bit signless integer values"
+is = "ranked_tensor & element(signless(1))"
+class = "ranked_tensor"
+
+[type_constraint.ranked_tensor_of_32_bit_float_values]
+summary = "ranked tensor of 32-bit float values"
+is = "ranked_tensor & element(f32)"
+class = "ranked_tensor"
+
+[type_constraint.ranked_tensor_of_32_bit_signless_integer_values]
+summary = "ranked tensor of 32-bit signless integer values"
+is = "ranked_tensor & element(signless(32))"
+class = "ranked_tensor"
+
+[type_constraint.tensor_of_complex_type_with_64_bit_float_elements_values]
+summary = "tensor of complex type with 64-bit float elements values"
+is = "tensor & element(complex & element(f64))"
+class = "tensor"
+
+[type_constraint.tuple_with_any_combination_of_32_bit_signless_integer_or_32_bit_float_values]
+summary = "tuple with any combination of 32-bit signless integer or 32-bit float values"
+is = "tuple & each(signless(32) | f32)"
+
+[type_constraint.tuple_with_any_combination_of_any_non_token_type_values]
+summary = "tuple with any combination of any non-token type values"
+is = "tuple & each(!token)"
+
+[type_constraint.unnamed]
+summary = ""
+is = "any"
+
+[attr_constraint.32_bit_float_elements_attribute_of_shape_2]
+summary = "32-bit float elements attribute of shape [2]"
+is = "float_elements & of_type(element(f32)) & of_type(ranked) & of_type(shape(2))"
+class = "float_elements"
+
+[attr_constraint.32_bit_signless_int_elements_attribute_of_shape_2]
+summary = "32-bit signless int elements attribute of shape [2]"
+is = "int_elements & of_type(element(signless(32))) & of_type(shape(2))"
+class = "int_elements"
+
+[attr_constraint.32_bit_signless_integer_attribute_or_string_attribute]
+summary = "32-bit signless integer attribute or string attribute"
+is = "integer & signless(32) | string"
+
+[attr_constraint.32_bit_signless_integer_attribute_whose_value_is_non_negative]
+summary = "32-bit signless integer attribute whose value is non-negative"
+is = "integer & signless(32) & !max(-1)"
+class = "integer"
+type = "i32"
+
+[attr_constraint.32_bit_signless_integer_attribute_whose_value_is_positive]
+summary = "32-bit signless integer attribute whose value is positive"
+is = "integer & signless(32) & positive"
+class = "integer"
+type = "i32"
+
+[attr_constraint.64_bit_float_elements_attribute_of_shape_4_8]
+summary = "64-bit float elements attribute of shape [4, 8]"
+is = "float_elements & of_type(element(f64)) & of_type(ranked) & of_type(shape(4x8))"
+class = "float_elements"
+
+[attr_constraint.64_bit_signless_int_elements_attribute_of_shape_4_8]
+summary = "64-bit signless int elements attribute of shape [4, 8]"
+is = "int_elements & of_type(element(signless(64))) & of_type(shape(4x8))"
+class = "int_elements"
+
+[attr_constraint.64_bit_signless_integer_attribute_whose_value_is_non_negative]
+summary = "64-bit signless integer attribute whose value is non-negative"
+is = "integer & signless(64) & !max(-1)"
+class = "integer"
+type = "i64"
+
+[attr_constraint.64_bit_signless_integer_attribute_whose_value_is_positive]
+summary = "64-bit signless integer attribute whose value is positive"
+is = "integer & signless(64) & positive"
+class = "integer"
+type = "i64"
+
+[attr_constraint.APIntAttr]
+summary = "arbitrary integer attribute"
+is = "integer"
+
+[attr_constraint.AffineMapAttr]
+summary = "AffineMap attribute"
+is = "map"
+type = "index"
+
+[attr_constraint.AnyAttr]
+summary = "any attribute"
+is = "any"
+
+[attr_constraint.AnyI32Attr]
+summary = "32-bit integer attribute"
+is = "integer & width(32)"
+class = "integer"
+
+[attr_constraint.AnyI32ElementsAttr]
+summary = "32-bit integer elements attribute"
+is = "int_elements & of_type(element(width(32)))"
+class = "int_elements"
+
+[attr_constraint.AnyI64Attr]
+summary = "64-bit integer attribute"
+is = "integer & width(64)"
+class = "integer"
+
+[attr_constraint.BoolAttr]
+summary = "bool attribute"
+is = "bool"
+type = "i1"
+
+[attr_constraint.CompoundAttrA]
+summary = ""
+is = "is(test.cmpnd_a)"
+
+[attr_constraint.CompoundAttrNested]
+summary = ""
+is = "is(test.cmpnd_nested)"
+
+[attr_constraint.CompoundNestedOuter]
+summary = ""
+is = "is(test.cmpnd_nested_outer)"
+
+[attr_constraint.DenseBoolArrayAttr]
+summary = "i1 dense array attribute"
+is = "bools"
+
+[attr_constraint.DenseF32ArrayAttr]
+summary = "f32 dense array attribute"
+is = "f32s"
+
+[attr_constraint.DenseF64ArrayAttr]
+summary = "f64 dense array attribute"
+is = "f64s"
+
+[attr_constraint.DenseI16ArrayAttr]
+summary = "i16 dense array attribute"
+is = "i16s"
+
+[attr_constraint.DenseI32ArrayAttr]
+summary = "i32 dense array attribute"
+is = "i32s"
+
+[attr_constraint.DenseI64ArrayAttr]
+summary = "i64 dense array attribute"
+is = "i64s"
+
+[attr_constraint.DenseI8ArrayAttr]
+summary = "i8 dense array attribute"
+is = "i8s"
+
+[attr_constraint.DictArrayAttr]
+summary = "Array of dictionary attributes"
+is = "array & each(dict)"
+class = "array"
+type = "none"
+
+[attr_constraint.FlatSymbolRefAttr]
+summary = "flat symbol reference attribute"
+is = "flat_symbol"
+type = "none"
+
+[attr_constraint.I1Attr]
+summary = "1-bit signless integer attribute"
+is = "integer & signless(1)"
+class = "integer"
+type = "i1"
+
+[attr_constraint.I32Attr]
+summary = "32-bit signless integer attribute"
+is = "integer & signless(32)"
+class = "integer"
+type = "i32"
+
+[attr_constraint.I32ElementsAttr]
+summary = "32-bit signless integer elements attribute"
+is = "int_elements & of_type(element(signless(32)))"
+class = "int_elements"
+
+[attr_constraint.I64ArrayAttr]
+summary = "64-bit integer array attribute"
+is = "array & each(integer & signless(64))"
+class = "array"
+type = "none"
+
+[attr_constraint.I64Attr]
+summary = "64-bit signless integer attribute"
+is = "integer & signless(64)"
+class = "integer"
+type = "i64"
+
+[attr_constraint.IndexAttr]
+summary = "index attribute"
+is = "integer & index"
+class = "integer"
+type = "index"
+
+[attr_constraint.IndexElementsAttr]
+summary = "index elements attribute"
+is = "int_elements & of_type(element(index))"
+class = "int_elements"
+
+[attr_constraint.LocationAttr]
+summary = "location attribute"
+is = "location"
+
+[attr_constraint.SI32Attr]
+summary = "32-bit signed integer attribute"
+is = "integer & of_type(signed & width(32))"
+class = "integer"
+type = "si32"
+
+[attr_constraint.SlashAttr]
+summary = ""
+is = "is(test.slash_attr)"
+
+[attr_constraint.StrArrayAttr]
+summary = "string array attribute"
+is = "array & each(string)"
+class = "array"
+type = "none"
+
+[attr_constraint.StrAttr]
+summary = "string attribute"
+is = "string"
+type = "none"
+
+[attr_constraint.StringElementsAttr]
+summary = "string elements attribute"
+is = "string_elements"
+class = "elements"
+
+[attr_constraint.SymbolNameAttr]
+summary = "string attribute"
+is = "string"
+type = "none"
+
+[attr_constraint.SymbolRefAttr]
+summary = "symbol reference attribute"
+is = "symbol"
+type = "none"
+
+[attr_constraint.TestArrayOfEnums]
+summary = ""
+is = "is(test.array_of_enums)"
+
+[attr_constraint.TestArrayOfInts]
+summary = ""
+is = "is(test.array_of_ints)"
+
+[attr_constraint.TestArrayOfUglyAttrs]
+summary = ""
+is = "is(test.array_of_ugly)"
+
+[attr_constraint.TestAttrParams]
+summary = ""
+is = "is(test.attr_params)"
+
+[attr_constraint.TestBitEnumAttr]
+summary = "a test bit enum"
+is = "is(test.bit_enum)"
+
+[attr_constraint.TestBitEnumVerticalBarAttr]
+summary = "another test bit enum"
+is = "is(test.bit_enum_vbar)"
+
+[attr_constraint.TestEnumAttr]
+summary = "a test enum"
+is = "is(test.enum)"
+
+[attr_constraint.TypeArrayAttr]
+summary = "type array attribute"
+is = "array & each(type_attr)"
+class = "array"
+type = "none"
+
+[attr_constraint.TypeAttr]
+summary = "any type attribute"
+is = "type_attr"
+type = "none"
+
+[attr_constraint.TypedAttrInterface]
+summary = "TypedAttr instance"
+is = "typed"
+
+[attr_constraint.UI32Attr]
+summary = "32-bit unsigned integer attribute"
+is = "integer & of_type(unsigned & width(32))"
+class = "integer"
+type = "ui32"
+
+[attr_constraint.UnitAttr]
+summary = "unit attribute"
+is = "unit"
+type = "none"
+
+[attr_constraint.f32_dense_array_attribute_whose_value_is_non_negative]
+summary = "f32 dense array attribute whose value is non-negative"
+is = "f32s & none_negative"
+class = "f32s"
+
+[attr_constraint.f32_dense_array_attribute_whose_value_is_positive]
+summary = "f32 dense array attribute whose value is positive"
+is = "f32s & all_positive"
+class = "f32s"
+
+[attr_constraint.f64_dense_array_attribute_whose_value_is_non_negative]
+summary = "f64 dense array attribute whose value is non-negative"
+is = "f64s & none_negative"
+class = "f64s"
+
+[attr_constraint.f64_dense_array_attribute_whose_value_is_positive]
+summary = "f64 dense array attribute whose value is positive"
+is = "f64s & all_positive"
+class = "f64s"
+
+[attr_constraint.i16_dense_array_attribute_should_be_in_increasing_order]
+summary = "i16 dense array attribute should be in increasing order"
+is = "i16s & sorted & no_repeats"
+class = "i16s"
+
+[attr_constraint.i16_dense_array_attribute_whose_value_is_non_negative]
+summary = "i16 dense array attribute whose value is non-negative"
+is = "i16s & none_negative"
+class = "i16s"
+
+[attr_constraint.i16_dense_array_attribute_whose_value_is_positive]
+summary = "i16 dense array attribute whose value is positive"
+is = "i16s & all_positive"
+class = "i16s"
+
+[attr_constraint.i32_dense_array_attribute_should_be_in_non_decreasing_order]
+summary = "i32 dense array attribute should be in non-decreasing order"
+is = "i32s & sorted"
+class = "i32s"
+
+[attr_constraint.i32_dense_array_attribute_whose_value_is_non_negative]
+summary = "i32 dense array attribute whose value is non-negative"
+is = "i32s & none_negative"
+class = "i32s"
+
+[attr_constraint.i32_dense_array_attribute_whose_value_is_positive]
+summary = "i32 dense array attribute whose value is positive"
+is = "i32s & all_positive"
+class = "i32s"
+
+[attr_constraint.i64_dense_array_attribute_should_be_in_increasing_order]
+summary = "i64 dense array attribute should be in increasing order"
+is = "i64s & sorted & no_repeats"
+class = "i64s"
+
+[attr_constraint.i64_dense_array_attribute_whose_value_is_non_negative]
+summary = "i64 dense array attribute whose value is non-negative"
+is = "i64s & none_negative"
+class = "i64s"
+
+[attr_constraint.i64_dense_array_attribute_whose_value_is_positive]
+summary = "i64 dense array attribute whose value is positive"
+is = "i64s & all_positive"
+class = "i64s"
+
+[attr_constraint.i8_dense_array_attribute_whose_value_is_non_negative]
+summary = "i8 dense array attribute whose value is non-negative"
+is = "i8s & none_negative"
+class = "i8s"
+
+[attr_constraint.i8_dense_array_attribute_whose_value_is_positive]
+summary = "i8 dense array attribute whose value is positive"
+is = "i8s & all_positive"
+class = "i8s"
+
+[attr_constraint.or_32_bit_signless_integer_elements_attribute]
+summary = "or 32-bit signless integer elements attribute"
+is = "is(test.attr_params) | int_elements & of_type(element(signless(32)))"
+
+[attr_constraint.string_attribute_of_integer]
+summary = "string attribute of integer"
+is = "string & of_type(integer)"
+class = "string"
+
+[attr_constraint.string_attribute_of_integer_or_64_bit_signless_integer_attribute]
+summary = "string attribute of integer or 64-bit signless integer attribute"
+is = "string & of_type(integer) | integer & signless(64)"
+
+[attr_constraint.type_attribute_of_64_bit_signless_integer]
+summary = "type attribute of 64-bit signless integer"
+is = "type_attr & value(integer) & value(signless(64))"
+class = "type_attr"
+type = "none"
+
+[attr_constraint.type_attribute_of_function_type]
+summary = "type attribute of function type"
+is = "type_attr & value(function)"
+class = "type_attr"
+type = "none"
+
+[property.BoolProp]
+summary = "boolean"
+kind = "bool"
+
+[property.I64Prop]
+summary = "int64_t"
+kind = "int(64)"
+
+[property.IntPropertyWithWorseBytecode]
+summary = "IntPropertyWithWorseBytecode"
+kind = "int(64)"
+
+[property.MyStructProperty]
+summary = "MyStructProperty"
+kind = "by_hand(MyPropStruct)"
+
+[property.MyStructProperty2]
+summary = "MyStructProperty2"
+kind = "by_hand(MyPropStruct)"
+
+[property.NonNegativeI64Prop]
+summary = "non-negative int64_t"
+kind = "int(64)"
+is = "min(0)"
+
+[property.PropertiesWithCustomPrint]
+summary = "PropertiesWithCustomPrint"
+kind = "by_hand(PropertiesWithCustomPrint)"
+
+[property.StringProp]
+summary = "string"
+kind = "string"
+
+[property.TestBitEnumProp]
+summary = "a test bit enum"
+kind = "enum(TestBitEnum)"
+is = "enum(TestBitEnum)"
+
+[property.TestBitEnumPropDefault]
+summary = "a test bit enum"
+kind = "enum(TestBitEnum)"
+is = "enum(TestBitEnum)"
+
+[property.TestBitEnumPropNamed]
+summary = "a test bit enum"
+kind = "enum(TestBitEnum) named bit_enum"
+is = "enum(TestBitEnum)"
+
+[property.TestBitEnumVerticalBarPropDefault]
+summary = "another test bit enum"
+kind = "enum(TestBitEnumVerticalBar)"
+is = "enum(TestBitEnumVerticalBar)"
+
+[property.TestEnumProp]
+summary = "a test enum"
+kind = "enum(TestEnum)"
+is = "enum(TestEnum)"
+
+[property.TestEnumPropAttrForm]
+summary = "a test enum"
+kind = "enum(TestEnum) or test.enum"
+is = "enum(TestEnum)"
+
+[property.TestEnumPropAttrFormAlways]
+summary = "a test enum"
+kind = "enum(TestEnum) in test.enum"
+is = "enum(TestEnum)"
+
+[property.TestEnumPropDefault]
+summary = "a test enum"
+kind = "enum(TestEnum)"
+is = "enum(TestEnum)"
+
+[property.TestOtherEnumPropDefault]
+summary = "another test enum"
+kind = "enum(TestOtherEnum)"
+is = "enum(TestOtherEnum)"
+
+[property.TestSimpleEnum16Prop]
+summary = "allowed i16 cases: 65534, 65535"
+kind = "enum(SimpleEnum16)"
+is = "enum(SimpleEnum16)"
+
+[property.TestSimpleEnum8Prop]
+summary = "allowed i8 cases: 254, 255"
+kind = "enum(SimpleEnum8)"
+is = "enum(SimpleEnum8)"
+
+[property.UnitProp]
+summary = "unit property"
+kind = "unit"
+
+[property.VersionedProperties]
+summary = "VersionedProperties"
+kind = "by_hand(VersionedProperties)"
+
+[property.array_of_array_of_int32_t]
+summary = "array of array of int32_t"
+kind = "list(list(int(32)))"
+
+[property.array_of_int32_t]
+summary = "array of int32_t"
+kind = "numbers(32)"
+
+[property.array_of_int64_t]
+summary = "array of int64_t"
+kind = "numbers(64)"
+
+[property.array_of_int64_t_2]
+summary = "array of int64_t"
+kind = "list(int(64))"
+
+[property.array_of_non_negative_int64_t]
+summary = "array of non-negative int64_t"
+kind = "list(int(64))"
+is = "each(min(0))"
+
+[property.array_of_optional_int64_t]
+summary = "array of optional int64_t"
+kind = "list(option(int(64)))"
+
+[property.array_of_string]
+summary = "array of string"
+kind = "list(string)"
+
+[property.array_of_unit_property]
+summary = "array of unit property"
+kind = "list(unit)"
+
+[property.between_0_and_5]
+summary = "between 0 and 5"
+kind = "int(64)"
+is = "min(0) & max(5)"
+
+[property.int32_t]
+summary = "int32_t"
+kind = "int(32)"
+
+[property.int64_t]
+summary = "int64_t"
+kind = "int(64)"
+
+[property.non_empty_array_of_int64_t]
+summary = "non-empty array of int64_t"
+kind = "list(int(64))"
+is = "!count(0)"
+
+[property.non_empty_array_of_non_negative_int64_t]
+summary = "non-empty array of non-negative int64_t"
+kind = "list(int(64))"
+is = "each(min(0)) & !count(0)"
+
+[property.non_negative_int64_t]
+summary = "non-negative int64_t"
+kind = "int(64)"
+is = "min(0)"
+
+[property.optional_array_of_int32_t]
+summary = "optional array of int32_t"
+kind = "option(list(int(32)))"
+
+[property.optional_int64_t]
+summary = "optional int64_t"
+kind = "option(int(64))"
+
+[property.optional_int64_t_2]
+summary = "optional int64_t"
+kind = "some(int(64))"
+
+[property.optional_int8_t]
+summary = "optional int8_t"
+kind = "option(int(8))"
+
+[property.optional_non_empty_array_of_non_negative_int64_t]
+summary = "optional non-empty array of non-negative int64_t"
+kind = "option(list(int(64)))"
+is = "count(0) | each(each(min(0)) & !count(0))"
+
+[property.optional_non_negative_int64_t]
+summary = "optional non-negative int64_t"
+kind = "option(int(64))"
+is = "count(0) | each(min(0))"
+
+[property.optional_optional_int64_t]
+summary = "optional optional int64_t"
+kind = "some(option(int(64)))"
+
+[property.optional_string]
+summary = "optional string"
+kind = "option(string)"
+
+[property.optional_string_2]
+summary = "optional string"
+kind = "some(string)"
+
+[property.optional_uint8_t]
+summary = "optional uint8_t"
+kind = "option(uint(8))"
+
+[property.optional_unit_property]
+summary = "optional unit property"
+kind = "some(unit)"
+
+[property.string]
+summary = "string"
+kind = "string"
+
+[enum.IteratorType]
+summary = "Iterator type"
+cpp = "::mlir::utils::IteratorType"
+width = 32
+cases = { parallel = 0, reduction = 1 }
+
+[enum.MultiResultOpEnum]
+summary = "Multi-result op kinds"
+cpp = "::MultiResultOpEnum"
+width = 64
+cases = { kind1 = 1, kind2 = 2, kind3 = 3, kind4 = 4, kind5 = 5, kind6 = 6 }
+
+[enum.SimpleEnum]
+summary = "allowed i32 cases: 0, 1, 2, 3"
+cpp = "::test::SimpleEnum"
+width = 32
+cases = { a = 0, b = 1, "+" = 2, "dash-separated-sentence" = 3 }
+
+[enum.SimpleEnum16]
+summary = "allowed i16 cases: 65534, 65535"
+cpp = "::test::SimpleEnum16"
+width = 16
+cases = { a = 65534, b = 65535 }
+
+[enum.SimpleEnum8]
+summary = "allowed i8 cases: 254, 255"
+cpp = "::test::SimpleEnum8"
+width = 8
+cases = { a = 254, b = 255 }
+
+[enum.SomeI32Enum]
+summary = "allowed 32-bit signless integer cases: 5, 10, 2147483648, 4294967295"
+cpp = "::SomeI32Enum"
+width = 32
+cases = { case5 = 5, case10 = 10, caseSignedMaxPlusOne = 2147483648, caseUnsignedMax = 4294967295 }
+
+[enum.SomeI64Enum]
+summary = "allowed 64-bit signless integer cases: 5, 10, 4294967296"
+cpp = "::SomeI64Enum"
+width = 64
+cases = { case5 = 5, case10 = 10, caseLarse = 4294967296 }
+
+[enum.TestBitEnum]
+summary = "a test bit enum"
+cpp = "test::TestBitEnum"
+width = 32
+cases = { read = 1, write = 2, execute = 4 }
+separator = ", "
+
+[enum.TestBitEnumVerticalBar]
+summary = "another test bit enum"
+cpp = "test::TestBitEnumVerticalBar"
+width = 32
+cases = { user = 1, group = 2, other = 4 }
+separator = " | "
+
+[enum.TestEnum]
+summary = "a test enum"
+cpp = "test::TestEnum"
+width = 32
+cases = { first = 0, second = 1, third = 2 }
+
+[enum.TestOtherEnum]
+summary = "another test enum"
+cpp = "test::TestOtherEnum"
+width = 32
+cases = { dog = 0, cat = 1, fish = 2 }
+
+[type.all_optional_params]
+summary = "all_optional_params"
+record = "TestTypeAllOptionalParams"
+params = { a = "int(32)?", b = "int(32)?" }
+cpp = { a = "std::optional<int>", b = "std::optional<int>" }
+format = "`<` params `>`"
+
+[type.all_optional_struct]
+summary = "all_optional_struct"
+record = "TestTypeAllOptionalStruct"
+params = { a = "int(32)?", b = "int(32)?" }
+cpp = { a = "std::optional<int>", b = "std::optional<int>" }
+format = "`<` struct(params) `>`"
+
+[type.ap_float]
+summary = "ap_float"
+record = "TestTypeAPFloat"
+params = { a = "float = 0.0 : f64" }
+cpp = { a = "llvm::APFloat" }
+format = "`<` $a `>`"
+
+[type.cmpnd_a]
+summary = "cmpnd_a"
+record = "CompoundTypeA"
+params = { widthOfSomething = "int(32)", oneType = "type", arrayOfInts = "[int(32)]" }
+cpp = { widthOfSomething = "int", oneType = "::mlir::Type", arrayOfInts = "::llvm::ArrayRef<int>" }
+by_hand = ["syntax"]
+
+[type.cmpnd_inner]
+summary = "cmpnd_inner"
+record = "CompoundNestedInnerType"
+params = { some_int = "int(32)", cmpdA = "!test.cmpnd_a" }
+cpp = { some_int = "int", cmpdA = "::test::CompoundAType" }
+format = "`<` $some_int $cmpdA `>`"
+
+[type.cmpnd_nested_outer]
+summary = "cmpnd_nested_outer"
+record = "CompoundNestedOuterType"
+params = { inner = "!test.cmpnd_inner" }
+cpp = { inner = "::test::CompoundNestedInnerType" }
+format = "`<` `i` $inner `>`"
+
+[type.cmpnd_nested_outer_qual]
+summary = "cmpnd_nested_outer_qual"
+record = "CompoundNestedOuterTypeQual"
+params = { inner = "!test.cmpnd_inner" }
+cpp = { inner = "::test::CompoundNestedInnerType" }
+format = "`<` `i` qualified($inner) `>`"
+
+[type.custom_storage_ctor_type]
+summary = "custom_storage_ctor_type"
+record = "TestCustomStorageCtor"
+params = { value = "int(32)" }
+cpp = { value = "int" }
+format = "`<` $value `>`"
+
+[type.custom_type]
+summary = "custom_type"
+record = "TestTypeCustom"
+params = { a = "int(32)", b = "int(32)?" }
+cpp = { a = "int", b = "std::optional<int>" }
+format = "`<` custom<CustomTypeA>($a) `` custom<CustomTypeB>(ref($a), $b) `>`"
+
+[type.custom_type_spacing]
+summary = "custom_type_spacing"
+record = "TestTypeCustomSpacing"
+params = { a = "int(32)", b = "int(32)" }
+cpp = { a = "int", b = "int" }
+format = "`<` custom<CustomTypeA>($a) custom<CustomTypeA>($b) `>`"
+
+[type.custom_type_string]
+summary = "custom_type_string"
+record = "TestTypeCustomString"
+params = { foo = "string" }
+cpp = { foo = "::llvm::StringRef" }
+format = "`<` custom<FooString>($foo) custom<BarString>(ref($foo)) `>`"
+
+[type.default_valued_type]
+summary = "default_valued_type"
+record = "TestTypeDefaultValuedType"
+params = { type = "type(integer) = i32" }
+cpp = { type = "mlir::IntegerType" }
+format = "`<` (`(` $type^ `)`)? `>`"
+
+[type.dense_element]
+summary = "dense_element"
+record = "TestTypeDenseElement"
+interfaces = ["DenseElementType"]
+
+[type.else_anchor]
+summary = "else_anchor"
+record = "TestTypeElseAnchor"
+params = { a = "int(32)?" }
+cpp = { a = "std::optional<int>" }
+format = "`<` (`?`) : ($a^)? `>`"
+
+[type.else_anchor_struct]
+summary = "else_anchor_struct"
+record = "TestTypeElseAnchorStruct"
+params = { a = "int(32)?", b = "int(32)?" }
+cpp = { a = "std::optional<int>", b = "std::optional<int>" }
+format = "`<` (`?`) : (struct($a, $b)^)? `>`"
+
+[type.i32]
+summary = "i32"
+record = "TestI32"
+
+[type.int]
+summary = "int"
+record = "IntegerType"
+params = { width = "uint(32)", signedness = "uint(32)" }
+cpp = { width = "unsigned", signedness = "::test::TestIntegerType::SignednessSemantics" }
+by_hand = ["syntax", "verify"]
+
+[type.memref_element]
+summary = "memref_element"
+record = "TestMemRefElementType"
+interfaces = ["MemRefElementTypeInterface"]
+
+[type.newline_and_indent]
+summary = "newline_and_indent"
+record = "TestTypeNewlineAndIndent"
+by_hand = ["syntax"]
+
+[type.op_asm_type_interface]
+summary = "op_asm_type_interface"
+record = "TestTypeOpAsmTypeInterface"
+interfaces = ["OpAsmTypeInterface"]
+
+[type.op_asm_type_interface_tablegen_default]
+summary = "op_asm_type_interface_tablegen_default"
+record = "TestTypeOpAsmTypeInterfaceTablegenDefault"
+alias = true
+
+[type.optional_group]
+summary = "optional_group"
+record = "TestTypeOptionalGroup"
+params = { a = "int(32)", b = "int(32)?" }
+cpp = { a = "int", b = "std::optional<int>" }
+format = "`<` (`(` $b^ `)`) : (`x`)? $a `>`"
+
+[type.optional_group_params]
+summary = "optional_group_params"
+record = "TestTypeOptionalGroupParams"
+params = { a = "int(32) = 10", b = "int(32)?" }
+cpp = { a = "std::optional<int>", b = "std::optional<int>" }
+format = "`<` (`(` params^ `)`) : (`x`)? `>`"
+
+[type.optional_group_struct]
+summary = "optional_group_struct"
+record = "TestTypeOptionalGroupStruct"
+params = { a = "int(32)?", b = "int(32)?" }
+cpp = { a = "std::optional<int>", b = "std::optional<int>" }
+format = "`<` (`(` struct(params)^ `)`) : (`x`)? `>`"
+
+[type.optional_param]
+summary = "optional_param"
+record = "TestTypeOptionalParam"
+params = { a = "int(32)?", b = "int(32)", c = "attr?" }
+cpp = { a = "std::optional<int>", b = "int", c = "std::optional<::mlir::Attribute>" }
+format = "`<` $a `,` $b ( `,` $c^)? `>`"
+
+[type.optional_params]
+summary = "optional_params"
+record = "TestTypeOptionalParams"
+params = { a = "int(32)?", b = "string" }
+cpp = { a = "std::optional<int>", b = "::llvm::StringRef" }
+format = "`<` params `>`"
+
+[type.optional_params_after]
+summary = "optional_params_after"
+record = "TestTypeOptionalParamsAfterRequired"
+params = { a = "string", b = "int(32)?" }
+cpp = { a = "::llvm::StringRef", b = "std::optional<int>" }
+format = "`<` params `>`"
+
+[type.optional_struct]
+summary = "optional_struct"
+record = "TestTypeOptionalStruct"
+params = { a = "int(32)?", b = "string" }
+cpp = { a = "std::optional<int>", b = "::llvm::StringRef" }
+format = "`<` struct(params) `>`"
+
+[type.optional_type_string]
+summary = "optional_type_string"
+record = "TestTypeOptionalString"
+params = { str = 'string = "default"' }
+cpp = { str = "::llvm::StringRef" }
+format = "(`<` $str^ `>`)?"
+
+[type.optional_value_type]
+summary = "optional_value_type"
+record = "TestTypeOptionalValueType"
+params = { value = "int(32)?" }
+cpp = { value = "std::optional<int>" }
+format = "(`<` $value^ `>`)?"
+
+[type.smpla]
+summary = "smpla"
+record = "SimpleTypeA"
+
+[type.spaces]
+summary = "spaces"
+record = "TestTypeSpaces"
+params = { a = "int(32)", b = "int(32)" }
+cpp = { a = "int", b = "int" }
+format = '`<` ` ` $a `\n` `(` `)` `` `(` `)` $b `>`'
+
+[type.struct_capture_all]
+summary = "struct_capture_all"
+record = "TestTypeStructCaptureAll"
+params = { v0 = "int(32)", v1 = "int(32)", v2 = "int(32)", v3 = "int(32)" }
+cpp = { v0 = "int", v1 = "int", v2 = "int", v3 = "int" }
+format = "`<` struct(params) `>`"
+
+[type.test_base_body]
+summary = "test_base_body"
+record = "TestBaseBody"
+interfaces = ["TestBaseTypeInterfacePrintTypeA"]
+
+[type.test_memref]
+summary = "test_memref"
+record = "TestMemrefType"
+params = { shape = "[int(64)]", elementType = "type", layout = "attr(interface(MemRefLayoutAttrInterface))?" }
+cpp = { shape = "::llvm::ArrayRef<int64_t>", elementType = "mlir::Type", layout = "mlir::MemRefLayoutAttrInterface" }
+format = "`<` `[` $shape `]` `,` $elementType (`,` $layout^)? `>`"
+interfaces = ["BufferLikeType", "ShapedType"]
+
+[type.test_rec_alias]
+summary = "test_rec_alias"
+record = "TestRecursiveAlias"
+params = { name = "string" }
+cpp = { name = "llvm::StringRef" }
+interfaces = ["IsMutable"]
+by_hand = ["syntax"]
+
+[type.test_tensor]
+summary = "test_tensor"
+record = "TestTensorType"
+params = { shape = "[int(64)]", elementType = "type" }
+cpp = { shape = "::llvm::ArrayRef<int64_t>", elementType = "mlir::Type" }
+format = "`<` `[` $shape `]` `,` $elementType `>`"
+interfaces = ["TensorLikeType", "ShapedType"]
+
+[type.test_type]
+summary = "test_type"
+record = "TestType"
+interfaces = ["TestTypeInterface"]
+
+[type.test_type_with_layout]
+summary = "test_type_with_layout"
+record = "TestTypeWithLayoutType"
+params = { key = "uint(32)" }
+cpp = { key = "unsigned" }
+interfaces = ["DataLayoutTypeInterface"]
+by_hand = ["syntax"]
+
+[type.test_type_with_trait]
+summary = "test_type_with_trait"
+record = "TestTypeWithTrait"
+interfaces = ["TestTypeTrait"]
+
+[type.type_with_format]
+summary = "type_with_format"
+record = "TestTypeWithFormat"
+params = { one = "int(64)", two = "string", three = "attr" }
+cpp = { one = "int64_t", two = "std::string", three = "::mlir::Attribute" }
+format = "`<` $one `,` struct($three, $two) `>`"
+
+[attr.arr_struct]
+summary = "arr_struct"
+record = "TestAttrArrayRefStruct"
+params = { elements = "[int(64)]", count = "int(64)" }
+cpp = { elements = "::llvm::ArrayRef<int64_t>", count = "int64_t" }
+format = "`<` struct(params) `>`"
+
+[attr.arr_struct_last]
+summary = "arr_struct_last"
+record = "TestAttrArrayRefStructLast"
+params = { count = "int(64)", elements = "[int(64)]" }
+cpp = { count = "int64_t", elements = "::llvm::ArrayRef<int64_t>" }
+format = "`<` struct(params) `>`"
+
+[attr.array_of_enums]
+summary = "array_of_enums"
+record = "TestArrayOfEnums"
+params = { value = "[#test.simple_enum] = []" }
+cpp = { value = "::llvm::ArrayRef<SimpleEnumAttr>" }
+format = "`[` (`]`) : ($value^ `]`)?"
+
+[attr.array_of_ints]
+summary = "array_of_ints"
+record = "TestArrayOfInts"
+params = { value = "[int(32)] = []" }
+cpp = { value = "::llvm::ArrayRef<int32_t>" }
+format = "`[` (`]`) : ($value^ `]`)?"
+
+[attr.array_of_ugly]
+summary = "array_of_ugly"
+record = "TestArrayOfUglyAttrs"
+params = { value = "[#test.attr_ugly] = []" }
+cpp = { value = "::llvm::ArrayRef<TestAttrUglyAttr>" }
+format = "`[` (`]`) : ($value^ ` ` `]`)?"
+
+[attr.attr_params]
+summary = "attr_params"
+record = "TestAttrParams"
+params = { v0 = "int(32)", v1 = "int(32)" }
+cpp = { v0 = "int", v1 = "int" }
+format = "`<` params `>`"
+
+[attr.attr_self_type_format]
+summary = "attr_self_type_format"
+record = "TestAttrSelfTypeParameterFormat"
+params = { a = "int(32)", type = "type = none" }
+cpp = { a = "int", type = "::mlir::Type" }
+typed_by = "type"
+format = "`<` $a `>`"
+interfaces = ["TypedAttr"]
+
+[attr.attr_self_type_struct_format]
+summary = "attr_self_type_struct_format"
+record = "TestAttrSelfTypeParameterStructFormat"
+params = { a = "int(32)", type = "type = none" }
+cpp = { a = "int", type = "::mlir::Type" }
+typed_by = "type"
+format = "`<` struct(params) `>`"
+interfaces = ["TypedAttr"]
+
+[attr.attr_ugly]
+summary = "attr_ugly"
+record = "TestAttrUgly"
+params = { attr = "attr" }
+cpp = { attr = "::mlir::Attribute" }
+format = "`begin` $attr `end`"
+
+[attr.attr_with_optional_enum]
+summary = "attr_with_optional_enum"
+record = "TestAttrWithOptionalEnum"
+params = { value = "enum SimpleEnum?" }
+cpp = { value = "std::optional<SimpleEnum>" }
+format = "`<` $value `>`"
+
+[attr.attr_with_optional_signed]
+summary = "attr_with_optional_signed"
+record = "TestAttrWithOptionalSigned"
+params = { value = "int(64)?" }
+cpp = { value = "std::optional<int64_t>" }
+format = "`<` $value `>`"
+
+[attr.attr_with_optional_unsigned]
+summary = "attr_with_optional_unsigned"
+record = "TestAttrWithOptionalUnsigned"
+params = { value = "uint(64)?" }
+cpp = { value = "std::optional<uint64_t>" }
+format = "`<` $value `>`"
+
+[attr.attr_with_self_type_param]
+summary = "attr_with_self_type_param"
+record = "AttrWithSelfTypeParam"
+params = { type = "type = none" }
+cpp = { type = "::mlir::Type" }
+typed_by = "type"
+interfaces = ["TypedAttr"]
+
+[attr.attr_with_trait]
+summary = "attr_with_trait"
+record = "AttrWithTrait"
+interfaces = ["TestAttrTrait"]
+
+[attr.attr_with_type]
+summary = "attr_with_type"
+record = "TestAttrWithTypeParam"
+params = { int_type = "type(integer)", any_type = "type" }
+cpp = { int_type = "::mlir::IntegerType", any_type = "::mlir::Type" }
+format = "`<` $int_type `,` $any_type `>`"
+
+[attr.bit_enum]
+summary = "a test bit enum"
+record = "TestBitEnumAttr"
+params = { value = "enum TestBitEnum" }
+cpp = { value = "test::TestBitEnum" }
+format = "`<` $value `>`"
+
+[attr.bit_enum_vbar]
+summary = "another test bit enum"
+record = "TestBitEnumVerticalBarAttr"
+params = { value = "enum TestBitEnumVerticalBar" }
+cpp = { value = "test::TestBitEnumVerticalBar" }
+format = "`<` $value `>`"
+
+[attr.cmpnd_a]
+summary = "cmpnd_a"
+record = "CompoundAttrA"
+params = { widthOfSomething = "int(32)", oneType = "type", arrayOfInts = "[int(32)]" }
+cpp = { widthOfSomething = "int", oneType = "::mlir::Type", arrayOfInts = "::llvm::ArrayRef<int>" }
+by_hand = ["syntax"]
+
+[attr.cmpnd_nested]
+summary = "cmpnd_nested"
+record = "CompoundAttrNested"
+params = { nested = "#test.cmpnd_a" }
+cpp = { nested = "::test::CompoundAAttr" }
+format = "`<` `nested` `=` $nested `>`"
+
+[attr.cmpnd_nested_inner]
+summary = "cmpnd_nested_inner"
+record = "CompoundNestedInner"
+params = { some_int = "int(32)", cmpdA = "#test.cmpnd_a" }
+cpp = { some_int = "int", cmpdA = "::test::CompoundAAttr" }
+format = "`<` $some_int $cmpdA `>`"
+
+[attr.cmpnd_nested_outer]
+summary = "cmpnd_nested_outer"
+record = "CompoundNestedOuter"
+params = { inner = "#test.cmpnd_nested_inner" }
+cpp = { inner = "::test::CompoundNestedInnerAttr" }
+format = "`<` `i` $inner `>`"
+
+[attr.cmpnd_nested_outer_qual]
+summary = "cmpnd_nested_outer_qual"
+record = "CompoundNestedOuterQual"
+params = { inner = "#test.cmpnd_nested_inner" }
+cpp = { inner = "::test::CompoundNestedInnerAttr" }
+format = "`<` `i` qualified($inner) `>`"
+
+[attr.conditional_alias]
+summary = "conditional_alias"
+record = "TestConditionalAliasAttr"
+params = { value = "attr(string)" }
+cpp = { value = "mlir::StringAttr" }
+format = "`<` custom<ConditionalAlias>($value) `>`"
+
+[attr.const_memory_space]
+summary = "const_memory_space"
+record = "TestConstMemorySpaceAttr"
+params = { addressSpace = "uint(32) = 0" }
+cpp = { addressSpace = "unsigned" }
+format = "(`<` $addressSpace^ `>`)?"
+interfaces = ["MemorySpaceAttrInterface"]
+
+[attr.custom_anchor]
+summary = "custom_anchor"
+record = "TestCustomAnchor"
+params = { a = "int(32)", b = "int(32)?" }
+cpp = { a = "int", b = "std::optional<int>" }
+format = "`<` $a (`>`) : (`,` custom<TrueFalse>($b)^ `>`)?"
+
+[attr.custom_float]
+summary = "custom_float"
+record = "TestCustomFloatAttr"
+params = { type_str = "attr(string)", value = "float" }
+cpp = { type_str = "mlir::StringAttr", value = "::llvm::APFloat" }
+format = "`<` custom<CustomFloatAttr>($type_str, $value) `>`"
+
+[attr.custom_location]
+summary = "custom_location"
+record = "TestCustomLocationAttr"
+params = { file = "attr(string)", line = "uint(32)" }
+cpp = { file = "mlir::StringAttr", line = "unsigned" }
+format = "`<` $file `*` $line `>`"
+interfaces = ["IsLocation"]
+
+[attr.custom_storage_ctor_attr]
+summary = "custom_storage_ctor_attr"
+record = "TestCustomStorageCtorAttr"
+params = { value = "int(32)" }
+cpp = { value = "int" }
+format = "`<` $value `>`"
+
+[attr.custom_struct]
+summary = "custom_struct"
+record = "TestCustomStructAttr"
+params = { type_str = "attr(string)", value = "int(64)", opt_value = "attr(array)?" }
+cpp = { type_str = "mlir::StringAttr", value = "int64_t", opt_value = "mlir::ArrayAttr" }
+format = "`<` struct($type_str, custom<CustomStructAttr>($value), custom<CustomOptStructFieldAttr>($opt_value)) `>`"
+
+[attr.decimal_shape]
+summary = "decimal_shape"
+record = "TestDecimalShapeAttr"
+params = { shape = "[int(64)]" }
+cpp = { shape = "::llvm::ArrayRef<int64_t>" }
+by_hand = ["syntax"]
+
+[attr.enum]
+summary = "a test enum"
+record = "TestEnumAttr"
+params = { value = "enum TestEnum" }
+cpp = { value = "test::TestEnum" }
+format = "$value"
+
+[attr.i64_elements]
+summary = "i64_elements"
+record = "TestI64ElementsAttr"
+params = { type = "type(shaped)", elements = "[uint(64)]" }
+cpp = { type = "::mlir::ShapedType", elements = "::llvm::ArrayRef<uint64_t>" }
+typed_by = "type"
+interfaces = ["ElementsAttr"]
+by_hand = ["syntax", "verify"]
+
+[attr.iterator_type]
+summary = "Iterator type"
+record = "Test_IteratorTypeEnum"
+params = { value = "enum IteratorType" }
+cpp = { value = "::mlir::utils::IteratorType" }
+format = "`<` $value `>`"
+
+[attr.memref_layout]
+summary = "memref_layout"
+record = "TestMemRefLayoutAttr"
+params = { dummy = "attr(string)" }
+cpp = { dummy = "mlir::StringAttr" }
+format = "`<` $dummy `>`"
+interfaces = ["MemRefLayoutAttrInterface"]
+
+[attr.nested_alias]
+summary = "nested_alias"
+record = "TestNestedAliasAttr"
+params = { value = "attr(string)", nested = "#test.nested_alias?" }
+cpp = { value = "mlir::StringAttr", nested = "TestNestedAliasAttr" }
+format = "`<` $value (`,` $nested^)? `>`"
+
+[attr.newline_and_indent]
+summary = "newline_and_indent"
+record = "TestAttrNewlineAndIndent"
+params = { indentType = "type" }
+cpp = { indentType = "::mlir::Type" }
+by_hand = ["syntax"]
+
+[attr.op_asm_attr_interface]
+summary = "op_asm_attr_interface"
+record = "TestOpAsmAttrInterfaceAttr"
+params = { value = "attr(string)" }
+cpp = { value = "mlir::StringAttr" }
+format = "`<` struct(params) `>`"
+interfaces = ["OpAsmAttrInterface"]
+
+[attr.op_asm_attr_interface_tablegen_default]
+summary = "op_asm_attr_interface_tablegen_default"
+record = "TestOpAsmAttrInterfaceTablegenDefaultAttr"
+params = { value = "attr(string)" }
+cpp = { value = "mlir::StringAttr" }
+format = "`<` struct(params) `>`"
+alias = true
+
+[attr.opt_arr_struct]
+summary = "opt_arr_struct"
+record = "TestAttrOptArrayRefStruct"
+params = { elements = "[int(64)] = []", count = "int(64)" }
+cpp = { elements = "::llvm::ArrayRef<int64_t>", count = "int64_t" }
+format = "`<` struct(params) `>`"
+
+[attr.override_builder]
+summary = "override_builder"
+record = "TestOverrideBuilderAttr"
+params = { a = "int(32)" }
+cpp = { a = "int" }
+format = "`<` $a `>`"
+
+[attr.simple_enum]
+summary = "allowed i32 cases: 0, 1, 2, 3"
+record = "TestSimpleEnumAttr"
+params = { value = "enum SimpleEnum" }
+cpp = { value = "::test::SimpleEnum" }
+format = "`` $value"
+
+[attr.simple_enum_16]
+summary = "allowed i16 cases: 65534, 65535"
+record = "TestSimpleEnum16Attr"
+params = { value = "enum SimpleEnum16" }
+cpp = { value = "::test::SimpleEnum16" }
+format = "`` $value"
+
+[attr.simple_enum_8]
+summary = "allowed i8 cases: 254, 255"
+record = "TestSimpleEnum8Attr"
+params = { value = "enum SimpleEnum8" }
+cpp = { value = "::test::SimpleEnum8" }
+format = "`` $value"
+
+[attr.slash_attr]
+summary = "slash_attr"
+record = "SlashAttr"
+params = { lhs = "int(32)", rhs = "int(32)" }
+cpp = { lhs = "int", rhs = "int" }
+by_hand = ["syntax"]
+
+[attr.smpla]
+summary = "smpla"
+record = "SimpleAttrA"
+
+[attr.sub_elements_access]
+summary = "sub_elements_access"
+record = "TestSubElementsAccessAttr"
+params = { first = "attr", second = "attr", third = "attr" }
+cpp = { first = "::mlir::Attribute", second = "::mlir::Attribute", third = "::mlir::Attribute" }
+by_hand = ["syntax"]
+
+[attr.symbol_ref_attr]
+summary = "Test attribute that references a symbol"
+record = "TestSymbolRefAttr"
+params = { symbol = "attr(flat_symbol)" }
+cpp = { symbol = "::mlir::FlatSymbolRefAttr" }
+format = "`<` $symbol `>`"
+interfaces = ["SymbolUserAttrInterface"]
+
+[attr.tensor_encoding]
+summary = "tensor_encoding"
+record = "TestTensorEncodingAttr"
+params = { dummy = "attr(string)" }
+cpp = { dummy = "mlir::StringAttr" }
+format = "`<` $dummy `>`"
+interfaces = ["VerifiableTensorEncoding"]
+
+[op.SingleBlockImplicitTerminator]
+summary = ""
+class = "SingleBlockImplicitTerminatorOp"
+regions = { region = "1" }
+traits = ["SingleBlockImplicitTerminator(test.finish)"]
+
+[op.addi]
+summary = ""
+class = "TestAddIOp"
+operands = { op1 = "32_bit_signless_integer_or", op2 = "32_bit_signless_integer_or" }
+results = { unnamed_0 = "32_bit_signless_integer_or" }
+
+[op.affine_scope]
+summary = "affine scope operation"
+class = "AffineScopeOp"
+regions = { region = "1" }
+traits = ["AffineScope"]
+by_hand = ["syntax"]
+
+[op.all_attr_constraint_of1]
+summary = ""
+class = "OpAllAttrConstraint1"
+attributes = { attr = "I64ArrayAttr" }
+results = { unnamed_0 = "I32" }
+
+[op.all_attr_constraint_of2]
+summary = ""
+class = "OpAllAttrConstraint2"
+attributes = { attr = "I64ArrayAttr" }
+results = { unnamed_0 = "I32" }
+
+[op.alloc_with_multiple_results]
+summary = ""
+class = "TestAllocWithMultipleResults"
+results = { index = "Index", memref = "AnyMemRef" }
+effects = ["allocate memref"]
+format = "attr-dict `:` type($index) `,` type($memref)"
+
+[op.alloca_scope_region]
+summary = ""
+class = "AllocaScopeRegionOp"
+regions = { region = "any" }
+traits = ["AutomaticAllocationScope"]
+format = "attr-dict-with-keyword $region"
+
+[op.always_speculatable_op]
+summary = ""
+class = "PureOp"
+results = { result = "I32" }
+traits = ["Pure"]
+
+[op.another_three_result]
+summary = ""
+class = "AnotherThreeResultOp"
+attributes = { kind = "MultiResultOpEnum" }
+results = { result1 = "I32", result2 = "F32", result3 = "F32" }
+interfaces = ["InferTypeOpInterface"]
+
+[op.another_two_result]
+summary = ""
+class = "AnotherTwoResultOp"
+attributes = { kind = "MultiResultOpEnum" }
+results = { result1 = "F32", result2 = "F32" }
+
+[op.another_type_producer]
+summary = ""
+class = "TestAnotherTypeProducerOp"
+results = { unnamed_0 = "AnyType" }
+
+[op.any_attr_of_i32_str]
+summary = ""
+class = "AnyAttrOfOp"
+attributes = { attr = "32_bit_signless_integer_attribute_or_string_attribute" }
+
+[op.any_cond]
+summary = ""
+class = "AnyCondOp"
+results = { results = "AnyType*" }
+regions = { region = "any" }
+traits = ["RecursiveMemoryEffects"]
+interfaces = ["RegionBranchOpInterface"]
+
+[op.array_of_attr_op]
+summary = ""
+class = "ArrayOfAttrOp"
+attributes = { a = "TestArrayOfUglyAttrs", b = "TestArrayOfInts", c = "TestArrayOfEnums" }
+format = "`a` `=` $a `,` `b` `=` $b `,` `c` `=` $c attr-dict"
+
+[op.asm_dialect_interface_op]
+summary = ""
+class = "AsmDialectInterfaceOp"
+results = { unnamed_0 = "AnyType" }
+
+[op.asm_interface_op]
+summary = ""
+class = "AsmInterfaceOp"
+results = { first = "AnyType", middle_results = "AnyType*", unnamed_2 = "AnyType" }
+
+[op.attr_sized_operands]
+summary = ""
+class = "AttrSizedOperandOp"
+operands = { a = "I32*", b = "I32*", c = "I32", d = "I32*" }
+traits = ["AttrSizedOperandSegments"]
+
+[op.attr_sized_results]
+summary = ""
+class = "AttrSizedResultOp"
+results = { a = "I32*", b = "I32*", c = "I32", d = "I32*" }
+traits = ["AttrSizedResultSegments"]
+
+[op.attr_sized_results_compile_test]
+summary = ""
+class = "AttrSizedResultCompileTestOp"
+results = { a = "I32*", b = "I32", c = "I32?" }
+traits = ["AttrSizedResultSegments"]
+
+[op.attr_with_loc]
+summary = "op's attribute has a location"
+class = "TestAttrWithLoc"
+attributes = { loc = "AnyAttr", value = "AnyAttr" }
+format = "`(` $value `` custom<OptionalLoc>($loc) `)` attr-dict"
+
+[op.attr_with_trait]
+summary = ""
+class = "AttrWithTraitOp"
+attributes = { attr = "AnyAttr" }
+by_hand = ["verify"]
+
+[op.blackhole]
+summary = ""
+class = "BlackHoleOp"
+operands = { unnamed_0 = "AnyType" }
+
+[op.block_argument_name_from_type]
+summary = ""
+class = "BlockArgumentNameFromTypeOp"
+regions = { body = "any" }
+interfaces = ["OpAsmOpInterface"]
+format = "regions attr-dict-with-keyword"
+
+[op.block_argument_name_from_type_interface]
+summary = ""
+class = "BlockArgumentNameFromTypeInterfaceOp"
+regions = { body = "any" }
+interfaces = ["OpAsmOpInterface"]
+format = "regions attr-dict-with-keyword"
+
+[op.block_names]
+summary = ""
+class = "AsmBlockNameOp"
+regions = { body = "any" }
+interfaces = ["OpAsmOpInterface"]
+format = "regions attr-dict-with-keyword"
+
+[op.br]
+summary = ""
+class = "TestBranchOp"
+operands = { targetOperands = "AnyType*" }
+successors = { target = "any" }
+traits = ["Terminator"]
+interfaces = ["BranchOpInterface"]
+
+[op.buffer_based]
+summary = ""
+class = "BufferBasedOp"
+operands = { input = "AnyRankedOrUnrankedMemRef", output = "AnyRankedOrUnrankedMemRef" }
+effects = ["read input", "write output"]
+format = "`in` `(` $input`:` type($input) `)` `out` `(` $output`:` type($output) `)` attr-dict"
+
+[op.call]
+summary = ""
+class = "TestCallOp"
+operands = { operands = "AnyType*" }
+attributes = { callee = "FlatSymbolRefAttr" }
+results = { unnamed_0 = "AnyType*" }
+interfaces = ["SymbolUserOpInterface"]
+format = "$callee `(` $operands `)` attr-dict `:` functional-type($operands, results)"
+
+[op.call_and_store]
+summary = ""
+class = "TestCallAndStoreOp"
+operands = { address = "AnyMemRef", callee_operands = "AnyType*" }
+attributes = { callee = "SymbolRefAttr", store_before_call = "BoolAttr", arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?" }
+results = { results = "AnyType*" }
+interfaces = ["CallOpInterface"]
+effects = ["write address"]
+format = "$callee `(` $callee_operands `)` `,` $address attr-dict `:` functional-type(operands, results)"
+
+[op.call_on_device]
+summary = ""
+class = "TestCallOnDeviceOp"
+operands = { forwarded_operands = "AnyType*", non_forwarded_device_operand = "AnyType" }
+attributes = { callee = "SymbolRefAttr", arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?" }
+results = { results = "AnyType*" }
+interfaces = ["CallOpInterface"]
+format = "$callee `(` $forwarded_operands `)` `,` $non_forwarded_device_operand attr-dict `:` functional-type(operands, results)"
+
+[op.call_with_segments]
+summary = "test call op with segmented args"
+class = "CallWithSegmentsOp"
+operands = { prefix = "AnyType*", args = "AnyType*", suffix = "AnyType*" }
+attributes = { callee = "FlatSymbolRefAttr" }
+traits = ["AttrSizedOperandSegments"]
+interfaces = ["CallOpInterface"]
+format = "$callee `(` $prefix `:` type($prefix) `)` `(` $args `:` type($args) `)` `(` $suffix `:` type($suffix) `)` attr-dict"
+
+[op.cast]
+summary = ""
+class = "TestCastOp"
+operands = { unnamed_0 = "AnyType*" }
+results = { unnamed_0 = "AnyType" }
+
+[op.child]
+summary = ""
+class = "ChildOp"
+traits = ["HasParent(test.parent)"]
+
+[op.child_with_ancestor]
+summary = ""
+class = "ChildWithAncestor"
+traits = ["HasAncestor(test.parent)"]
+
+[op.child_with_ancestor_one_of]
+summary = ""
+class = "ChildWithAncestorOneOf"
+traits = ["HasAncestor(test.parent, test.parent1)"]
+
+[op.child_with_parent_one_of]
+summary = ""
+class = "ChildWithParentOneOf"
+traits = ["HasParent(test.parent, test.parent1)"]
+
+[op.compare]
+summary = ""
+class = "CompareOp"
+operands = { var_operands = "Index*" }
+attributes = { cmp = 'StrAttr = "EQ"', lhs_map = "AffineMapAttr?", rhs_map = "AffineMapAttr?", compose = "UnitAttr?" }
+by_hand = ["verify"]
+
+[op.complex_f64]
+summary = ""
+class = "ComplexOp"
+results = { unnamed_0 = "ComplexF64" }
+
+[op.complex_f64_tensor]
+summary = ""
+class = "ComplexTensorOp"
+results = { unnamed_0 = "tensor_of_complex_type_with_64_bit_float_elements_values" }
+
+[op.conditional_side_effect_op]
+summary = ""
+class = "ConditionalSideEffectOp"
+attributes = { has_effects = "BoolAttr" }
+results = { result = "AnyType" }
+interfaces = ["MemoryEffectOpInterface"]
+
+[op.conditionally_speculatable_op]
+summary = ""
+class = "ConditionallySpeculatableOp"
+operands = { input = "I32" }
+results = { result = "I32" }
+traits = ["NoMemoryEffect"]
+interfaces = ["ConditionallySpeculatable"]
+
+[op.confined_dense_array_attr]
+summary = ""
+class = "ConfinedDenseArrayAttrOp"
+attributes = { emptyattr = "i16_dense_array_attribute_should_be_in_increasing_order", i32attr = "i32_dense_array_attribute_should_be_in_non_decreasing_order", i64attr = "i64_dense_array_attribute_should_be_in_increasing_order" }
+
+[op.confined_non_negative_attr]
+summary = ""
+class = "DenseArrayNonNegativeOp"
+attributes = { i8attr = "i8_dense_array_attribute_whose_value_is_non_negative", i16attr = "i16_dense_array_attribute_whose_value_is_non_negative", i32attr = "i32_dense_array_attribute_whose_value_is_non_negative", i64attr = "i64_dense_array_attribute_whose_value_is_non_negative", f32attr = "f32_dense_array_attribute_whose_value_is_non_negative", f64attr = "f64_dense_array_attribute_whose_value_is_non_negative", emptyattr = "i16_dense_array_attribute_whose_value_is_non_negative" }
+
+[op.confined_strictly_positive_attr]
+summary = ""
+class = "DenseArrayStrictlyPositiveAttrOp"
+attributes = { i8attr = "i8_dense_array_attribute_whose_value_is_positive", i16attr = "i16_dense_array_attribute_whose_value_is_positive", i32attr = "i32_dense_array_attribute_whose_value_is_positive", i64attr = "i64_dense_array_attribute_whose_value_is_positive", f32attr = "f32_dense_array_attribute_whose_value_is_positive", f64attr = "f64_dense_array_attribute_whose_value_is_positive", emptyattr = "i16_dense_array_attribute_whose_value_is_positive" }
+
+[op.constant]
+summary = ""
+class = "TestOpConstant"
+attributes = { value = "AnyAttr" }
+results = { unnamed_0 = "AnyType" }
+traits = ["ConstantLike", "NoMemoryEffect"]
+by_hand = ["fold"]
+
+[op.conv_op_not_linalg_op]
+summary = ""
+class = "TestLinalgConvOpNotLinalgOp"
+operands = { image = "AnyType", filter = "AnyType", output = "AnyType" }
+results = { result = "AnyRankedTensor" }
+interfaces = ["ConvolutionOpInterface"]
+
+[op.conversion_call_op]
+summary = ""
+class = "ConversionCallOp"
+operands = { arg_operands = "AnyType*" }
+attributes = { callee = "SymbolRefAttr", arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?" }
+results = { unnamed_0 = "AnyType*" }
+interfaces = ["CallOpInterface"]
+
+[op.conversion_func_op]
+summary = ""
+class = "ConversionFuncOp"
+attributes = { sym_name = "SymbolNameAttr", function_type = "type_attribute_of_function_type", arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?", sym_visibility = "StrAttr?" }
+regions = { body = "any" }
+interfaces = ["FunctionOpInterface"]
+by_hand = ["syntax"]
+
+[op.convert_block_args]
+summary = ""
+class = "ConvertBlockArgsOp"
+operands = { val = "AnyType?" }
+attributes = { is_legal = "UnitAttr?", replace_with_operand = "UnitAttr?", duplicate = "UnitAttr?" }
+regions = { body = "1" }
+traits = ["SingleBlock"]
+format = "$val (`is_legal` $is_legal^)? (`duplicate` $duplicate^)? (`replace_with_operand` $replace_with_operand^)? $body attr-dict `:` functional-type(operands, results)"
+
+[op.copy]
+summary = ""
+class = "CopyOp"
+operands = { source = "AnyRankedOrUnrankedMemRef", target = "AnyRankedOrUnrankedMemRef" }
+effects = ["read source", "write target"]
+format = "`(` $source `,` $target `)` `:` `(` type($source) `,` type($target) `)` attr-dict"
+
+[op.crashing_return]
+summary = ""
+class = "TestCrashingReturnOp"
+operands = { args = "AnyType*" }
+attributes = { valid = "UnitAttr?" }
+traits = ["Terminator"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+by_hand = ["verify"]
+format = "($args^ `:` type($args))? attr-dict"
+
+[op.cse_of_single_block_op]
+summary = ""
+class = "TestCSEOfSingleBlockOp"
+operands = { inputs = "AnyType*" }
+results = { outputs = "AnyType*" }
+regions = { region = "1" }
+traits = ["SingleBlockImplicitTerminator(test.region_yield)", "Pure"]
+format = "attr-dict `inputs` `(` $inputs `)` $region `:` type($inputs) `->` type($outputs)"
+
+[op.custom_dimension_list_attr]
+summary = ""
+class = "CustomDimensionListAttrOp"
+attributes = { dimension_list = "DenseI64ArrayAttr" }
+format = "`dimension_list` `=` custom<DimensionList>($dimension_list) attr-dict"
+
+[op.custom_result_name]
+summary = ""
+class = "CustomResultsNameOp"
+operands = { optional = "AnyInteger*" }
+attributes = { names = "StrArrayAttr" }
+results = { r = "AnyInteger*" }
+interfaces = ["OpAsmOpInterface"]
+
+[op.data_layout_query]
+summary = "A token op recognized by data layout query test pass"
+class = "DataLayoutQueryOp"
+results = { res = "AnyType" }
+
+[op.default_dialect]
+summary = ""
+class = "DefaultDialectOp"
+regions = { body = "any" }
+interfaces = ["OpAsmOpInterface"]
+format = "regions attr-dict-with-keyword"
+
+[op.default_value_print]
+summary = ""
+class = "TestDefaultAttrPrintOp"
+operands = { operand = "I32" }
+attributes = { value_with_default = "I32Attr = 0 : i32" }
+format = "attr-dict $operand"
+
+[op.dense_array_attr]
+summary = ""
+class = "DenseArrayAttrOp"
+attributes = { i1attr = "DenseBoolArrayAttr", i8attr = "DenseI8ArrayAttr", i16attr = "DenseI16ArrayAttr", i32attr = "DenseI32ArrayAttr", i64attr = "DenseI64ArrayAttr", f32attr = "DenseF32ArrayAttr", f64attr = "DenseF64ArrayAttr", emptyattr = "DenseI32ArrayAttr" }
+format = "`i1attr` `=` $i1attr `i8attr` `=` $i8attr `i16attr` `=` $i16attr `i32attr` `=` $i32attr `i64attr` `=` $i64attr `f32attr` `=` $f32attr `f64attr` `=` $f64attr `emptyattr` `=` $emptyattr attr-dict"
+
+[op.derived_type_attr]
+summary = ""
+class = "DerivedTypeAttrOp"
+results = { output = "AnyTensor" }
+
+[op.destination_style_op]
+summary = ""
+class = "TestDestinationStyleOp"
+operands = { inputs = "AnyType*", outputs = "AnyType*", other_operands = "AnyType*" }
+results = { results = "AnyType*" }
+traits = ["AttrSizedOperandSegments"]
+interfaces = ["DestinationStyleOpInterface"]
+format = "attr-dict (`ins` `(` $inputs^ `:` type($inputs) `)`)? (`outs` `(` $outputs^ `:` type($outputs) `)`)? (`(` $other_operands^ `:` type($other_operands) `)`)? (`->` type($results)^)?"
+
+[op.dialect_canonicalizable]
+summary = ""
+class = "TestDialectCanonicalizerOp"
+results = { unnamed_0 = "I32" }
+
+[op.dialect_custom_format_fallback]
+summary = ""
+class = "CustomFormatFallbackOp"
+
+[op.dummy_op_with_region_ref]
+summary = ""
+class = "TestOpWithRegionRef"
+regions = { body = "any" }
+traits = ["NoTerminator"]
+format = "$body attr-dict custom<DummyRegionRef>(ref($body))"
+
+[op.dummy_op_with_successor_ref]
+summary = ""
+class = "TestOpWithSuccessorRef"
+successors = { successor = "any" }
+format = "$successor attr-dict custom<DummySuccessorRef>(ref($successor))"
+
+[op.either_helper_op_a]
+summary = ""
+class = "TestEitherHelperOpA"
+operands = { arg0 = "I32" }
+results = { output = "I32" }
+
+[op.either_helper_op_b]
+summary = ""
+class = "TestEitherHelperOpB"
+operands = { arg0 = "I32" }
+results = { output = "I32" }
+
+[op.either_op_a]
+summary = ""
+class = "TestEitherOpA"
+operands = { arg0 = "AnyInteger", arg1 = "AnyInteger", arg2 = "AnyInteger" }
+results = { output = "I32" }
+
+[op.either_op_b]
+summary = ""
+class = "TestEitherOpB"
+operands = { arg0 = "AnyInteger", arg1 = "AnyInteger" }
+results = { output = "I32" }
+
+[op.either_op_c]
+summary = ""
+class = "TestEitherOpC"
+operands = { arg0 = "AnyInteger", arg1 = "AnyInteger" }
+attributes = { attr = "AnyI32Attr" }
+results = { output = "I32" }
+
+[op.elementwise_mappable]
+summary = ""
+class = "ElementwiseMappableOp"
+operands = { unnamed_0 = "AnyType*" }
+results = { unnamed_0 = "AnyType*" }
+traits = ["Elementwise"]
+
+[op.ellipsis]
+summary = ""
+class = "TestEllipsisOp"
+operands = { operands = "AnyType*" }
+attributes = { variadic = "UnitAttr?" }
+format = "`(` $operands (`...` $variadic^)? `)` attr-dict `:` type($operands) `...`"
+
+[op.else_anchor]
+summary = ""
+class = "ElseAnchorOp"
+operands = { a = "AnyType?" }
+format = "`(` (`?`) : (`` $a^ `:` type($a))? `)` attr-dict"
+
+[op.empty_properties]
+summary = ""
+class = "TestOpWithEmptyProperties"
+format = "prop-dict attr-dict"
+
+[op.fallthrough_br]
+summary = "branch whose successors are constrained by predicates"
+class = "TestFallthroughBranchOp"
+successors = { target = "any", forwardTargets = "any*" }
+traits = ["Terminator"]
+format = "$target `forward` `[` $forwardTargets `]` attr-dict"
+
+[op.fill_op_not_linalg_op]
+summary = ""
+class = "TestLinalgFillOpNotLinalgOp"
+operands = { value = "AnyType", output = "AnyType" }
+results = { result = "AnyRankedTensor" }
+interfaces = ["FillOpInterface"]
+
+[op.finish]
+summary = ""
+class = "TerminatorOp"
+traits = ["Terminator"]
+
+[op.float_attrs]
+summary = ""
+class = "FloatAttrOp"
+attributes = { float_attr = "AnyAttr" }
+
+[op.float_elements_attr]
+summary = ""
+class = "FloatElementsAttrOp"
+attributes = { scalar_f32_attr = "32_bit_float_elements_attribute_of_shape_2", tensor_f64_attr = "64_bit_float_elements_attribute_of_shape_4_8" }
+
+[op.fold_to_call_op]
+summary = ""
+class = "FoldToCallOp"
+attributes = { callee = "FlatSymbolRefAttr" }
+by_hand = ["canonicalize"]
+
+[op.fold_with_fold_adaptor]
+summary = ""
+class = "TestOpFoldWithFoldAdaptor"
+operands = { op = "I32", variadic = "I32*", var_of_var = "I32**(attr)" }
+attributes = { attr = "DenseI32ArrayAttr" }
+results = { res = "I32" }
+regions = { body = "any" }
+traits = ["AttrSizedOperandSegments", "NoTerminator"]
+by_hand = ["fold"]
+format = "$op `,` `[` $variadic `]` `,` `{` $var_of_var `}` $body attr-dict-with-keyword"
+
+[op.format_all_types_match_attr]
+summary = ""
+class = "FormatAllTypesMatchAttrOp"
+operands = { value2 = "AnyType" }
+attributes = { value1 = "TypedAttrInterface" }
+results = { result = "AnyType" }
+traits = ["AllTypesMatch(value1, value2, result)"]
+format = "attr-dict $value1 `,` $value2"
+
+[op.format_all_types_match_var]
+summary = ""
+class = "FormatAllTypesMatchVarOp"
+operands = { value1 = "AnyType", value2 = "AnyType" }
+results = { result = "AnyType" }
+traits = ["AllTypesMatch(value1, value2, result)"]
+format = "attr-dict $value1 `,` $value2 `:` type($value1)"
+
+[op.format_attr_dict_w_keyword]
+summary = ""
+class = "FormatAttrDictWithKeywordOp"
+attributes = { attr = "I64Attr", opt_attr = "I64Attr?" }
+format = "attr-dict-with-keyword"
+
+[op.format_attr_op]
+summary = ""
+class = "FormatAttrOp"
+attributes = { attr = "I64Attr" }
+format = "$attr attr-dict"
+
+[op.format_buildable_type_op]
+summary = ""
+class = "FormatBuildableTypeOp"
+operands = { buildable = "I64" }
+results = { buildable_res = "I64" }
+format = "$buildable attr-dict"
+
+[op.format_compound_attr]
+summary = ""
+class = "FormatCompoundAttr"
+attributes = { compound = "CompoundAttrA" }
+format = "$compound attr-dict-with-keyword"
+
+[op.format_cpmd_nested_attr]
+summary = ""
+class = "FormatNestedCompoundAttr"
+attributes = { nested = "CompoundNestedOuter" }
+format = "`nested` $nested attr-dict-with-keyword"
+
+[op.format_cpmd_nested_type]
+summary = ""
+class = "FormatNestedType"
+operands = { nested = "CompoundNestedOuterType" }
+format = "$nested `nested` type($nested) attr-dict-with-keyword"
+
+[op.format_custom_directive_attrdict]
+summary = ""
+class = "FormatCustomDirectiveAttrDict"
+attributes = { attr = "I64Attr", optAttr = "I64Attr?" }
+format = "custom<CustomDirectiveAttrDict>( attr-dict )"
+
+[op.format_custom_directive_attributes]
+summary = ""
+class = "FormatCustomDirectiveAttributes"
+attributes = { attr = "I64Attr", optAttr = "I64Attr?" }
+format = "custom<CustomDirectiveAttributes>( $attr, $optAttr ) attr-dict"
+
+[op.format_custom_directive_operands]
+summary = ""
+class = "FormatCustomDirectiveOperands"
+operands = { operand = "I64", optOperand = "I64?", varOperands = "I64*" }
+traits = ["AttrSizedOperandSegments"]
+format = "custom<CustomDirectiveOperands>( $operand, $optOperand, $varOperands ) attr-dict"
+
+[op.format_custom_directive_operands_and_types]
+summary = ""
+class = "FormatCustomDirectiveOperandsAndTypes"
+operands = { operand = "AnyType", optOperand = "AnyType?", varOperands = "AnyType*" }
+traits = ["AttrSizedOperandSegments"]
+format = "custom<CustomDirectiveOperandsAndTypes>( $operand, $optOperand, $varOperands, type($operand), type($optOperand), type($varOperands) ) attr-dict"
+
+[op.format_custom_directive_regions]
+summary = ""
+class = "FormatCustomDirectiveRegions"
+regions = { region = "any", other_regions = "any*" }
+format = "custom<CustomDirectiveRegions>( $region, $other_regions ) attr-dict"
+
+[op.format_custom_directive_results]
+summary = ""
+class = "FormatCustomDirectiveResults"
+results = { result = "AnyType", optResult = "AnyType?", varResults = "AnyType*" }
+traits = ["AttrSizedResultSegments"]
+format = "custom<CustomDirectiveResults>( type($result), type($optResult), type($varResults) ) attr-dict"
+
+[op.format_custom_directive_results_with_type_refs]
+summary = ""
+class = "FormatCustomDirectiveResultsWithTypeRefs"
+results = { result = "AnyType", optResult = "AnyType?", varResults = "AnyType*" }
+traits = ["AttrSizedResultSegments"]
+format = "custom<CustomDirectiveResults>( type($result), type($optResult), type($varResults) ) custom<CustomDirectiveWithTypeRefs>( ref(type($result)), ref(type($optResult)), ref(type($varResults)) ) attr-dict"
+
+[op.format_custom_directive_spacing]
+summary = ""
+class = "FormatCustomDirectiveSpacing"
+attributes = { attr1 = "StrAttr", attr2 = "StrAttr" }
+format = "custom<CustomDirectiveSpacing>($attr1) custom<CustomDirectiveSpacing>($attr2) attr-dict"
+
+[op.format_custom_directive_successors]
+summary = ""
+class = "FormatCustomDirectiveSuccessors"
+successors = { successor = "any", successors = "any*" }
+traits = ["Terminator"]
+format = "custom<CustomDirectiveSuccessors>( $successor, $successors ) attr-dict"
+
+[op.format_custom_directive_with_optional_operand_ref]
+summary = ""
+class = "FormatCustomDirectiveWithOptionalOperandRef"
+operands = { optOperand = "I64?" }
+format = "($optOperand^)? `:` custom<CustomDirectiveOptionalOperandRef>(ref($optOperand)) attr-dict"
+
+[op.format_implicit_terminator_region_a_op]
+summary = ""
+class = "FormatFormatRegionImplicitTerminatorAOp"
+regions = { region = "any" }
+traits = ["SingleBlockImplicitTerminator(test.return)"]
+format = "$region attr-dict"
+
+[op.format_infer_type]
+summary = ""
+class = "FormatInferTypeOp"
+results = { unnamed_0 = "AnyType" }
+interfaces = ["InferTypeOpInterface"]
+format = "attr-dict"
+
+[op.format_infer_type2]
+summary = ""
+class = "FormatInferType2Op"
+results = { unnamed_0 = "AnyType" }
+interfaces = ["InferTypeOpInterface"]
+format = "attr-dict"
+
+[op.format_infer_type_all_operands_and_types]
+summary = ""
+class = "FormatInferTypeAllOperandsAndTypesOp"
+operands = { args = "AnyType*" }
+results = { outs = "AnyType*" }
+interfaces = ["InferTypeOpInterface"]
+format = "`(` operands `)` attr-dict `:` type(operands)"
+
+[op.format_infer_type_all_types]
+summary = ""
+class = "FormatInferTypeAllTypesOp"
+operands = { args = "AnyType*" }
+results = { outs = "AnyType*" }
+interfaces = ["InferTypeOpInterface"]
+format = "`(` operands `)` attr-dict `:` type($args)"
+
+[op.format_infer_type_all_types_one_operand]
+summary = ""
+class = "FormatInferTypeAllOperandsAndTypesOneOperandOp"
+operands = { args = "AnyType*" }
+results = { outs = "AnyType*" }
+interfaces = ["InferTypeOpInterface"]
+format = "`(` $args `)` attr-dict `:` type(operands)"
+
+[op.format_infer_type_all_types_two_operands]
+summary = ""
+class = "FormatInferTypeAllOperandsAndTypesTwoOperandsOp"
+operands = { args0 = "AnyType*", args1 = "AnyType*" }
+results = { outs = "AnyType*" }
+traits = ["SameVariadicOperandSize"]
+interfaces = ["InferTypeOpInterface"]
+format = "`(` $args0 `)` `(` $args1 `)` attr-dict `:` type(operands)"
+
+[op.format_infer_type_regions]
+summary = ""
+class = "FormatInferTypeRegionsOp"
+results = { outs = "AnyType*" }
+regions = { region = "any" }
+interfaces = ["InferTypeOpInterface"]
+format = "$region attr-dict"
+
+[op.format_infer_type_variadic_operands]
+summary = ""
+class = "FormatInferTypeVariadicOperandsOp"
+operands = { a = "I32*", b = "I64*" }
+results = { outs = "AnyType*" }
+traits = ["AttrSizedOperandSegments"]
+interfaces = ["InferTypeOpInterface"]
+format = "`(` $a `:` type($a) `)` `(` $b `:` type($b) `)` attr-dict"
+
+[op.format_infer_variadic_type_from_non_variadic]
+summary = ""
+class = "FormatInferVariadicTypeFromNonVariadic"
+operands = { args = "AnyType*" }
+results = { result = "AnyType" }
+traits = ["SameOperandsAndResultType"]
+format = "operands attr-dict `:` type($result)"
+
+[op.format_literal_following_optional_group]
+summary = ""
+class = "FormatLiteralFollowingOptionalGroup"
+attributes = { type = "TypeAttr", value = "AnyAttr?" }
+format = "(`(` $value^ `)`)? `:` $type attr-dict"
+
+[op.format_literal_op]
+summary = ""
+class = "FormatLiteralOp"
+format = '`keyword_$.` `->` `:` `,` `=` `<` `>` `(` `)` `[` `]` `` `(` ` ` `)` `?` `+` `*` `{` `\n` `}` attr-dict'
+
+[op.format_maybe_empty_type]
+summary = ""
+class = "FormatMaybeEmptyType"
+operands = { in = "TestTypeOptionalValueType" }
+format = "$in `:` type($in) attr-dict"
+
+[op.format_multiple_variadic_operands]
+summary = ""
+class = "FormatMultipleVariadicOperands"
+operands = { operand0 = "I64*", operand1 = "AnyType*" }
+traits = ["AttrSizedOperandSegments"]
+format = "` ` `(` $operand0 `)` `,` `(` $operand1 `:` type($operand1) `)` attr-dict"
+
+[op.format_multiple_variadic_results]
+summary = ""
+class = "FormatMultipleVariadicResults"
+results = { result0 = "I64*", result1 = "AnyType*" }
+traits = ["AttrSizedResultSegments"]
+format = "`:` `(` type($result0) `)` `,` `(` type($result1) `)` attr-dict"
+
+[op.format_nested_attr]
+summary = ""
+class = "FormatNestedAttr"
+attributes = { nested = "CompoundAttrNested" }
+format = "$nested attr-dict-with-keyword"
+
+[op.format_operand_a_op]
+summary = ""
+class = "FormatOperandAOp"
+operands = { buildable = "I64", operand = "AnyMemRef" }
+format = "operands `:` type(operands) attr-dict"
+
+[op.format_operand_b_op]
+summary = ""
+class = "FormatOperandBOp"
+operands = { buildable = "I64", operand = "AnyMemRef" }
+format = "operands `:` type($operand) attr-dict"
+
+[op.format_operand_c_op]
+summary = ""
+class = "FormatOperandCOp"
+operands = { buildable = "I64", operand = "AnyMemRef" }
+format = "$buildable `,` $operand `:` type(operands) attr-dict"
+
+[op.format_operand_d_op]
+summary = ""
+class = "FormatOperandDOp"
+operands = { buildable = "I64", operand = "AnyMemRef" }
+format = "$buildable `,` $operand `:` type($operand) attr-dict"
+
+[op.format_operand_e_op]
+summary = ""
+class = "FormatOperandEOp"
+operands = { buildable = "I64", operand = "AnyMemRef" }
+format = "$buildable `,` $operand `:` type($buildable) `,` type($operand) attr-dict"
+
+[op.format_opt_attr_op_a]
+summary = ""
+class = "FormatOptAttrAOp"
+attributes = { opt_attr = "I64Attr?" }
+format = "(`(` $opt_attr^ `)` )? attr-dict"
+
+[op.format_opt_attr_op_b]
+summary = ""
+class = "FormatOptAttrBOp"
+attributes = { opt_attr = "I64Attr?" }
+format = "($opt_attr^)? attr-dict"
+
+[op.format_opt_symbol_name_attr_op]
+summary = ""
+class = "FormatOptSymbolNameAttrOp"
+attributes = { opt_attr = "SymbolNameAttr?" }
+format = "($opt_attr^)? attr-dict"
+
+[op.format_opt_symbol_ref_attr_op]
+summary = ""
+class = "FormatOptSymbolRefAttrOp"
+attributes = { opt_attr = "SymbolRefAttr?" }
+format = "($opt_attr^)? attr-dict"
+
+[op.format_optional_default_attrs]
+summary = ""
+class = "FormatOptionalDefaultAttrs"
+attributes = { str = 'StrAttr = "default"', sym = 'SymbolNameAttr = "default"', e = "SomeI64Enum = 5 : i64" }
+format = "($str^)? ($sym^)? ($e^)? attr-dict"
+
+[op.format_optional_default_enum_attr]
+summary = ""
+class = "FormatOptionalDefaultEnumAttrs"
+attributes = { e = "SomeI64Enum = 5 : i64" }
+format = "($e^)? attr-dict"
+
+[op.format_optional_else]
+summary = ""
+class = "FormatOptionalWithElse"
+attributes = { isFirstBranchPresent = "UnitAttr?" }
+format = "(`then` $isFirstBranchPresent^):(`else`)? attr-dict"
+
+[op.format_optional_enum_attr]
+summary = ""
+class = "FormatOptionalEnumAttr"
+attributes = { attr = "SomeI64Enum?" }
+format = "($attr^)? attr-dict"
+
+[op.format_optional_operand_result_a_op]
+summary = ""
+class = "FormatOptionalOperandResultAOp"
+operands = { optional = "I64?", variadic = "I64*" }
+results = { optional_res = "I64?" }
+traits = ["AttrSizedOperandSegments"]
+format = "`(` $optional `:` type($optional) `)` `:` type($optional_res) (`[` $variadic^ `]`)? attr-dict"
+
+[op.format_optional_operand_result_b_op]
+summary = ""
+class = "FormatOptionalOperandResultBOp"
+operands = { optional = "I64?", variadic = "I64*" }
+results = { optional_res = "I64?" }
+traits = ["AttrSizedOperandSegments"]
+format = "(`(` $optional^ `:` type($optional) `)`)? `:` type($optional_res) (`[` $variadic^ `]`)? attr-dict"
+
+[op.format_optional_prop_dict]
+summary = ""
+class = "FormatOptionalPropDict"
+properties = { a = "optional_string = []", b = "int32_t = 1 : i32" }
+format = "prop-dict attr-dict"
+
+[op.format_optional_result_a_op]
+summary = ""
+class = "FormatOptionalResultAOp"
+results = { optional = "I64?", variadic = "I64*" }
+traits = ["AttrSizedResultSegments"]
+format = "(`:` type($optional)^ `->` type($variadic))? attr-dict"
+
+[op.format_optional_result_b_op]
+summary = ""
+class = "FormatOptionalResultBOp"
+results = { optional = "I64?", variadic = "I64*" }
+traits = ["AttrSizedResultSegments"]
+format = "(`:` type($optional) `->` type($variadic)^)? attr-dict"
+
+[op.format_optional_result_c_op]
+summary = ""
+class = "FormatOptionalResultCOp"
+results = { optional = "I64?", variadic = "I64*" }
+traits = ["AttrSizedResultSegments"]
+format = "(`:` functional-type($optional, $variadic)^)? attr-dict"
+
+[op.format_optional_unit_attribute]
+summary = ""
+class = "FormatOptionalUnitAttr"
+attributes = { is_optional = "UnitAttr?" }
+format = "(`is_optional` $is_optional^)? attr-dict"
+
+[op.format_optional_unit_attribute_no_elide]
+summary = ""
+class = "FormatOptionalUnitAttrNoElide"
+attributes = { is_optional = "UnitAttr?" }
+format = "($is_optional^)? attr-dict"
+
+[op.format_optional_unit_property]
+summary = ""
+class = "FormatOptionalUnitProperty"
+properties = { is_optional = "UnitProp = false" }
+format = "(`is_optional` $is_optional^)? attr-dict"
+
+[op.format_optional_unit_property_no_elide]
+summary = ""
+class = "FormatOptionalUnitPropertyNoElide"
+properties = { is_optional = "UnitProp = false" }
+format = "($is_optional^)? attr-dict"
+
+[op.format_qual_cpmd_nested_attr]
+summary = ""
+class = "FormatQualifiedCompoundAttr"
+attributes = { nested = "CompoundNestedOuter" }
+format = "`nested` qualified($nested) attr-dict-with-keyword"
+
+[op.format_qual_cpmd_nested_type]
+summary = ""
+class = "FormatQualifiedNestedType"
+operands = { nested = "CompoundNestedOuterType" }
+format = "$nested `nested` qualified(type($nested)) attr-dict-with-keyword"
+
+[op.format_region_a_op]
+summary = ""
+class = "FormatRegionAOp"
+regions = { region = "any" }
+format = "regions attr-dict"
+
+[op.format_region_b_op]
+summary = ""
+class = "FormatRegionBOp"
+regions = { region = "any" }
+format = "$region attr-dict"
+
+[op.format_region_c_op]
+summary = ""
+class = "FormatRegionCOp"
+regions = { region = "any" }
+format = "(`region` $region^)? attr-dict"
+
+[op.format_result_a_op]
+summary = ""
+class = "FormatResultAOp"
+results = { buildable_res = "I64", result = "AnyMemRef" }
+format = "type($result) attr-dict"
+
+[op.format_result_b_op]
+summary = ""
+class = "FormatResultBOp"
+results = { buildable_res = "I64", result = "AnyMemRef" }
+format = "type(results) attr-dict"
+
+[op.format_result_c_op]
+summary = ""
+class = "FormatResultCOp"
+results = { buildable_res = "I64", result = "AnyMemRef" }
+format = "functional-type($buildable_res, $result) attr-dict"
+
+[op.format_successor_a_op]
+summary = ""
+class = "FormatSuccessorAOp"
+successors = { targets = "any*" }
+traits = ["Terminator"]
+format = "$targets attr-dict"
+
+[op.format_symbol_name_attr_op]
+summary = ""
+class = "FormatSymbolNameAttrOp"
+attributes = { attr = "SymbolNameAttr" }
+format = "$attr attr-dict"
+
+[op.format_two_variadic_operands_no_buildable_type_op]
+summary = ""
+class = "FormatTwoVariadicOperandsNoBuildableTypeOp"
+operands = { a = "AnyType*", b = "AnyType*" }
+traits = ["AttrSizedOperandSegments"]
+format = "`(` $a `:` type($a) `)` `->` `(` $b `:` type($b) `)` attr-dict"
+
+[op.format_types_match_attr]
+summary = ""
+class = "FormatTypesMatchAttrOp"
+attributes = { value = "TypedAttrInterface" }
+results = { result = "AnyType" }
+traits = ["TypesMatchWith(value, result, same): result type matches constant"]
+format = "attr-dict $value"
+
+[op.format_types_match_optional]
+summary = ""
+class = "FormatTypesMatchOptionalOp"
+operands = { optional = "AnyType?" }
+results = { result = "AnyType?" }
+traits = ["TypesMatchWith(result, optional, same): optional type matches result"]
+format = "(`(` $optional^ `:` type($result) `)`)? attr-dict"
+
+[op.format_types_match_var]
+summary = ""
+class = "FormatTypesMatchVarOp"
+operands = { value = "AnyType" }
+results = { result = "AnyType" }
+traits = ["TypesMatchWith(value, result, same): result type matches operand"]
+format = "attr-dict $value `:` type($value)"
+
+[op.format_variadic_of_variadic_operand]
+summary = ""
+class = "FormatVariadicOfVariadicOperand"
+operands = { operand = "I64**(operand_segments)" }
+attributes = { operand_segments = "DenseI32ArrayAttr" }
+format = "$operand `:` type($operand) attr-dict"
+
+[op.format_variadic_operand]
+summary = ""
+class = "FormatVariadicOperand"
+operands = { operand = "I64*" }
+format = "$operand `:` type($operand) attr-dict"
+
+[op.format_variadic_region_a_op]
+summary = ""
+class = "FormatVariadicRegionAOp"
+regions = { regions = "any*" }
+format = "$regions attr-dict"
+
+[op.format_variadic_region_b_op]
+summary = ""
+class = "FormatVariadicRegionBOp"
+regions = { regions = "any*" }
+format = "($regions^ `found_regions`)? attr-dict"
+
+[op.format_variadic_result]
+summary = ""
+class = "FormatVariadicResult"
+results = { result = "I64*" }
+format = "`:` type($result) attr-dict"
+
+[op.forward_buffer]
+summary = ""
+class = "ForwardBufferOp"
+operands = { buffer = "AnyRankedOrUnrankedMemRef" }
+results = { result = "AnyRankedOrUnrankedMemRef" }
+traits = ["Pure"]
+
+[op.functional_region_op]
+summary = ""
+class = "FunctionalRegionOp"
+attributes = { arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?" }
+results = { unnamed_0 = "FunctionType" }
+regions = { body = "any" }
+interfaces = ["CallableOpInterface"]
+
+[op.get_tuple_element]
+summary = ""
+class = "GetTupleElementOp"
+operands = { unnamed_0 = "tuple_with_any_combination_of_any_non_token_type_values" }
+attributes = { index = "I32Attr" }
+results = { unnamed_0 = "AnyType" }
+
+[op.graph_loop]
+summary = ""
+class = "TestGraphLoopOp"
+operands = { args = "AnyType*" }
+results = { rets = "AnyType*" }
+regions = { body = "1" }
+traits = ["NoMemoryEffect", "RecursivelySpeculatable", "SingleBlock", "GraphRegion"]
+interfaces = ["LoopLikeOpInterface", "ConditionallySpeculatable", "RegionKindInterface"]
+format = "$args $body attr-dict `:` functional-type(operands, results)"
+
+[op.graph_region]
+summary = "operation with a graph region"
+class = "GraphRegionOp"
+regions = { region = "any" }
+interfaces = ["RegionKindInterface"]
+format = "attr-dict-with-keyword $region"
+
+[op.has_str_value]
+summary = ""
+class = "TestDefaultStrAttrHasValueOp"
+attributes = { value = 'StrAttr = ""' }
+format = "attr-dict"
+
+[op.i32ElementsAttr]
+summary = ""
+class = "I32ElementsAttrOp"
+attributes = { attr = "I32ElementsAttr" }
+
+[op.i32_enum_attr]
+summary = ""
+class = "I32EnumAttrOp"
+attributes = { attr = "SomeI32Enum" }
+results = { val = "I32" }
+
+[op.i64_enum_attr]
+summary = ""
+class = "I64EnumAttrOp"
+attributes = { attr = "SomeI64Enum" }
+results = { val = "I32" }
+
+[op.ignore_arg_match_dst]
+summary = ""
+class = "TestIgnoreArgMatchDstOp"
+operands = { b = "AnyType" }
+attributes = { f = "AnyAttr" }
+
+[op.ignore_arg_match_src]
+summary = ""
+class = "TestIgnoreArgMatchSrcOp"
+operands = { a = "AnyType", b = "AnyType", c = "AnyType" }
+attributes = { d = "AnyAttr", e = "AnyAttr", f = "AnyAttr" }
+
+[op.illegal_op_a]
+summary = ""
+class = "ILLegalOpA"
+results = { unnamed_0 = "I32" }
+
+[op.illegal_op_b]
+summary = ""
+class = "ILLegalOpB"
+results = { unnamed_0 = "I32" }
+
+[op.illegal_op_c]
+summary = ""
+class = "ILLegalOpC"
+results = { unnamed_0 = "I32" }
+
+[op.illegal_op_d]
+summary = ""
+class = "ILLegalOpD"
+results = { unnamed_0 = "I32" }
+
+[op.illegal_op_e]
+summary = ""
+class = "ILLegalOpE"
+results = { unnamed_0 = "I32" }
+
+[op.illegal_op_f]
+summary = ""
+class = "ILLegalOpF"
+results = { unnamed_0 = "I32" }
+
+[op.illegal_op_g]
+summary = ""
+class = "ILLegalOpG"
+results = { unnamed_0 = "I32" }
+
+[op.illegal_op_terminator]
+summary = ""
+class = "IllegalOpTerminator"
+traits = ["Terminator"]
+
+[op.illegal_op_with_region]
+summary = ""
+class = "IllegalOpWithRegion"
+
+[op.illegal_op_with_region_anchor]
+summary = ""
+class = "IllegalOpWithRegionAnchor"
+
+[op.increment]
+summary = ""
+class = "TestIncrementOp"
+operands = { value = "InferIntRangeType" }
+results = { result = "InferIntRangeType" }
+traits = ["NoMemoryEffect", "AllTypesMatch(value, result)"]
+interfaces = ["InferIntRangeInterface"]
+format = "attr-dict $value `:` type($result)"
+
+[op.indexElementsAttr]
+summary = ""
+class = "IndexElementsAttrOp"
+attributes = { attr = "IndexElementsAttr" }
+
+[op.int_attrs]
+summary = ""
+class = "IntAttrOp"
+attributes = { any_i32_attr = "AnyI32Attr", index_attr = "IndexAttr", ui32_attr = "UI32Attr", si32_attr = "SI32Attr" }
+
+[op.int_elements_attr]
+summary = ""
+class = "IntElementsAttrOp"
+attributes = { any_i32_attr = "AnyI32ElementsAttr", i32_attr = "I32ElementsAttr" }
+
+[op.int_types]
+summary = ""
+class = "IntTypesOp"
+results = { any_i16 = "AnyI16", si32 = "SI32", ui64 = "UI64", any_int = "AnyInteger" }
+
+[op.interleaved_operand_attr1]
+summary = ""
+class = "OpInterleavedOperandAttribute1"
+operands = { input1 = "I32", input2 = "I32" }
+attributes = { attr1 = "I64Attr", attr2 = "I64Attr" }
+
+[op.interleaved_operand_attr2]
+summary = ""
+class = "OpInterleavedOperandAttribute2"
+operands = { input1 = "I32", input2 = "I32" }
+attributes = { attr1 = "I64Attr", attr2 = "I64Attr" }
+
+[op.internal_br]
+summary = ""
+class = "TestInternalBranchOp"
+operands = { successOperands = "AnyType*", errorOperands = "AnyType*" }
+successors = { successPath = "any", errorPath = "any" }
+traits = ["Terminator", "AttrSizedOperandSegments"]
+interfaces = ["BranchOpInterface"]
+
+[op.invalid]
+summary = ""
+class = "TestInvalidOp"
+operands = { unnamed_0 = "AnyType*" }
+traits = ["Terminator"]
+
+[op.isolated_graph_region]
+summary = "isolated from above operation with a graph region"
+class = "IsolatedGraphRegionOp"
+regions = { region = "any" }
+traits = ["IsolatedFromAbove"]
+interfaces = ["RegionKindInterface"]
+format = "attr-dict-with-keyword $region"
+
+[op.isolated_one_region_op]
+summary = ""
+class = "IsolatedOneRegionOp"
+operands = { operands = "AnyType*" }
+results = { results = "AnyType*" }
+regions = { my_region = "any" }
+traits = ["IsolatedFromAbove"]
+format = "attr-dict-with-keyword $operands $my_region `:` type($operands) `->` type($results)"
+
+[op.isolated_region]
+summary = "isolated region operation"
+class = "IsolatedRegionOp"
+operands = { unnamed_0 = "Index" }
+regions = { region = "1" }
+traits = ["IsolatedFromAbove"]
+by_hand = ["syntax"]
+
+[op.isolated_regions]
+summary = ""
+class = "IsolatedRegionsOp"
+regions = { regions = "any*" }
+traits = ["IsolatedFromAbove"]
+format = "attr-dict-with-keyword $regions"
+
+[op.legal_op_a]
+summary = ""
+class = "LegalOpA"
+attributes = { status = "StrAttr" }
+results = { unnamed_0 = "I32" }
+
+[op.legal_op_b]
+summary = ""
+class = "LegalOpB"
+results = { unnamed_0 = "I32" }
+
+[op.legal_op_c]
+summary = ""
+class = "LegalOpC"
+operands = { unnamed_0 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.legal_op_d]
+summary = ""
+class = "LegalOpD"
+operands = { unnamed_0 = "AnyType" }
+
+[op.less_than]
+summary = ""
+class = "LessThanOp"
+operands = { lhs = "ranked_tensor_of_32_bit_float_values", rhs = "ranked_tensor_of_32_bit_float_values" }
+results = { result = "ranked_tensor_of_1_bit_signless_integer_values" }
+traits = ["SameOperandsAndResultShape"]
+format = "$lhs `,` $rhs attr-dict `:` functional-type(operands, results)"
+
+[op.linalg_conv_op]
+summary = ""
+class = "TestLinalgConvOp"
+operands = { inputs = "AnyType*", outputs = "AnyType*" }
+results = { results = "AnyType*" }
+regions = { region = "any" }
+traits = ["AttrSizedOperandSegments", "SingleBlock"]
+interfaces = ["DestinationStyleOpInterface", "LinalgOp", "ConvolutionOpInterface"]
+format = "attr-dict (`ins` `(` $inputs^ `:` type($inputs) `)`)? `outs` `(` $outputs `:` type($outputs) `)` $region (`->` type($results)^)?"
+
+[op.linalg_fill_op]
+summary = ""
+class = "TestLinalgFillOp"
+operands = { inputs = "AnyType*", outputs = "AnyType*" }
+results = { results = "AnyType*" }
+regions = { region = "any" }
+traits = ["AttrSizedOperandSegments", "SingleBlock"]
+interfaces = ["DestinationStyleOpInterface", "LinalgOp", "FillOpInterface"]
+format = "attr-dict (`ins` `(` $inputs^ `:` type($inputs) `)`)? `outs` `(` $outputs `:` type($outputs) `)` $region (`->` type($results)^)?"
+
+[op.loc_dst]
+summary = ""
+class = "TestLocationDstOp"
+operands = { input = "I32" }
+results = { output = "I32" }
+traits = ["SameOperandsAndResultType"]
+
+[op.loc_dst_no_res]
+summary = ""
+class = "TestLocationDstNoResOp"
+operands = { input = "I32" }
+
+[op.loc_src]
+summary = ""
+class = "TestLocationSrcOp"
+operands = { input = "I32" }
+results = { output = "I32" }
+
+[op.loc_src_no_res]
+summary = ""
+class = "TestLocationSrcNoResOp"
+operands = { input = "I32" }
+
+[op.loop_block]
+summary = ""
+class = "LoopBlockOp"
+operands = { init = "I32" }
+results = { floatResult = "F32" }
+regions = { body = "1" }
+traits = ["RecursiveMemoryEffects"]
+interfaces = ["RegionBranchOpInterface"]
+format = "$init `:` functional-type($init, $floatResult) $body attr-dict-with-keyword"
+
+[op.loop_block_term]
+summary = ""
+class = "LoopBlockTerminatorOp"
+operands = { nextIterArg = "I32", exitArg = "F32" }
+traits = ["Pure", "Terminator"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+format = "`iter` $nextIterArg `exit` $exitArg attr-dict"
+
+[op.loop_types_compat]
+summary = ""
+class = "TestLoopTypesCompatOp"
+operands = { init_args = "AnyType*" }
+results = { results = "AnyType*" }
+regions = { body = "1" }
+traits = ["SingleBlockImplicitTerminator(test.types_compat_yield)", "RecursiveMemoryEffects"]
+interfaces = ["LoopLikeOpInterface", "RegionBranchOpInterface"]
+
+[op.make_tuple]
+summary = ""
+class = "MakeTupleOp"
+operands = { inputs = "AnyType*" }
+results = { unnamed_0 = "tuple_with_any_combination_of_any_non_token_type_values" }
+
+[op.many_arguments]
+summary = ""
+class = "ManyArgsOp"
+operands = { input1 = "I32", input2 = "I32", input3 = "I32", input4 = "I32", input5 = "I32", input6 = "I32", input7 = "I32", input8 = "I32", input9 = "I32" }
+attributes = { attr1 = "I64Attr", attr2 = "I64Attr", attr3 = "I64Attr", attr4 = "I64Attr", attr5 = "I64Attr", attr6 = "I64Attr", attr7 = "I64Attr", attr8 = "I64Attr", attr9 = "I64Attr" }
+
+[op.many_regions]
+summary = "operation created with move-only objects"
+class = "ManyRegionsOp"
+regions = { regions = "any*" }
+
+[op.match_op_attribute1]
+summary = ""
+class = "OpAttrMatch1"
+attributes = { required_attr = "I32Attr", optional_attr = "I32Attr?", default_valued_attr = "I32Attr = 42 : i32", more_attr = "I32Attr" }
+results = { unnamed_0 = "I32" }
+
+[op.match_op_attribute2]
+summary = ""
+class = "OpAttrMatch2"
+attributes = { required_attr = "I32Attr", optional_attr = "I32Attr?", default_valued_attr = "I32Attr = 42 : i32", more_attr = "I32Attr" }
+results = { unnamed_0 = "I32" }
+
+[op.match_op_attribute3]
+summary = ""
+class = "OpAttrMatch3"
+attributes = { attr = "UnitAttr?" }
+results = { unnamed_0 = "I32" }
+
+[op.match_op_attribute4]
+summary = ""
+class = "OpAttrMatch4"
+attributes = { attr1 = "UnitAttr?", attr2 = "UnitAttr?" }
+results = { unnamed_0 = "I32" }
+
+[op.merge_blocks]
+summary = "merge_blocks operation"
+class = "TestMergeBlocksOp"
+results = { result = "AnyType*" }
+regions = { body = "any" }
+
+[op.mixed_normal_variadic_operand]
+summary = ""
+class = "MixedNormalVariadicOperandOp"
+operands = { input1 = "AnyTensor*", input2 = "AnyTensor", input3 = "AnyTensor*" }
+traits = ["SameVariadicOperandSize"]
+
+[op.mixed_normal_variadic_result]
+summary = ""
+class = "MixedNormalVariadicResults"
+results = { output1 = "AnyTensor*", output2 = "AnyTensor", output3 = "AnyTensor*" }
+traits = ["SameVariadicResultSize"]
+
+[op.mixed_variadic_in1]
+summary = ""
+class = "MixedVOperandOp1"
+operands = { input1 = "I32*", input2 = "F32", input3 = "I32*" }
+traits = ["SameVariadicOperandSize"]
+
+[op.mixed_variadic_in2]
+summary = ""
+class = "MixedVOperandOp2"
+operands = { input1 = "I32*", input2 = "F32", input3 = "I32*" }
+traits = ["SameVariadicOperandSize"]
+
+[op.mixed_variadic_in3]
+summary = ""
+class = "MixedVOperandOp3"
+operands = { input1 = "I32", input2 = "I32*", input3 = "I32*" }
+attributes = { count = "I32Attr" }
+results = { unnamed_0 = "I32" }
+traits = ["SameVariadicOperandSize"]
+
+[op.mixed_variadic_in4]
+summary = ""
+class = "MixedVOperandOp4"
+operands = { input1 = "I32*", input2 = "I32" }
+attributes = { attr1 = "I32Attr" }
+
+[op.mixed_variadic_in5]
+summary = ""
+class = "MixedVOperandOp5"
+operands = { input1 = "I32", input2 = "I32", input3 = "I32" }
+attributes = { attr1 = "I32Attr", pattern_name = "StrAttr" }
+
+[op.mixed_variadic_in6]
+summary = ""
+class = "MixedVOperandOp6"
+operands = { input1 = "I32*", input2 = "I32*" }
+attributes = { attr1 = "I32Attr" }
+traits = ["SameVariadicOperandSize"]
+
+[op.mixed_variadic_in_out_i32]
+summary = ""
+class = "MixedVOperandInOutI32Op"
+operands = { input = "I32" }
+results = { output = "I32" }
+
+[op.mixed_variadic_optional_in7]
+summary = ""
+class = "MixedVOperandOp7"
+operands = { input1 = "I32*", input2 = "I32?" }
+attributes = { attr1 = "I32Attr" }
+traits = ["AttrSizedOperandSegments"]
+
+[op.mixed_variadic_out1]
+summary = ""
+class = "MixedVResultOp1"
+results = { output1 = "I32*", output2 = "F32", output3 = "I32*" }
+traits = ["SameVariadicResultSize"]
+
+[op.mixed_variadic_out2]
+summary = ""
+class = "MixedVResultOp2"
+results = { output1 = "I32*", output2 = "F32", output3 = "I32*" }
+traits = ["SameVariadicResultSize"]
+
+[op.mixed_variadic_out3]
+summary = ""
+class = "MixedVResultOp3"
+attributes = { count = "I32Attr" }
+results = { output1 = "I32", output2 = "I32*", output3 = "I32*" }
+traits = ["SameVariadicResultSize"]
+
+[op.multi_slot_alloca]
+summary = ""
+class = "TestMultiSlotAlloca"
+results = { results = "memref_of_32_bit_signless_integer_values*" }
+interfaces = ["PromotableAllocationOpInterface", "DestructurableAllocationOpInterface"]
+format = "attr-dict `:` functional-type(operands, results)"
+
+[op.multi_tensor_rank_of]
+summary = ""
+class = "MultiTensorRankOf"
+operands = { arg0 = "0D_1D_tensor_of_8_bit_signless_integer_or_32_bit_signless_integer_or_32_bit_float_values" }
+
+[op.native_code_call1]
+summary = ""
+class = "OpNativeCodeCall1"
+operands = { input1 = "I32", input2 = "I32" }
+attributes = { choice = "BoolAttr", attr1 = "I64Attr", attr2 = "I64Attr" }
+results = { unnamed_0 = "I32" }
+
+[op.native_code_call2]
+summary = ""
+class = "OpNativeCodeCall2"
+operands = { input = "I32" }
+attributes = { attr = "I64ArrayAttr" }
+results = { unnamed_0 = "I32" }
+
+[op.native_code_call3]
+summary = ""
+class = "OpNativeCodeCall3"
+operands = { input = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.native_code_call4]
+summary = ""
+class = "OpNativeCodeCall4"
+operands = { input1 = "AnyType" }
+results = { output1 = "I32", output2 = "I32" }
+
+[op.native_code_call5]
+summary = ""
+class = "OpNativeCodeCall5"
+operands = { input1 = "I32", input2 = "I32" }
+results = { output1 = "I32", output2 = "I32" }
+
+[op.native_code_call6]
+summary = ""
+class = "OpNativeCodeCall6"
+operands = { input1 = "I32", input2 = "I32" }
+results = { output1 = "I32", output2 = "I32" }
+
+[op.native_code_call7]
+summary = ""
+class = "OpNativeCodeCall7"
+operands = { input = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.nd_tensor_of]
+summary = ""
+class = "NDTensorOfOp"
+operands = { arg0 = "0D_tensor_of_32_bit_float_values", arg1 = "1D_tensor_of_32_bit_float_values", arg2 = "2D_tensor_of_16_bit_signless_integer_values", arg3 = "3D_tensor_of_16_bit_signless_integer_values", arg4 = "4D_tensor_of_16_bit_signless_integer_values" }
+
+[op.never_speculatable_op]
+summary = ""
+class = "NeverSpeculatableOp"
+results = { result = "I32" }
+interfaces = ["ConditionallySpeculatable"]
+
+[op.no_str_value]
+summary = ""
+class = "TestDefaultStrAttrNoValueOp"
+attributes = { value = "StrAttr" }
+format = "attr-dict"
+
+[op.non_negative_int_attr]
+summary = ""
+class = "NonNegIntAttrOp"
+attributes = { i32attr = "32_bit_signless_integer_attribute_whose_value_is_non_negative", i64attr = "64_bit_signless_integer_attribute_whose_value_is_non_negative" }
+
+[op.oilist_allowed_literal]
+summary = ""
+class = "OIListAllowedLiteral"
+format = "oilist( `foo` | `bar` ) `buzz` attr-dict"
+
+[op.oilist_custom]
+summary = ""
+class = "OIListCustom"
+operands = { arg0 = "AnyType*", optOperand = "I32?" }
+attributes = { nowait = "UnitAttr?" }
+traits = ["AttrSizedOperandSegments"]
+format = "oilist( `private` `(` $arg0 `:` type($arg0) `)` | `reduction` custom<CustomOptionalOperand>($optOperand) | `nowait` $nowait ) attr-dict"
+
+[op.oilist_variadic_with_parens]
+summary = ""
+class = "OIListVariadic"
+operands = { arg0 = "AnyType*", arg1 = "AnyType*", arg2 = "AnyType*" }
+traits = ["AttrSizedOperandSegments"]
+format = "oilist( `keyword` `(` $arg0 `:` type($arg0) `)` | `otherKeyword` `(` $arg1 `:` type($arg1) `)` | `thirdKeyword` `(` $arg2 `:` type($arg2) `)`) attr-dict"
+
+[op.oilist_with_keywords_only]
+summary = ""
+class = "OIListTrivial"
+attributes = { keyword = "UnitAttr?", otherKeyword = "UnitAttr?", diffNameUnitAttrKeyword = "UnitAttr?" }
+format = "oilist( `keyword` $keyword | `otherKeyword` $otherKeyword | `thirdKeyword` $diffNameUnitAttrKeyword) attr-dict"
+
+[op.oilist_with_keywords_only_properties]
+summary = ""
+class = "OIListTrivialProperties"
+properties = { keyword = "UnitProp = false", otherKeyword = "UnitProp = false", diffNameUnitPropKeyword = "UnitProp = false" }
+format = "oilist( `keyword` $keyword | `otherKeyword` $otherKeyword | `thirdKeyword` $diffNameUnitPropKeyword) attr-dict"
+
+[op.oilist_with_simple_args]
+summary = ""
+class = "OIListSimple"
+operands = { arg0 = "AnyType?", arg1 = "AnyType?", arg2 = "AnyType?" }
+traits = ["AttrSizedOperandSegments"]
+format = "oilist( `keyword` $arg0 `:` type($arg0) | `otherKeyword` $arg1 `:` type($arg1) | `thirdKeyword` $arg2 `:` type($arg2) ) attr-dict"
+
+[op.one_i32_out]
+summary = ""
+class = "OneI32ResultOp"
+results = { unnamed_0 = "I32" }
+
+[op.one_region_op]
+summary = ""
+class = "OneRegionOp"
+regions = { unnamed_0 = "any" }
+
+[op.one_region_with_operands_op]
+summary = ""
+class = "OneRegionWithOperandsOp"
+operands = { operands = "AnyType*" }
+regions = { unnamed_0 = "any" }
+
+[op.one_region_with_recursive_memory_effects]
+summary = ""
+class = "OneRegionWithRecursiveMemoryEffectsOp"
+results = { result = "AnyType" }
+regions = { body = "1" }
+traits = ["RecursiveMemoryEffects"]
+
+[op.one_result1]
+summary = ""
+class = "OneResultOp1"
+attributes = { kind = "MultiResultOpEnum" }
+results = { result1 = "F32" }
+
+[op.one_result2]
+summary = ""
+class = "OneResultOp2"
+attributes = { kind = "MultiResultOpEnum" }
+results = { result1 = "I32" }
+
+[op.one_result3]
+summary = ""
+class = "OneResultOp3"
+operands = { unnamed_0 = "F32" }
+results = { result1 = "I32" }
+
+[op.one_to_two]
+summary = ""
+class = "OneToTwo"
+operands = { unnamed_0 = "AnyInteger" }
+results = { unnamed_0 = "AnyInteger", unnamed_1 = "AnyInteger" }
+
+[op.one_variadic_out_one_variadic_in1]
+summary = ""
+class = "OneVResOneVOperandOp1"
+operands = { unnamed_0 = "I32*" }
+results = { unnamed_0 = "I32*" }
+
+[op.one_variadic_out_one_variadic_in2]
+summary = ""
+class = "OneVResOneVOperandOp2"
+operands = { unnamed_0 = "I32*" }
+results = { unnamed_0 = "I32*" }
+
+[op."op.with_dot_in_name"]
+summary = ""
+class = "OpWithDotInNameOp"
+format = "attr-dict"
+
+[op.op_a]
+summary = ""
+class = "OpA"
+operands = { unnamed_0 = "I32" }
+attributes = { attr = "I32Attr" }
+results = { unnamed_0 = "I32" }
+
+[op.op_b]
+summary = ""
+class = "OpB"
+operands = { unnamed_0 = "I32" }
+attributes = { attr = "I32Attr" }
+results = { unnamed_0 = "I32" }
+
+[op.op_c]
+summary = ""
+class = "OpC"
+operands = { unnamed_0 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_commutative]
+summary = ""
+class = "TestCommutativeOp"
+operands = { op1 = "I32", op2 = "I32", op3 = "I32", op4 = "I32" }
+results = { unnamed_0 = "I32" }
+traits = ["Commutative"]
+
+[op.op_commutative2]
+summary = ""
+class = "TestCommutative2Op"
+operands = { op1 = "I32", op2 = "I32" }
+results = { unnamed_0 = "I32" }
+traits = ["Commutative"]
+
+[op.op_crash_long]
+summary = ""
+class = "OpCrashLong"
+operands = { unnamed_0 = "I32", unnamed_1 = "I32", unnamed_2 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_crash_short]
+summary = ""
+class = "OpCrashShort"
+results = { unnamed_0 = "I32" }
+
+[op.op_d]
+summary = ""
+class = "OpD"
+operands = { unnamed_0 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_e]
+summary = ""
+class = "OpE"
+operands = { unnamed_0 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_f]
+summary = ""
+class = "OpF"
+operands = { unnamed_0 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_funcref]
+summary = "Test op with a reference to a function symbol"
+class = "OpFuncRef"
+
+[op.op_g]
+summary = ""
+class = "OpG"
+operands = { unnamed_0 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_h]
+summary = ""
+class = "OpH"
+operands = { unnamed_0 = "I32" }
+
+[op.op_i]
+summary = ""
+class = "OpI"
+operands = { unnamed_0 = "I32" }
+
+[op.op_idempotent_trait]
+summary = ""
+class = "TestIdempotentTraitOp"
+operands = { op1 = "I32" }
+results = { unnamed_0 = "I32" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Idempotent"]
+
+[op.op_idempotent_trait_binary]
+summary = ""
+class = "TestIdempotentTraitBinaryOp"
+operands = { op1 = "I32", op2 = "I32" }
+results = { unnamed_0 = "I32" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Idempotent"]
+
+[op.op_in_place_fold]
+summary = ""
+class = "TestOpInPlaceFold"
+operands = { op = "I32" }
+attributes = { attr = "I32Attr?" }
+results = { unnamed_0 = "I32" }
+by_hand = ["fold"]
+
+[op.op_in_place_fold_anchor]
+summary = ""
+class = "TestOpInPlaceFoldAnchor"
+operands = { unnamed_0 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_in_place_fold_success]
+summary = ""
+class = "TestOpInPlaceFoldSuccess"
+results = { unnamed_0 = "I1*" }
+by_hand = ["fold"]
+
+[op.op_in_place_self_fold]
+summary = ""
+class = "TestOpInPlaceSelfFold"
+attributes = { folded = "UnitAttr?" }
+results = { unnamed_0 = "I32" }
+by_hand = ["fold"]
+
+[op.op_involution_trait_failing_operation_fold]
+summary = ""
+class = "TestInvolutionTraitFailingOperationFolderOp"
+operands = { op1 = "I32" }
+results = { unnamed_0 = "I32" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Involution"]
+by_hand = ["fold"]
+
+[op.op_involution_trait_no_operation_fold]
+summary = ""
+class = "TestInvolutionTraitNoOperationFolderOp"
+operands = { op1 = "I32" }
+results = { unnamed_0 = "I32" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Involution"]
+
+[op.op_involution_trait_succesful_operation_fold]
+summary = ""
+class = "TestInvolutionTraitSuccesfulOperationFolderOp"
+operands = { op1 = "I32" }
+results = { unnamed_0 = "I32" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Involution"]
+by_hand = ["fold"]
+
+[op.op_j]
+summary = ""
+class = "OpJ"
+results = { unnamed_0 = "I32" }
+
+[op.op_k]
+summary = ""
+class = "OpK"
+results = { unnamed_0 = "I32" }
+
+[op.op_large_commutative]
+summary = ""
+class = "TestLargeCommutativeOp"
+operands = { op1 = "I32", op2 = "I32", op3 = "I32", op4 = "I32", op5 = "I32", op6 = "I32", op7 = "I32" }
+results = { unnamed_0 = "I32" }
+traits = ["Commutative"]
+
+[op.op_m]
+summary = ""
+class = "OpM"
+operands = { unnamed_0 = "I32" }
+attributes = { optional_attr = "I32Attr?" }
+results = { unnamed_0 = "I32" }
+
+[op.op_n]
+summary = ""
+class = "OpN"
+operands = { unnamed_0 = "I32", unnamed_1 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_nonnorm]
+summary = ""
+class = "OpNonNorm"
+operands = { X = "AnyMemRef", Y = "AnyMemRef" }
+
+[op.op_norm]
+summary = ""
+class = "OpNorm"
+operands = { X = "AnyMemRef", Y = "AnyMemRef" }
+
+[op.op_norm_ret]
+summary = ""
+class = "OpNormRet"
+operands = { X = "AnyMemRef" }
+results = { Y = "AnyMemRef", Z = "AnyMemRef" }
+
+[op.op_o]
+summary = ""
+class = "OpO"
+operands = { unnamed_0 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_optionally_implementing_interface]
+summary = ""
+class = "TestOpOptionallyImplementingInterface"
+attributes = { implementsInterface = "BoolAttr" }
+interfaces = ["TestOptionallyImplementedOpInterface"]
+
+[op.op_p]
+summary = ""
+class = "OpP"
+operands = { unnamed_0 = "I32", unnamed_1 = "I32", unnamed_2 = "I32", unnamed_3 = "I32", unnamed_4 = "I32", unnamed_5 = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.op_q]
+summary = ""
+class = "OpQ"
+operands = { unnamed_0 = "AnyType", unnamed_1 = "AnyType" }
+results = { unnamed_0 = "AnyType" }
+
+[op.op_r]
+summary = ""
+class = "OpR"
+operands = { unnamed_0 = "AnyInteger", unnamed_1 = "AnyInteger" }
+results = { unnamed_0 = "AnyInteger" }
+
+[op.op_s]
+summary = ""
+class = "OpS"
+operands = { unnamed_0 = "AnyInteger" }
+attributes = { value = "AnyAttr" }
+results = { unnamed_0 = "AnyInteger" }
+
+[op.op_with_bit_enum]
+summary = ""
+class = "OpWithBitEnum"
+attributes = { value = "TestBitEnumAttr", tag = "AnyAttr?" }
+format = "$value (`tag` $tag^)? attr-dict"
+
+[op.op_with_bit_enum_prop]
+summary = ""
+class = "OpWithTestBitEnum"
+properties = { value1 = "TestBitEnumProp = 1 : i32", value2 = "TestBitEnumProp = 1 : i32" }
+format = "$value1 ($value2^)? attr-dict `:` `(``)`"
+
+[op.op_with_bit_enum_prop_named]
+summary = ""
+class = "OpWithBitEnumPropNamed"
+properties = { value1 = "TestBitEnumPropNamed = 1 : i32", value2 = "TestBitEnumPropNamed = 1 : i32" }
+format = "$value1 ($value2^)? attr-dict"
+
+[op.op_with_bit_enum_vbar]
+summary = ""
+class = "OpWithBitEnumVerticalBar"
+attributes = { value = "TestBitEnumVerticalBarAttr", tag = "AnyAttr?" }
+format = "$value (`tag` $tag^)? attr-dict"
+
+[op.op_with_effects_a]
+summary = ""
+class = "TestEffectsOpA"
+operands = { unnamed_0 = "AnyMemRef*" }
+attributes = { first = "FlatSymbolRefAttr", second = "SymbolRefAttr", optional_symbol = "SymbolRefAttr?" }
+results = { unnamed_0 = "AnyMemRef" }
+effects = ["read unnamed_0", "read first", "write second", "read optional_symbol", "allocate unnamed_0"]
+
+[op.op_with_effects_b]
+summary = ""
+class = "TestEffectsOpB"
+effects = ["write"]
+
+[op.op_with_enum]
+summary = ""
+class = "OpWithEnum"
+attributes = { value = "TestEnumAttr", tag = "AnyAttr?" }
+format = "$value (`tag` $tag^)? attr-dict"
+
+[op.op_with_enum_prop]
+summary = ""
+class = "OpWithEnumProp"
+properties = { value = "TestEnumProp" }
+format = "$value attr-dict"
+
+[op.op_with_enum_prop_attr_form]
+summary = ""
+class = "OpWithEnumPropAttrForm"
+properties = { value = "TestEnumPropAttrForm" }
+format = "prop-dict attr-dict"
+
+[op.op_with_enum_prop_attr_form_always]
+summary = ""
+class = "OpWithEnumPropAttrFormAlways"
+properties = { value = "TestEnumPropAttrFormAlways" }
+format = "prop-dict attr-dict"
+
+[op.op_with_infer_type_adaptor_if]
+summary = ""
+class = "OpWithInferTypeAdaptorInterfaceOp"
+operands = { x = "AnyTensor", y = "AnyTensor" }
+results = { unnamed_0 = "AnyTensor" }
+interfaces = ["InferTypeOpInterface"]
+
+[op.op_with_infer_type_if]
+summary = ""
+class = "OpWithInferTypeInterfaceOp"
+operands = { unnamed_0 = "AnyTensor", unnamed_1 = "AnyTensor" }
+results = { unnamed_0 = "AnyTensor" }
+interfaces = ["InferTypeOpInterface"]
+
+[op.op_with_loc_attr]
+summary = ""
+class = "TestLocationAttrOp"
+attributes = { loc_attr = "LocationAttr" }
+format = "$loc_attr attr-dict"
+
+[op.op_with_memread]
+summary = ""
+class = "TestEffectsRead"
+results = { unnamed_0 = "AnyInteger" }
+effects = ["read"]
+
+[op.op_with_memwrite]
+summary = ""
+class = "TestEffectsWrite"
+effects = ["write"]
+
+[op.op_with_property_predicates]
+summary = ""
+class = "OpWithPropertyPredicates"
+properties = { scalar = "NonNegativeI64Prop", optional = "optional_non_negative_int64_t = []", defaulted = "non_negative_int64_t = 0 : i64", more_constrained = "between_0_and_5", array = "array_of_non_negative_int64_t", non_empty_unconstrained = "non_empty_array_of_int64_t", non_empty_constrained = "non_empty_array_of_non_negative_int64_t", non_empty_optional = "optional_non_empty_array_of_non_negative_int64_t = []", unconstrained = "I64Prop" }
+format = "attr-dict prop-dict"
+
+[op.op_with_refine_type_if]
+summary = ""
+class = "OpWithRefineTypeInterfaceOp"
+operands = { unnamed_0 = "AnyTensor", unnamed_1 = "AnyTensor" }
+results = { unnamed_0 = "AnyTensor" }
+interfaces = ["InferTypeOpInterface"]
+
+[op.op_with_region_fold]
+summary = ""
+class = "TestOpWithRegionFold"
+operands = { operand = "AnyType" }
+results = { unnamed_0 = "AnyType" }
+regions = { region = "1" }
+by_hand = ["fold"]
+
+[op.op_with_region_fold_no_side_effect]
+summary = ""
+class = "TestOpWithRegionFoldNoMemoryEffect"
+regions = { region = "1" }
+traits = ["NoMemoryEffect"]
+
+[op.op_with_region_pattern]
+summary = ""
+class = "TestOpWithRegionPattern"
+regions = { region = "1" }
+by_hand = ["canonicalize"]
+
+[op.op_with_result_shape_interface]
+summary = ""
+class = "OpWithResultShapeInterfaceOp"
+operands = { operand1 = "AnyRankedTensor", operand2 = "AnyRankedTensor" }
+results = { result1 = "AnyRankedTensor", result2 = "AnyRankedTensor" }
+interfaces = ["InferShapedTypeOpInterface"]
+
+[op.op_with_simple_enum_16_prop]
+summary = ""
+class = "OpWithSimpleEnum16Prop"
+properties = { value = "TestSimpleEnum16Prop" }
+format = "$value attr-dict"
+
+[op.op_with_simple_enum_8_prop]
+summary = ""
+class = "OpWithSimpleEnum8Prop"
+properties = { value = "TestSimpleEnum8Prop" }
+format = "$value attr-dict"
+
+[op.op_with_two_default_bit_enum_props]
+summary = ""
+class = "OpWithTwoDefaultBitEnumProps"
+properties = { value1 = "TestBitEnumPropDefault = 1 : i32", value2 = "TestBitEnumVerticalBarPropDefault = 1 : i32" }
+format = "($value1^)? ($value2^)? attr-dict"
+
+[op.op_with_two_default_enum_props]
+summary = ""
+class = "OpWithTwoDefaultEnumProps"
+properties = { value1 = "TestEnumPropDefault = 0 : i32", value2 = "TestOtherEnumPropDefault = 0 : i32" }
+format = "($value1^)? ($value2^)? attr-dict"
+
+[op.op_with_variadic_results_and_folder]
+summary = ""
+class = "TestOpWithVariadicResultsAndFolder"
+operands = { unnamed_0 = "I32*" }
+results = { unnamed_0 = "I32*" }
+by_hand = ["fold"]
+
+[op.op_x]
+summary = ""
+class = "OpX"
+operands = { input = "AnyInteger" }
+results = { unnamed_0 = "AnyInteger" }
+
+[op.operand0_and_result_have_same_type]
+summary = ""
+class = "OperandZeroAndResultHaveSameType"
+operands = { x = "AnyType", y = "AnyType" }
+results = { res = "AnyType" }
+traits = ["AllTypesMatch(x, res)"]
+
+[op.operands_and_result_have_same_rank]
+summary = ""
+class = "OperandsAndResultHaveSameRank"
+operands = { x = "AnyShaped", y = "AnyShaped" }
+results = { res = "AnyShaped" }
+traits = ["SameOperandsAndResultRank"]
+
+[op.operands_have_same_type]
+summary = ""
+class = "OperandsHaveSameType"
+operands = { x = "AnyType", y = "AnyType" }
+traits = ["AllTypesMatch(x, y)"]
+
+[op.optional_custom_attr]
+summary = ""
+class = "OptionalCustomAttrOp"
+attributes = { attr = "I1Attr?" }
+format = "attr-dict (custom<OptionalCustomParser>($attr)^) : (`bar`)?"
+
+[op.overridden_symbol_visibility]
+summary = "operation overridden symbol visibility accessors"
+class = "OverriddenSymbolVisibilityOp"
+attributes = { sym_name = "StrAttr" }
+interfaces = ["SymbolOpInterface"]
+
+[op.parent]
+summary = ""
+class = "ParentOp"
+regions = { unnamed_0 = "any" }
+
+[op.parent1]
+summary = ""
+class = "ParentOp1"
+regions = { unnamed_0 = "any" }
+
+[op.parse_b64]
+summary = ""
+class = "ParseB64BytesOp"
+attributes = { b64 = "StrAttr" }
+by_hand = ["syntax"]
+
+[op.parse_custom_operation_name_api]
+summary = "noop that exercises the parseCustomOperationName API"
+class = "ParseCustomOperationNameAPI"
+attributes = { name = "StrAttr" }
+format = "`(` custom<CustomOperationNameEntry>($name) `)` attr-dict"
+
+[op.parse_integer_literal]
+summary = ""
+class = "ParseIntegerLiteralOp"
+results = { results = "Index*" }
+by_hand = ["syntax"]
+
+[op.parse_wrapped_keyword]
+summary = ""
+class = "ParseWrappedKeywordOp"
+attributes = { keyword = "StrAttr" }
+by_hand = ["syntax"]
+
+[op.partial_alias]
+summary = ""
+class = "TestPartialAlias"
+operands = { source = "AnyMemRef" }
+results = { result = "AnyMemRef" }
+interfaces = ["PromotableOpInterface", "PromotableAliaserInterface"]
+format = "$source attr-dict `:` functional-type($source, $result)"
+
+[op.polyfor]
+summary = "polyfor operation"
+class = "PolyForOp"
+regions = { region = "1" }
+interfaces = ["OpAsmOpInterface"]
+by_hand = ["syntax"]
+
+[op.positive_int_attr]
+summary = ""
+class = "PositiveIntAttrOp"
+attributes = { i32attr = "32_bit_signless_integer_attribute_whose_value_is_positive", i64attr = "64_bit_signless_integer_attribute_whose_value_is_positive" }
+
+[op.pretty_printed_region]
+summary = "pretty_printed_region operation"
+class = "PrettyPrintedRegionOp"
+operands = { input1 = "AnyType", input2 = "AnyType" }
+results = { unnamed_0 = "AnyType" }
+regions = { region = "1" }
+traits = ["SingleBlockImplicitTerminator(test.return)"]
+by_hand = ["syntax"]
+
+[op.producing_br]
+summary = ""
+class = "TestProducingBranchOp"
+operands = { firstOperands = "AnyType*", secondOperands = "AnyType*" }
+results = { dummy = "I32" }
+successors = { first = "any", second = "any" }
+traits = ["Terminator", "AttrSizedOperandSegments"]
+interfaces = ["BranchOpInterface"]
+
+[op.prop]
+summary = ""
+class = "TestPropOp"
+operands = { upperInits = "Index*" }
+attributes = { transforms = "I32ElementsAttr" }
+results = { results = "AnyType*" }
+
+[op.prop_pattern_op_1]
+summary = ""
+class = "TestPropPatternOp1"
+properties = { tag = "StringProp", val = "I64Prop", cond = "BoolProp" }
+results = { results = "I32" }
+format = "$tag $val $cond attr-dict"
+
+[op.prop_pattern_op_2]
+summary = ""
+class = "TestPropPatternOp2"
+operands = { input = "I32" }
+properties = { tag = "StringProp" }
+format = "$input $tag attr-dict"
+
+[op.rank_less_than_2_I8_F32_memref]
+summary = ""
+class = "RankLessThan2I8F32MemRefOp"
+results = { unnamed_0 = "0D_1D_memref_of_8_bit_signless_integer_or_32_bit_float_values" }
+
+[op.ranked_int_elements_attr]
+summary = ""
+class = "RankedIntElementsAttrOp"
+attributes = { vector_i32_attr = "32_bit_signless_int_elements_attribute_of_shape_2", matrix_i64_attr = "64_bit_signless_int_elements_attribute_of_shape_4_8" }
+
+[op.ranked_tensor_op]
+summary = ""
+class = "RankedTensorOp"
+operands = { input = "AnyRankedTensor" }
+
+[op.read_buffer]
+summary = ""
+class = "ReadBufferOp"
+operands = { buffer = "AnyRankedOrUnrankedMemRef" }
+interfaces = ["MemoryEffectOpInterface"]
+
+[op.recursive_rewrite]
+summary = ""
+class = "TestRecursiveRewriteOp"
+attributes = { depth = "I64Attr" }
+format = "$depth attr-dict"
+
+[op.recursively_speculatable_op]
+summary = ""
+class = "RecursivelySpeculatableOp"
+results = { result = "I32" }
+regions = { body = "1" }
+traits = ["RecursivelySpeculatable", "RecursiveMemoryEffects"]
+interfaces = ["ConditionallySpeculatable"]
+
+[op.reflect_bounds]
+summary = ""
+class = "TestReflectBoundsOp"
+operands = { value = "InferIntRangeType" }
+attributes = { umin = "APIntAttr?", umax = "APIntAttr?", smin = "APIntAttr?", smax = "APIntAttr?" }
+results = { result = "InferIntRangeType" }
+traits = ["AllTypesMatch(value, result)"]
+interfaces = ["InferIntRangeInterface"]
+format = "attr-dict $value `:` type($result)"
+
+[op.region_buffer_based]
+summary = ""
+class = "RegionBufferBasedOp"
+operands = { input = "AnyRankedOrUnrankedMemRef", output = "AnyRankedOrUnrankedMemRef" }
+regions = { region = "any" }
+traits = ["SingleBlockImplicitTerminator(test.region_yield)"]
+effects = ["read input", "write output"]
+format = "`in` `(` $input`:` type($input) `)` `out` `(` $output`:` type($output) `)` $region attr-dict"
+
+[op.region_builder]
+summary = ""
+class = "TestRegionBuilderOp"
+
+[op.region_if]
+summary = ""
+class = "RegionIfOp"
+operands = { unnamed_0 = "AnyType*" }
+results = { results = "AnyType*" }
+regions = { thenRegion = "1", elseRegion = "any", joinRegion = "any" }
+traits = ["SingleBlockImplicitTerminator(test.region_if_yield)", "RecursiveMemoryEffects"]
+interfaces = ["RegionBranchOpInterface"]
+by_hand = ["syntax"]
+
+[op.region_if_yield]
+summary = ""
+class = "RegionIfYieldOp"
+operands = { results = "AnyType*" }
+traits = ["NoMemoryEffect", "ReturnLike", "Terminator"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+format = "$results `:` type($results) attr-dict"
+
+[op.region_type_changer]
+summary = ""
+class = "TestRegionTypeChangerOp"
+operands = { entries = "AnyType*" }
+results = { results = "AnyType*" }
+regions = { body = "1" }
+traits = ["RecursiveMemoryEffects"]
+interfaces = ["RegionBranchOpInterface"]
+format = "`(` $entries `)` $body `:` functional-type($entries, $results) attr-dict"
+
+[op.region_types_compat]
+summary = ""
+class = "TestRegionTypesCompatOp"
+operands = { entries = "AnyType*" }
+results = { results = "AnyType*" }
+regions = { body = "1" }
+traits = ["SingleBlockImplicitTerminator(test.types_compat_yield)", "RecursiveMemoryEffects"]
+interfaces = ["RegionBranchOpInterface"]
+
+[op.region_yield]
+summary = ""
+class = "RegionYieldOp"
+operands = { result = "AnyType" }
+traits = ["Pure", "ReturnLike", "Terminator"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+format = "$result `:` type($result) attr-dict"
+
+[op.reify_bound]
+summary = ""
+class = "ReifyBoundOp"
+operands = { var = "AnyType" }
+attributes = { dim = "I64Attr?", type = 'StrAttr = "EQ"', constant = "UnitAttr?", allow_integer_type = "UnitAttr?", scalable = "UnitAttr?", vscale_min = "I64Attr?", vscale_max = "I64Attr?" }
+results = { result = "Index" }
+traits = ["Pure"]
+by_hand = ["verify"]
+
+[op.reify_shaped_type_using_reify_dim_of_result]
+summary = ""
+class = "ReifyShapedTypeUsingReifyDimOfResultOp"
+operands = { operand1 = "AnyRankedTensor", operand2 = "AnyRankedTensor" }
+results = { result1 = "AnyRankedTensor", result2 = "AnyRankedTensor" }
+interfaces = ["ReifyRankedShapedTypeOpInterface"]
+
+[op.reify_shaped_type_using_reify_result_shapes]
+summary = ""
+class = "ReifyShapedTypeUsingReifyResultShapesOp"
+operands = { operand1 = "AnyRankedTensor", operand2 = "AnyRankedTensor" }
+results = { result1 = "AnyRankedTensor", result2 = "AnyRankedTensor" }
+interfaces = ["ReifyRankedShapedTypeOpInterface"]
+
+[op.reify_shaped_type_using_reify_shape_of_result]
+summary = ""
+class = "ReifyShapedTypeUsingReifyShapeOfResultOp"
+operands = { operand1 = "AnyRankedTensor", operand2 = "AnyRankedTensor" }
+results = { result1 = "AnyRankedTensor", result2 = "AnyRankedTensor" }
+interfaces = ["ReifyRankedShapedTypeOpInterface"]
+
+[op.remapped_value_region]
+summary = "remapped_value_region operation"
+class = "TestRemappedValueRegionOp"
+results = { result = "AnyType*" }
+regions = { body = "1" }
+traits = ["SingleBlock"]
+
+[op.result_has_same_type_as_attr]
+summary = ""
+class = "ResultHasSameTypeAsAttr"
+attributes = { attr = "TypedAttrInterface" }
+results = { result = "AnyType" }
+traits = ["AllTypesMatch(attr, result)"]
+format = "$attr `->` type($result) attr-dict"
+
+[op.result_name_from_type]
+summary = ""
+class = "ResultNameFromTypeOp"
+results = { r = "AnyType" }
+interfaces = ["OpAsmOpInterface"]
+
+[op.result_name_from_type_interface]
+summary = ""
+class = "ResultNameFromTypeInterfaceOp"
+results = { r = "AnyType*" }
+interfaces = ["OpAsmOpInterface"]
+
+[op.result_type_with_trait]
+summary = ""
+class = "ResultTypeWithTraitOp"
+results = { unnamed_0 = "AnyType" }
+by_hand = ["verify"]
+
+[op.return]
+summary = ""
+class = "TestReturnOp"
+operands = { unnamed_0 = "AnyType*" }
+traits = ["Pure", "ReturnLike", "Terminator"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+
+[op.return_with_ignored_value]
+summary = ""
+class = "TestReturnWithIgnoredValueOp"
+operands = { values = "AnyType*", unwanted_value = "AnyType" }
+traits = ["Pure", "ReturnLike", "Terminator"]
+interfaces = ["RegionBranchTerminatorOpInterface", "RegionBranchTerminatorOpInterface"]
+
+[op.rewrite]
+summary = ""
+class = "TestRewriteOp"
+operands = { unnamed_0 = "AnyType" }
+results = { unnamed_0 = "AnyType" }
+
+[op.same_operand_and_result_element_type]
+summary = ""
+class = "SameOperandAndResultElementTypeOp"
+operands = { unnamed_0 = "AnyType*" }
+results = { unnamed_0 = "AnyType*" }
+traits = ["SameOperandsAndResultElementType"]
+
+[op.same_operand_and_result_shape]
+summary = ""
+class = "SameOperandAndResultShapeOp"
+operands = { unnamed_0 = "AnyShaped*" }
+results = { unnamed_0 = "AnyShaped*" }
+traits = ["SameOperandsAndResultShape"]
+
+[op.same_operand_and_result_type]
+summary = ""
+class = "SameOperandAndResultTypeOp"
+operands = { unnamed_0 = "AnyType*" }
+results = { unnamed_0 = "AnyType*" }
+traits = ["SameOperandsAndResultType"]
+
+[op.same_operand_element_type]
+summary = ""
+class = "SameOperandElementTypeOp"
+operands = { unnamed_0 = "AnyType", unnamed_1 = "AnyType" }
+results = { unnamed_0 = "AnyType" }
+traits = ["SameOperandsElementType"]
+
+[op.same_operand_result_type]
+summary = ""
+class = "SameOperandsResultType"
+operands = { operand = "AnyTensor" }
+results = { result = "AnyTensor" }
+traits = ["SameOperandsAndResultType"]
+
+[op.same_operand_shape]
+summary = ""
+class = "SameOperandShapeOp"
+operands = { unnamed_0 = "AnyShaped*" }
+traits = ["SameOperandsShape"]
+
+[op.side_effect_op]
+summary = ""
+class = "SideEffectOp"
+results = { result = "AnyType" }
+interfaces = ["MemoryEffectOpInterface", "TestEffectOpInterface"]
+
+[op.side_effect_with_region_op]
+summary = ""
+class = "SideEffectWithRegionOp"
+operands = { operand = "AnyType" }
+results = { result = "AnyType" }
+regions = { region = "any" }
+interfaces = ["MemoryEffectOpInterface", "TestEffectOpInterface"]
+format = "`(` $operand`)` $region attr-dict `:` type($operand) `->` type($result)"
+
+[op.sign]
+summary = ""
+class = "SignOp"
+operands = { operand = "ranked_tensor_of_32_bit_float_values" }
+results = { result = "ranked_tensor_of_32_bit_signless_integer_values" }
+traits = ["SameOperandsAndResultShape"]
+format = "$operand attr-dict `:` functional-type(operands, results)"
+
+[op.signature_conversion_no_converter]
+summary = ""
+class = "TestSignatureConversionNoConverterOp"
+regions = { unnamed_0 = "any" }
+
+[op.signature_conversion_undo]
+summary = ""
+class = "TestSignatureConversionUndoOp"
+regions = { unnamed_0 = "any" }
+
+[op.signless_like_variadic]
+summary = ""
+class = "SignlessLikeVariadic"
+operands = { x = "SignlessIntegerLike*" }
+
+[op.single_no_terminator_custom_asm_op]
+summary = ""
+class = "SingleNoTerminatorCustomAsmOp"
+regions = { unnamed_0 = "1" }
+traits = ["SingleBlock", "NoTerminator"]
+by_hand = ["syntax"]
+
+[op.single_no_terminator_op]
+summary = ""
+class = "SingleNoTerminatorOp"
+regions = { my_region = "1" }
+traits = ["NoTerminator", "SingleBlock", "GraphRegion"]
+interfaces = ["RegionKindInterface"]
+format = "attr-dict `:` $my_region"
+
+[op.sized_region_op]
+summary = ""
+class = "SizedRegionOp"
+regions = { my_region = "2", unnamed_1 = "1" }
+
+[op.slash_attr]
+summary = ""
+class = "SlashAttrOp"
+attributes = { attr = "SlashAttr" }
+
+[op.slot_tracker]
+summary = ""
+class = "TestSlotTracker"
+operands = { source = "AnyMemRef" }
+attributes = { name = "StrAttr" }
+interfaces = ["PromotableOpInterface"]
+format = "$source `,` $name attr-dict `:` type($source)"
+
+[op.source_op]
+summary = ""
+class = "SourceOp"
+operands = { arg = "AnyInteger" }
+attributes = { tag = "AnyI32Attr" }
+results = { unnamed_0 = "AnyInteger" }
+
+[op.ssacfg_region]
+summary = "operation with an SSACFG region"
+class = "SSACFGRegionOp"
+operands = { unnamed_0 = "AnyType*" }
+results = { unnamed_0 = "AnyType*" }
+regions = { regions = "any*" }
+interfaces = ["RegionKindInterface"]
+
+[op.store_with_a_loop_region]
+summary = ""
+class = "TestStoreWithALoopRegion"
+operands = { address = "AnyMemRef" }
+attributes = { store_before_region = "BoolAttr" }
+regions = { body = "any" }
+traits = ["SingleBlock"]
+interfaces = ["RegionBranchOpInterface"]
+effects = ["write address"]
+format = "$address attr-dict-with-keyword regions `:` type($address)"
+
+[op.store_with_a_region]
+summary = ""
+class = "TestStoreWithARegion"
+operands = { address = "AnyMemRef" }
+attributes = { store_before_region = "BoolAttr" }
+regions = { body = "any" }
+traits = ["SingleBlock"]
+interfaces = ["RegionBranchOpInterface"]
+effects = ["write address"]
+format = "$address attr-dict-with-keyword regions `:` type($address)"
+
+[op.store_with_a_region_terminator]
+summary = ""
+class = "TestStoreWithARegionTerminator"
+traits = ["ReturnLike", "Terminator", "NoMemoryEffect"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+format = "attr-dict"
+
+[op.string_attr_pretty_name]
+summary = ""
+class = "StringAttrPrettyNameOp"
+attributes = { names = "StrArrayAttr" }
+results = { r = "I32*" }
+interfaces = ["OpAsmOpInterface"]
+by_hand = ["syntax"]
+
+[op.string_attr_with_mixed_type]
+summary = ""
+class = "TypedStringAttrWithMixedTypeOp"
+attributes = { attr = "string_attribute_of_integer_or_64_bit_signless_integer_attribute" }
+format = "$attr attr-dict"
+
+[op.string_attr_with_type]
+summary = ""
+class = "TypedStringAttrWithTypeOp"
+attributes = { attr = "string_attribute_of_integer" }
+format = "$attr attr-dict"
+
+[op.string_elements_attr]
+summary = ""
+class = "StringElementsAttrOp"
+attributes = { scalar_string_attr = "StringElementsAttr" }
+
+[op.switch_with_no_break]
+summary = ""
+class = "TestNoTerminatorOp"
+operands = { arg = "Index" }
+attributes = { cases = "DenseI64ArrayAttr" }
+regions = { caseRegions = "1*" }
+traits = ["NoTerminator"]
+interfaces = ["RegionBranchOpInterface"]
+format = "$arg attr-dict custom<SwitchCases>($cases, $caseRegions)"
+
+[op.symbol]
+summary = "operation which defines a new symbol"
+class = "SymbolOp"
+attributes = { sym_name = "StrAttr", sym_visibility = "StrAttr?" }
+traits = ["NoMemoryEffect"]
+interfaces = ["SymbolOpInterface"]
+
+[op.symbol_binding_a]
+summary = ""
+class = "OpSymbolBindingA"
+operands = { operand = "I32" }
+attributes = { attr = "I64Attr" }
+results = { unnamed_0 = "I32" }
+
+[op.symbol_binding_b]
+summary = ""
+class = "OpSymbolBindingB"
+operands = { operand = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.symbol_binding_c]
+summary = ""
+class = "OpSymbolBindingC"
+operands = { operand = "I32" }
+results = { unnamed_0 = "I32" }
+
+[op.symbol_binding_d]
+summary = ""
+class = "OpSymbolBindingD"
+operands = { input1 = "I32", input2 = "I32" }
+attributes = { attr = "I64Attr" }
+results = { unnamed_0 = "I32" }
+
+[op.symbol_binding_no_result]
+summary = ""
+class = "OpSymbolBindingNoResult"
+operands = { operand = "I32" }
+
+[op.symbol_scope]
+summary = "operation which defines a new symbol table"
+class = "SymbolScopeOp"
+regions = { region = "1" }
+traits = ["SymbolTable", "SingleBlockImplicitTerminator(test.finish)"]
+
+[op.symbol_scope_isolated]
+summary = "operation which defines a new symbol table that is IsolatedFromAbove"
+class = "SymbolScopeIsolatedOp"
+regions = { region = "1" }
+traits = ["IsolatedFromAbove", "SymbolTable", "SingleBlockImplicitTerminator(test.finish)"]
+
+[op.symbol_table_region]
+summary = "operation which defines a new symbol table without a restriction on a terminator"
+class = "SymbolTableRegionOp"
+regions = { region = "1" }
+traits = ["SymbolTable"]
+
+[op.symbol_with_result]
+summary = "invalid symbol operation that produces an SSA result"
+class = "SymbolWithResultOp"
+attributes = { sym_name = "StrAttr", sym_visibility = "StrAttr?" }
+results = { result = "AnyType" }
+interfaces = ["SymbolOpInterface"]
+
+[op.takes_static_memref]
+summary = ""
+class = "TakesStaticMemRefOp"
+operands = { x = "AnyStaticShapeMemRef" }
+
+[op.tblgen_build_0]
+summary = ""
+class = "TableGenBuildOp0"
+operands = { value = "AnyType" }
+results = { result = "AnyType" }
+
+[op.tblgen_build_1]
+summary = ""
+class = "TableGenBuildOp1"
+operands = { inputs = "AnyType*" }
+results = { results = "AnyType*" }
+
+[op.tblgen_build_2]
+summary = ""
+class = "TableGenBuildOp2"
+operands = { inputs = "AnyType*" }
+results = { result = "AnyType" }
+
+[op.tblgen_build_3]
+summary = ""
+class = "TableGenBuildOp3"
+operands = { inputs = "AnyType*" }
+results = { resultA = "AnyType*", resultB = "AnyType*" }
+traits = ["SameVariadicResultSize"]
+
+[op.tblgen_build_4]
+summary = ""
+class = "TableGenBuildOp4"
+operands = { inputs = "AnyType*" }
+results = { result = "AnyType" }
+traits = ["SameOperandsAndResultType"]
+
+[op.tblgen_build_5]
+summary = ""
+class = "TableGenBuildOp5"
+operands = { inputs = "AnyType*" }
+results = { result = "AnyType" }
+regions = { body = "any" }
+interfaces = ["InferTypeOpInterface", "InferTypeOpInterface"]
+
+[op.tblgen_build_6]
+summary = ""
+class = "TableGenBuildOp6"
+operands = { a = "AnyType*", b = "AnyType*" }
+results = { result = "F32" }
+traits = ["AttrSizedOperandSegments"]
+
+[op.tblgen_build_7]
+summary = ""
+class = "TableGenBuildOp7"
+attributes = { attr0 = "BoolAttr" }
+
+[op.tblgen_constant]
+summary = ""
+class = "TableGenConstant"
+results = { unnamed_0 = "AnyType" }
+
+[op.tensor_based]
+summary = ""
+class = "TensorBasedOp"
+operands = { input = "AnyRankedTensor" }
+results = { result = "AnyRankedTensor" }
+format = "`in` `(` $input`:` type($input) `)` `->` type($result) attr-dict"
+
+[op.test_effects_result]
+summary = ""
+class = "TestEffectsResult"
+results = { unnamed_0 = "I32" }
+effects = ["allocate unnamed_0", "write unnamed_0"]
+
+[op.three_result]
+summary = ""
+class = "ThreeResultOp"
+attributes = { kind = "MultiResultOpEnum" }
+results = { result1 = "I32", result2 = "F32", result3 = "F32" }
+
+[op.tiling_no_dps_op]
+summary = ""
+class = "TilingNoDpsOp"
+operands = { lhs = "AnyRankedTensor", rhs = "AnyRankedTensor" }
+results = { result = "AnyRankedTensor" }
+traits = ["Pure"]
+interfaces = ["TilingInterface"]
+
+[op."token.any_type"]
+summary = ""
+class = "TestTokenAnyTypeOp"
+operands = { value = "AnyType" }
+traits = ["TokenConsumer"]
+format = "$value attr-dict `:` type($value)"
+
+[op."token.consume"]
+summary = ""
+class = "TestTokenConsumeOp"
+operands = { token = "Token" }
+format = "$token attr-dict"
+
+[op."token.consume_without_trait"]
+summary = ""
+class = "TestTokenConsumeWithoutTraitOp"
+operands = { token = "unnamed" }
+format = "$token attr-dict `:` type($token)"
+
+[op."token.produce"]
+summary = ""
+class = "TestTokenProduceOp"
+results = { token = "Token" }
+format = "attr-dict"
+
+[op."token.produce_without_trait"]
+summary = ""
+class = "TestTokenProduceWithoutTraitOp"
+results = { token = "unnamed" }
+format = "attr-dict `:` type($token)"
+
+[op."token.region"]
+summary = ""
+class = "TestTokenRegionOp"
+regions = { body = "any" }
+traits = ["TokenProducer"]
+
+[op."token.region_without_trait"]
+summary = ""
+class = "TestTokenRegionWithoutTraitOp"
+regions = { body = "any" }
+
+[op.tracked_value]
+summary = ""
+class = "TestTrackedValue"
+operands = { value = "AnyType" }
+attributes = { name = "StrAttr" }
+format = "$value `,` $name attr-dict `:` type($value)"
+
+[op.transparent_alias]
+summary = ""
+class = "TestTransparentAlias"
+operands = { source = "memref_of_32_bit_signless_integer_values" }
+results = { result = "memref_of_32_bit_signless_integer_values" }
+interfaces = ["PromotableOpInterface", "PromotableAliaserInterface"]
+format = "$source attr-dict `:` functional-type($source, $result)"
+
+[op.transparent_cast_alias]
+summary = ""
+class = "TestTransparentCastAlias"
+operands = { source = "memref_of_32_bit_signless_integer_or_32_bit_float_values" }
+results = { result = "memref_of_32_bit_signless_integer_or_32_bit_float_values" }
+interfaces = ["PromotableOpInterface", "PromotableAliaserInterface"]
+format = "$source attr-dict `:` functional-type($source, $result)"
+
+[op.transparent_dual_alias]
+summary = ""
+class = "TestTransparentDualAlias"
+operands = { source = "memref_of_32_bit_signless_integer_values" }
+results = { result_signed = "memref_of_32_bit_signed_integer_values", result_unsigned = "memref_of_32_bit_unsigned_integer_values" }
+interfaces = ["PromotableOpInterface", "PromotableAliaserInterface"]
+format = "$source attr-dict `:` functional-type($source, results)"
+
+[op.tuple_32_bit]
+summary = ""
+class = "TupleOp"
+results = { unnamed_0 = "tuple_with_any_combination_of_32_bit_signless_integer_or_32_bit_float_values" }
+
+[op.two_region_op]
+summary = ""
+class = "TwoRegionOp"
+regions = { unnamed_0 = "any", unnamed_1 = "any" }
+
+[op.two_result]
+summary = ""
+class = "TwoResultOp"
+attributes = { kind = "MultiResultOpEnum" }
+results = { result1 = "I32", result2 = "F32" }
+
+[op.two_to_one]
+summary = ""
+class = "TwoToOne"
+operands = { unnamed_0 = "AnyInteger", unnamed_1 = "AnyInteger" }
+results = { unnamed_0 = "AnyInteger" }
+
+[op.type_array_attr]
+summary = ""
+class = "TypeArrayAttrOp"
+attributes = { attr = "TypeArrayAttr" }
+
+[op.type_array_attr_with_default]
+summary = ""
+class = "TypeArrayAttrWithDefaultOp"
+attributes = { attr = "TypeArrayAttr = []" }
+
+[op.type_attr_of]
+summary = ""
+class = "TypeAttrOfOp"
+attributes = { type = "type_attribute_of_64_bit_signless_integer" }
+format = "attr-dict $type"
+
+[op.type_changer]
+summary = ""
+class = "TestTypeChangerOp"
+operands = { unnamed_0 = "AnyType" }
+results = { unnamed_0 = "AnyType" }
+
+[op.type_consumer]
+summary = ""
+class = "TestTypeConsumerOp"
+operands = { unnamed_0 = "AnyType" }
+
+[op.type_producer]
+summary = ""
+class = "TestTypeProducerOp"
+results = { unnamed_0 = "AnyType" }
+
+[op.typed_attr]
+summary = ""
+class = "TypedAttrOp"
+attributes = { type = "TypeAttr", attr = "AnyAttr" }
+format = "attr-dict $type `=` custom<AttrElideType>(ref($type), $attr)"
+
+[op.types_compat_yield]
+summary = ""
+class = "TestTypesCompatYieldOp"
+operands = { args = "AnyType*" }
+traits = ["Pure", "ReturnLike", "Terminator"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+format = "($args^ `:` type($args))? attr-dict"
+
+[op.unreifiable_dim_of_result_shape]
+summary = ""
+class = "UnreifiableDimOfResultShapeOp"
+operands = { operand = "2D_tensor_of_any_non_token_type_values" }
+results = { result = "2D_tensor_of_any_non_token_type_values" }
+interfaces = ["ReifyRankedShapedTypeOpInterface"]
+
+[op.unreifiable_result_shape]
+summary = ""
+class = "UnreifiableResultShapeOp"
+operands = { operand = "2D_tensor_of_any_non_token_type_values" }
+results = { result = "2D_tensor_of_any_non_token_type_values" }
+interfaces = ["ReifyRankedShapedTypeOpInterface"]
+
+[op.unreifiable_result_shapes]
+summary = ""
+class = "UnreifiableResultShapesOp"
+operands = { operand = "2D_tensor_of_any_non_token_type_values" }
+results = { result = "2D_tensor_of_any_non_token_type_values" }
+interfaces = ["ReifyRankedShapedTypeOpInterface"]
+
+[op.using_int_property_with_worse_bytecode]
+summary = ""
+class = "TestOpUsingIntPropertyWithWorseBytecode"
+properties = { value = "IntPropertyWithWorseBytecode" }
+
+[op.using_property_in_custom]
+summary = ""
+class = "TestOpUsingPropertyInCustom"
+properties = { prop = "array_of_int64_t" }
+format = "custom<UsingPropertyInCustom>($prop) attr-dict"
+
+[op.using_property_in_custom_and_other]
+summary = ""
+class = "TestOpUsingPropertyInCustomAndOther"
+properties = { prop = "array_of_int64_t", other = "I64Prop" }
+format = "custom<UsingPropertyInCustom>($prop) prop-dict attr-dict"
+
+[op.using_property_ref_in_custom]
+summary = ""
+class = "TestOpUsingPropertyRefInCustom"
+properties = { first = "int64_t", second = "int64_t" }
+format = "custom<IntProperty>($first) `+` custom<SumProperty>($second, ref($first)) attr-dict"
+
+[op.valid]
+summary = ""
+class = "TestValidOp"
+operands = { unnamed_0 = "AnyType*" }
+traits = ["Terminator"]
+
+[op.valid_consumer]
+summary = ""
+class = "TestValidConsumerOp"
+operands = { unnamed_0 = "AnyType" }
+
+[op.valid_producer]
+summary = ""
+class = "TestValidProducerOp"
+results = { unnamed_0 = "AnyType" }
+
+[op.value_with_bounds]
+summary = ""
+class = "TestValueWithBoundsOp"
+attributes = { min = "IndexAttr", max = "IndexAttr" }
+results = { result = "Index" }
+interfaces = ["ValueBoundsOpInterface"]
+format = "attr-dict"
+
+[op.variadic_args_types_split]
+summary = ""
+class = "VariadicArgsTypesSplit"
+operands = { args = "AnyType*" }
+attributes = { str = "StrAttr" }
+format = "$str (`,` $args^)? attr-dict (`:` type($args)^)?"
+
+[op.variadic_no_terminator_op]
+summary = ""
+class = "VariadicNoTerminatorOp"
+regions = { my_regions = "1*" }
+traits = ["NoTerminator", "SingleBlock", "GraphRegion"]
+interfaces = ["RegionKindInterface"]
+format = "attr-dict `:` $my_regions"
+
+[op.variadic_region_inferred]
+summary = ""
+class = "VariadicRegionInferredTypesOp"
+results = { unnamed_0 = "AnyType*" }
+regions = { bodies = "any*" }
+interfaces = ["InferTypeOpInterface"]
+
+[op.variadic_rewrite_dst_op]
+summary = ""
+class = "TestVariadicRewriteDstOp"
+operands = { brg = "AnyType", crg = "AnyType*", arg = "AnyType*" }
+traits = ["AttrSizedOperandSegments"]
+
+[op.variadic_rewrite_src_op]
+summary = ""
+class = "TestVariadicRewriteSrcOp"
+operands = { arg = "AnyType*", brg = "AnyType", crg = "AnyType*" }
+traits = ["AttrSizedOperandSegments"]
+
+[op.variadic_segment_prop]
+summary = ""
+class = "TestOpWithVariadicSegmentProperties"
+operands = { a1 = "I64*", a2 = "I64*" }
+results = { b1 = "I64*", b2 = "I64*" }
+traits = ["AttrSizedOperandSegments", "AttrSizedResultSegments"]
+format = "$a1 `:` $a2 `:` type($b1) `:` type($b2) prop-dict attr-dict `end`"
+
+[op.variadic_with_same_operand_results]
+summary = ""
+class = "VariadicWithSameOperandsResult"
+operands = { unnamed_0 = "AnySignlessInteger*" }
+results = { result = "AnySignlessInteger" }
+traits = ["SameOperandsAndResultType"]
+
+[op.verifiers]
+summary = ""
+class = "TestVerifiersOp"
+operands = { input = "I32" }
+regions = { region = "1" }
+traits = ["SingleBlock", "NoTerminator", "IsolatedFromAbove"]
+by_hand = ["verify", "verify_regions"]
+
+[op.versionedA]
+summary = ""
+class = "TestVersionedOpA"
+attributes = { dims = "AnyI64Attr", modifier = "BoolAttr" }
+
+[op.versionedB]
+summary = ""
+class = "TestVersionedOpB"
+attributes = { attribute = "TestAttrParams" }
+
+[op.versionedC]
+summary = ""
+class = "TestVersionedOpC"
+attributes = { attribute = "or_32_bit_signless_integer_elements_attribute" }
+
+[op.with_array_properties]
+summary = ""
+class = "TestOpWithArrayProperties"
+properties = { ints = "array_of_int64_t_2", strings = "array_of_string", nested = "array_of_array_of_int32_t", opt = "optional_array_of_int32_t = []", explicitOptions = "array_of_optional_int64_t", explicitUnits = "array_of_unit_property", hasDefault = "array_of_int64_t_2 = []" }
+format = "`ints` `=` $ints `strings` `=` $strings `nested` `=` $nested `opt` `=` $opt `explicitOptions` `=` $explicitOptions `explicitUnits` `=` $explicitUnits ($hasDefault^ `thats_has_default`)? attr-dict"
+
+[op.with_bounds]
+summary = ""
+class = "TestWithBoundsOp"
+attributes = { umin = "APIntAttr", umax = "APIntAttr", smin = "APIntAttr", smax = "APIntAttr" }
+results = { fakeVal = "InferIntRangeType" }
+traits = ["NoMemoryEffect"]
+interfaces = ["InferIntRangeInterface"]
+by_hand = ["verify"]
+format = "attr-dict `:` type($fakeVal)"
+
+[op.with_bounds_region]
+summary = ""
+class = "TestWithBoundsRegionOp"
+attributes = { umin = "APIntAttr", umax = "APIntAttr", smin = "APIntAttr", smax = "APIntAttr" }
+regions = { region = "1" }
+traits = ["SingleBlock", "NoTerminator"]
+interfaces = ["InferIntRangeInterface"]
+by_hand = ["syntax"]
+
+[op.with_default_valued_properties]
+summary = ""
+class = "TestOpWithDefaultValuedProperties"
+properties = { b = 'string = ""', c = "int32_t = -1 : i32", unit = "UnitProp = false" }
+attributes = { a = "I32Attr = 0 : i32" }
+format = "($a^) : (`na`)? ($b^)? ($c^)? ($unit^)? attr-dict"
+
+[op.with_nice_properties]
+summary = ""
+class = "TestOpWithNiceProperties"
+properties = { prop = "PropertiesWithCustomPrint" }
+format = "custom<NiceProperties>($prop) attr-dict"
+
+[op.with_optional_properties]
+summary = ""
+class = "TestOpWithOptionalProperties"
+properties = { simple = "optional_int64_t = []", simplei8 = "optional_int8_t = []", simpleui8 = "optional_uint8_t = []", nonTrivialStorage = "optional_string = []", hasDefault = "optional_int64_t_2 = []", nested = "optional_optional_int64_t = []", longSyntax = "optional_string_2 = []", hasUnit = "UnitProp = false", maybeUnit = "optional_unit_property = []" }
+attributes = { anAttr = "I32Attr?" }
+format = "(`anAttr` `=` $anAttr^)? (`simple` `=` $simple^)? (`simplei8` `=` $simplei8^)? (`simpleui8` `=` $simpleui8^)? (`nonTrivialStorage` `=` $nonTrivialStorage^)? (`hasDefault` `=` $hasDefault^)? (`nested` `=` $nested^)? (`longSyntax` `=` $longSyntax^)? (`hasUnit` $hasUnit^)? (`maybeUnit` `=` $maybeUnit^)? attr-dict"
+
+[op.with_properties]
+summary = ""
+class = "TestOpWithProperties"
+properties = { a = "I64Prop", c = "StringProp", flag = "BoolProp", array = "array_of_int64_t", array32 = "array_of_int32_t" }
+attributes = { b = "StrAttr" }
+format = "`a` `=` $a `,` `b` `=` $b `,` `c` `=` $c `,` `flag` `=` $flag `,` `array` `=` $array `,` `array32` `=` $array32 attr-dict"
+
+[op.with_properties_and_attr]
+summary = ""
+class = "TestOpWithPropertiesAndAttr"
+properties = { rhs = "int64_t" }
+attributes = { lhs = "I32Attr" }
+format = "$lhs prop-dict attr-dict"
+
+[op.with_properties_and_inferred_type]
+summary = ""
+class = "TestOpWithPropertiesAndInferredType"
+properties = { rhs = "int64_t" }
+attributes = { lhs = "I32Attr", packed = "UnitAttr?" }
+results = { result = "AnyType" }
+interfaces = ["InferTypeOpInterface"]
+format = "$lhs prop-dict attr-dict"
+
+[op.with_versioned_properties]
+summary = ""
+class = "TestOpWithVersionedProperties"
+properties = { prop = "VersionedProperties" }
+format = "custom<VersionedProperties>($prop) attr-dict"
+
+[op.with_wrapped_properties]
+summary = ""
+class = "TestOpWithWrappedProperties"
+properties = { prop = "MyStructProperty" }
+format = "prop-dict attr-dict"
+
+[op.with_wrapped_properties2]
+summary = ""
+class = "TestOpWithWrappedProperties2"
+properties = { prop = "MyStructProperty2" }
+format = "prop-dict attr-dict"
+
+[op.without_bounds]
+summary = ""
+class = "TestWithoutBoundsOp"
+results = { result = "InferIntRangeType" }
+traits = ["NoMemoryEffect"]
+interfaces = ["InferIntRangeInterface"]
+format = "attr-dict `:` type($result)"
+
+[op.wrapping_region]
+summary = "wrapping region operation"
+class = "WrappingRegionOp"
+results = { unnamed_0 = "AnyType*" }
+regions = { region = "1" }
+traits = ["SingleBlockImplicitTerminator(test.return)"]
+by_hand = ["syntax"]

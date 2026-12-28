@@ -1,9 +1,9 @@
 #!/bin/sh -ex
 # Everything that CI checks. Mend the format first with: cargo fmt; uv run ruff format
 cargo fmt --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --quiet
-cargo build --locked --release --quiet -p forklift-cli
+cargo build --locked --release --quiet -p forklift-cli --features mlir-test
 target/release/forklift lit tests/llvm
 target/release/forklift lit --failing tests/mlir/failing.txt tests/mlir
 uv run --locked ruff format --check

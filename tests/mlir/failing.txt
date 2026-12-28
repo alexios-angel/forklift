@@ -36,7 +36,6 @@ Bytecode/invalid/invalid-structure.mlir
 Bytecode/invalid/invalid-type-remapping.mlir
 Bytecode/invalid/invalid_attr_type_offset_section.mlir
 Bytecode/invalid/invalid_attr_type_section.mlir
-Bytecode/op_with_properties_deeply_nested_attr.mlir
 Bytecode/operand_segment_sizes.mlir
 Bytecode/resources.mlir
 Bytecode/resources_elision.mlir
@@ -128,7 +127,6 @@ Dialect/Builtin/Bytecode/builtin_fixed.mlir
 Dialect/Builtin/Bytecode/types.mlir
 Dialect/Builtin/canonicalize.mlir
 Dialect/ControlFlow/canonicalize.mlir
-Dialect/ControlFlow/ops.mlir
 Dialect/ControlFlow/value-bounds-op-interface-impl.mlir
 Dialect/Func/duplicate-function-elimination.mlir
 Dialect/LLVMIR/add-debuginfo-func-scope.mlir
@@ -223,10 +221,8 @@ IR/dense-resource-elements-attr.mlir
 IR/diagnostic-handler-filter.mlir
 IR/diagnostic-handler-metadata.mlir
 IR/diagnostic-handler-verify-regex.mlir
-IR/distinct-attr.mlir
 IR/dynamic.mlir
 IR/elements-attr-interface.mlir
-IR/enum-attr-invalid.mlir
 IR/enum-attr-roundtrip.mlir
 IR/file-metadata-resources.mlir
 IR/generic-block-visitors-interrupt.mlir
@@ -238,14 +234,10 @@ IR/greedy-pattern-rewrite-driver-top-down.mlir
 IR/invalid-custom-print-parse.mlir
 IR/invalid-file-metadata.mlir
 IR/invalid-func-op.mlir
-IR/invalid-module-op.mlir
-IR/invalid-properties.mlir
 IR/op-asm-interface.mlir
 IR/op-stats-json.mlir
 IR/op-stats.mlir
-IR/operand.mlir
 IR/operation-equality.mlir
-IR/pretty-attributes.mlir
 IR/pretty-region-args.mlir
 IR/pretty-resources-print.mlir
 IR/pretty_printed_region_op.mlir
@@ -263,7 +255,6 @@ IR/properties-bytecode-roundtrip.mlir
 IR/properties.mlir
 IR/recursive-type.mlir
 IR/region.mlir
-IR/result.mlir
 IR/test-branch-types-compatible.mlir
 IR/test-builtin-distinct-attrs.mlir
 IR/test-clone.mlir
@@ -276,7 +267,6 @@ IR/test-func-insert-result.mlir
 IR/test-func-set-type.mlir
 IR/test-manual-cpp-fold.mlir
 IR/test-matchers.mlir
-IR/test-op-property-predicates.mlir
 IR/test-pattern-logging-listener.mlir
 IR/test-region-branch-op-verifier.mlir
 IR/test-side-effects.mlir
@@ -286,7 +276,6 @@ IR/test-symbol-uses.mlir
 IR/test-take-body.mlir
 IR/test-verification-order.mlir
 IR/test-verifiers-attr.mlir
-IR/test-verifiers-op.mlir
 IR/test-walk-pattern-rewrite-driver.mlir
 IR/token-type.mlir
 IR/traits.mlir
@@ -548,5 +537,4 @@ mlir-reduce/reduction-tree/doc-example.mlir
 mlir-reduce/reduction-tree/invalid.mlir
 mlir-reduce/reduction-tree/reduction-tree.mlir
 mlir-reduce/reduction-tree/simple-test.mlir
-mlir-reduce/reduction-tree/single-function.mlir
 mlir-reduce/reduction-tree/trivially-dead.mlir

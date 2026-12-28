@@ -4,9 +4,9 @@ use std::io::{Read as _, Write as _};
 use std::ops::Range;
 
 use clap::{Args, ValueEnum};
-use forklift_all::dialects;
 use forklift_ir::Context;
 use forklift_ir::body::{Body, OpRef};
+use forklift_ir::dialect::Dialect;
 use forklift_ir::location::{Diagnostic, Loc, Severity};
 use forklift_ir::text::{PrintOptions, bytes_to_text, parse, parse_file, print_op, text_to_bytes};
 use forklift_ir::verify::verify;
@@ -132,6 +132,15 @@ impl Print {
     }
 }
 
+/// All dialects, and in a build for MLIR's own test files their `test` dialect too.
+fn dialects() -> Vec<Dialect> {
+    #[allow(unused_mut)] // Only the feature adds to it.
+    let mut all = forklift_all::dialects();
+    #[cfg(feature = "mlir-test")]
+    all.push(forklift_test::dialect());
+    all
+}
+
 /// Runs the tool. The result says whether all went well.
 pub fn run(config: &Config) -> Result<bool, String> {
     if config.show_dialects {
@@ -148,6 +157,7 @@ pub fn run(config: &Config) -> Result<bool, String> {
         name: if name == "-" { "<stdin>" } else { name },
         text: bytes_to_text(&bytes),
         print: config.print.options(),
+        dialects: dialects(),
     };
     let (output, good) = file.run();
     let failed = |error| format!("{TOOL}: can't write the output: {error}");
@@ -180,6 +190,8 @@ struct Tool<'a> {
     name: &'a str,
     text: String,
     print: PrintOptions,
+    /// They are read once, since a file can have hundreds of modules.
+    dialects: Vec<Dialect>,
 }
 
 impl Tool<'_> {
@@ -215,7 +227,7 @@ impl Tool<'_> {
     /// Does all there is to do for one module of the file.
     fn part(&self, at: Range<usize>, out: &mut String, expected: Option<&mut Expected>) -> bool {
         let show_ops = expected.is_none() && self.config.ops_in_errors;
-        let cx = Context::new(dialects())
+        let cx = Context::new(self.dialects.clone())
             .with_unregistered(self.config.allow_unregistered)
             .with_ops_in_errors(show_ops, self.print.clone());
         match self.module(&cx, at) {

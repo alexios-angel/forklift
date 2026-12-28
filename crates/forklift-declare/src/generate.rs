@@ -374,7 +374,8 @@ mod tests {
             let name = dir.file_name().to_string_lossy().replace("forklift-", "");
             let (from, to) = (format!("src/{name}.toml"), dir.path().join("src/ops.rs"));
             let Ok(declarations) = std::fs::read_to_string(dir.path().join(from)) else { continue };
-            let code = std::fs::read_to_string(&to).unwrap_or_default();
+            // The `test` dialect has none.
+            let Ok(code) = std::fs::read_to_string(&to) else { continue };
             let wanted = generate(&declarations).expect("right declarations");
             assert!(code == wanted, "{} is out of date: run import.sh", to.display());
             seen += 1;

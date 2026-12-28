@@ -466,6 +466,7 @@ Both tables are from one busy laptop, with the programs taking turns. Repeat the
 | `crates/forklift-func`, `-arith`, `-cf`, `-scf`, `-ub` | the dialects | [cf.toml](crates/forklift-cf/src/cf.toml), then [lib.rs](crates/forklift-cf/src/lib.rs) |
 | `crates/forklift-cli` | the command | [main.rs](crates/forklift-cli/src/main.rs) |
 | `crates/forklift-lit`, `-filecheck` | the test tools | [lit's lib.rs](crates/forklift-lit/src/lib.rs) |
+| `crates/forklift-test` | MLIR's `test` dialect, which its own test files use. Only a command built with `--features mlir-test` has it | [test.toml](crates/forklift-test/src/test.toml) |
 | `crates/forklift-declare` | makes the dialects' files from LLVM's. Only needed for a new release of LLVM | [main.rs](crates/forklift-declare/src/main.rs) |
 | `crates/forklift-python`, `python/forklift` | the Python package: handles in Rust, xDSL's API on top | [arena.rs](crates/forklift-python/src/arena.rs) |
 | `tests` | MLIR's test files, recordings of the real tools, and Python's tests | [test_module.py](tests/test_module.py) |

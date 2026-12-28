@@ -11,12 +11,17 @@ publish.workspace = true
 name = "forklift"
 path = "src/main.rs"
 
+[features]
+# MLIR's `test` dialect and test passes, to run MLIR's own test files
+mlir-test = ["dep:forklift-test"]
+
 [dependencies]
 clap.workspace = true
 forklift-all.workspace = true
 forklift-filecheck.workspace = true
 forklift-ir.workspace = true
 forklift-lit.workspace = true
+forklift-test = { workspace = true, optional = true }
 regex.workspace = true
 
 [lints]

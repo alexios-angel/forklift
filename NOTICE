@@ -38,6 +38,8 @@ Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm
   crates/forklift-lit/src/script.rs       llvm/utils/lit/lit/TestRunner.py, BooleanExpression.py
   crates/forklift-scf/src/*.rs            mlir/lib/Dialect/SCF/IR/SCF.cpp,
                                           mlir/lib/Dialect/Utils/StaticValueUtils.cpp
+  crates/forklift-test/src/test.toml      mlir/test/lib/Dialect/Test/*.td, turned into declarations
+                                          by forklift-declare
   crates/*/src/*.toml                     the .td file of the dialect in mlir/include/mlir,
                                           turned into declarations by forklift-declare
 
