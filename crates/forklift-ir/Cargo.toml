@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 hashbrown.workspace = true
+logos.workspace = true
 num-bigint.workspace = true
 rustc-hash.workspace = true
 rustc_apfloat.workspace = true

@@ -132,7 +132,7 @@ impl<'a> Reader<'a> {
     }
     /// Goes on reading at another place.
     pub(super) fn go_to(&mut self, at: usize) {
-        self.lexer.at = at;
+        self.lexer = Lexer::new(self.lexer.text, at);
         self.advance();
     }
     /// Whether the next token is this mark or word.

@@ -18,6 +18,9 @@ forklift-ir = { path = "crates/forklift-ir" }
 forklift-lit = { path = "crates/forklift-lit" }
 forklift-ub = { path = "crates/forklift-ub" }
 hashbrown = { version = "0.17", default-features = false, features = ["inline-more"] }
+# Without unsafe code, and with a loop: the other way calls a function for each letter, and a long
+# string could then use up the stack where calls at the end of a function aren't optimised away.
+logos = { version = "0.16.2", features = ["forbid_unsafe", "state_machine_codegen"] }
 memchr = "2"
 num-bigint = "0.4"
 proptest = "1.12"

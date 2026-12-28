@@ -1,37 +1,138 @@
 //! Cuts MLIR's text into tokens, by the rules of `mlir/lib/AsmParser/Lexer.cpp` in LLVM 23.1.4.
+//!
+//! The patterns below are all there is to the lexer: `logos` turns them into one state machine. The
+//! longest match wins, and a word in full wins over a pattern.
+
+use std::ops::Range;
+
+use logos::Logos;
 
 use super::bytes_to_text;
 
 /// What a token is.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Logos, Clone, Copy, PartialEq, Eq, Debug)]
+#[logos(lifetime = none)]
+#[logos(skip r"[ \t\n\r\x00]+")]
+#[logos(skip(r"//[^\n\r]*", allow_greedy = true))]
+#[logos(subpattern name = r"[A-Za-z_][A-Za-z0-9_$.]*")]
+// What comes after `%`, `^`, `#` and `!`.
+#[logos(subpattern label = r"([0-9]+|[A-Za-z$._-][A-Za-z0-9$._-]*)")]
+// A string without the quote that ends it.
+#[logos(subpattern string = r#""([^"\\\n\x0B\x0C]|\\["\\nt]|\\[0-9A-Fa-f][0-9A-Fa-f])*"#)]
 pub enum Kind {
     /// A name that isn't a keyword.
+    #[regex("(?&name)")]
     Word,
     /// A word that the grammar uses, such as `memref`.
+    #[token("affine_map")]
+    #[token("affine_set")]
+    #[token("array")]
+    #[token("attributes")]
+    #[token("bf16")]
+    #[token("ceildiv")]
+    #[token("complex")]
+    #[token("dense")]
+    #[token("dense_resource")]
+    #[token("distinct")]
+    #[token("f128")]
+    #[token("f16")]
+    #[token("f32")]
+    #[token("f4E2M1FN")]
+    #[token("f64")]
+    #[token("f6E2M3FN")]
+    #[token("f6E3M2FN")]
+    #[token("f80")]
+    #[token("f8E3M4")]
+    #[token("f8E4M3")]
+    #[token("f8E4M3B11FNUZ")]
+    #[token("f8E4M3FN")]
+    #[token("f8E4M3FNUZ")]
+    #[token("f8E5M2")]
+    #[token("f8E5M2FNUZ")]
+    #[token("f8E8M0FNU")]
+    #[token("false")]
+    #[token("floordiv")]
+    #[token("for")]
+    #[token("func")]
+    #[token("index")]
+    #[token("loc")]
+    #[token("max")]
+    #[token("memref")]
+    #[token("min")]
+    #[token("mod")]
+    #[token("none")]
+    #[token("offset")]
+    #[token("size")]
+    #[token("sparse")]
+    #[token("step")]
+    #[token("strided")]
+    #[token("symbol")]
+    #[token("tensor")]
+    #[token("tf32")]
+    #[token("to")]
+    #[token("token")]
+    #[token("true")]
+    #[token("tuple")]
+    #[token("type")]
+    #[token("unit")]
+    #[token("vector")]
     Keyword,
     /// `i32`, `si8` and `ui8`.
+    #[regex("[su]?i[0-9]+")]
     IntType,
     /// Digits, or `0x` and hexadecimal digits.
+    #[regex("[0-9]+")]
+    #[regex("0x[0-9A-Fa-f]+")]
     Integer,
     /// A number with a dot.
+    #[regex(r"[0-9]+\.[0-9]*([eE][+-]?[0-9]+)?")]
     Float,
     /// Text in quotes.
+    #[regex(r#"(?&string)""#)]
     String,
     /// `%name`
+    #[regex("%(?&label)")]
     Percent,
     /// `^name`
+    #[regex(r"\^(?&label)")]
     Caret,
     /// `#name`
+    #[regex("#(?&label)")]
     Hash,
     /// `!name`
+    #[regex("!(?&label)")]
     Exclamation,
     /// `@name` or `@"name"`
+    #[regex("@(?&name)")]
+    #[regex(r#"@(?&string)""#)]
     At,
-    /// Punctuation. [`Token::is`] tells which.
+    /// Punctuation. The text says which.
+    #[token("{-#", |_| "{-#")]
+    #[token("#-}", |_| "#-}")]
+    #[token("->", |_| "->")]
+    #[token("...", |_| "...")]
+    #[token(":", |_| ":")]
+    #[token(",", |_| ",")]
+    #[token("(", |_| "(")]
+    #[token(")", |_| ")")]
+    #[token("{", |_| "{")]
+    #[token("}", |_| "}")]
+    #[token("[", |_| "[")]
+    #[token("]", |_| "]")]
+    #[token("<", |_| "<")]
+    #[token(">", |_| ">")]
+    #[token("=", |_| "=")]
+    #[token("+", |_| "+")]
+    #[token("*", |_| "*")]
+    #[token("-", |_| "-")]
+    #[token("?", |_| "?")]
+    #[token("|", |_| "|")]
+    #[token("/", |_| "/")]
     Mark(&'static str),
     /// The end of the text.
     End,
     /// What isn't a token. The message is in [`Lexer::error`].
+    #[regex("@?(?&string)")]
     Error,
 }
 
@@ -46,226 +147,50 @@ pub struct Token {
     pub end: usize,
 }
 
-const KEYWORDS: &[&str] = &[
-    "affine_map",
-    "affine_set",
-    "array",
-    "attributes",
-    "bf16",
-    "ceildiv",
-    "complex",
-    "dense",
-    "dense_resource",
-    "distinct",
-    "f128",
-    "f16",
-    "f32",
-    "f4E2M1FN",
-    "f64",
-    "f6E2M3FN",
-    "f6E3M2FN",
-    "f80",
-    "f8E3M4",
-    "f8E4M3",
-    "f8E4M3B11FNUZ",
-    "f8E4M3FN",
-    "f8E4M3FNUZ",
-    "f8E5M2",
-    "f8E5M2FNUZ",
-    "f8E8M0FNU",
-    "false",
-    "floordiv",
-    "for",
-    "func",
-    "index",
-    "loc",
-    "max",
-    "memref",
-    "min",
-    "mod",
-    "none",
-    "offset",
-    "size",
-    "sparse",
-    "step",
-    "strided",
-    "symbol",
-    "tensor",
-    "tf32",
-    "to",
-    "token",
-    "true",
-    "tuple",
-    "type",
-    "unit",
-    "vector",
-];
-
 /// Goes through a text.
 pub(super) struct Lexer<'a> {
     pub(super) text: &'a str,
-    pub(super) at: usize,
+    tokens: logos::Lexer<'a, Kind>,
     /// The place and the message of the last [`Kind::Error`].
     pub(super) error: Option<(usize, &'static str)>,
 }
 
 impl<'a> Lexer<'a> {
+    /// Begins at a place in the text.
     pub(super) fn new(text: &'a str, at: usize) -> Self {
-        Self { text, at, error: None }
-    }
-    /// The byte at a distance from here, and 0 after the end.
-    fn peek(&self, ahead: usize) -> u8 {
-        self.text.as_bytes().get(self.at + ahead).copied().unwrap_or(0)
-    }
-    fn skip(&mut self, accept: impl Fn(u8) -> bool) {
-        while self.at < self.text.len() && accept(self.peek(0)) {
-            self.at += 1;
-        }
-    }
-    fn fail(&mut self, at: usize, message: &'static str) -> Kind {
-        self.error = Some((at, message));
-        Kind::Error
+        let mut tokens = Kind::lexer(text);
+        tokens.bump(at);
+        Self { text, tokens, error: None }
     }
     pub(super) fn next(&mut self) -> Token {
-        loop {
-            self.skip(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0));
-            if self.peek(0) != b'/' || self.peek(1) != b'/' {
-                break;
-            }
-            self.skip(|byte| byte != b'\n' && byte != b'\r');
-        }
-        let start = self.at;
-        let kind = if start == self.text.len() { Kind::End } else { self.token() };
-        Token { kind, start, end: self.at }
-    }
-    fn token(&mut self) -> Kind {
-        let start = self.at;
-        let first = self.peek(0);
-        self.at += 1;
-        let mark = |lexer: &mut Self, text: &'static str| {
-            lexer.at = start + text.len();
-            Kind::Mark(text)
+        let kind = match self.tokens.next() {
+            Some(kind) => kind.unwrap_or(Kind::Error),
+            None => Kind::End,
         };
-        match first {
-            b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.word(start),
-            b'0'..=b'9' => self.number(first),
-            b'"' => self.string(),
-            b'@' => self.symbol(),
-            b'#' if self.peek(0) == b'-' && self.peek(1) == b'}' => mark(self, "#-}"),
-            b'#' => self.prefixed(Kind::Hash, "invalid attribute name"),
-            b'%' => self.prefixed(Kind::Percent, "invalid SSA name"),
-            b'^' => self.prefixed(Kind::Caret, "invalid block name"),
-            b'!' => self.prefixed(Kind::Exclamation, "invalid type identifier"),
-            b'{' if self.peek(0) == b'-' && self.peek(1) == b'#' => mark(self, "{-#"),
-            b'-' if self.peek(0) == b'>' => mark(self, "->"),
-            b'.' if self.peek(0) == b'.' && self.peek(1) == b'.' => mark(self, "..."),
-            b'.' => self.fail(start + 1, "expected three consecutive dots for an ellipsis"),
-            b':' => mark(self, ":"),
-            b',' => mark(self, ","),
-            b'(' => mark(self, "("),
-            b')' => mark(self, ")"),
-            b'{' => mark(self, "{"),
-            b'}' => mark(self, "}"),
-            b'[' => mark(self, "["),
-            b']' => mark(self, "]"),
-            b'<' => mark(self, "<"),
-            b'>' => mark(self, ">"),
-            b'=' => mark(self, "="),
-            b'+' => mark(self, "+"),
-            b'*' => mark(self, "*"),
-            b'-' => mark(self, "-"),
-            b'?' => mark(self, "?"),
-            b'|' => mark(self, "|"),
-            b'/' => mark(self, "/"),
-            _ => {
-                // The whole character, so that the token can be cut out of the text.
-                self.skip(|byte| byte & 0xC0 == 0x80);
-                self.fail(start, "unexpected character")
-            }
+        let Range { start, end } = self.tokens.span();
+        if kind == Kind::Error {
+            self.error = Some(problem(self.text, start, end));
         }
+        Token { kind, start, end }
     }
-    fn name(&mut self) {
-        self.skip(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$' | b'.'));
-    }
-    fn word(&mut self, start: usize) -> Kind {
-        self.name();
-        let word = &self.text[start..self.at];
-        let digits = word.trim_start_matches(['s', 'u']).strip_prefix('i');
-        let is_int = digits.is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
-        if is_int && word.find('i') <= Some(1) {
-            Kind::IntType
-        } else if KEYWORDS.binary_search(&word).is_ok() {
-            Kind::Keyword
-        } else {
-            Kind::Word
+}
+
+/// What is wrong with a piece of the text that isn't a token, and where.
+fn problem(text: &str, start: usize, end: usize) -> (usize, &'static str) {
+    let piece = &text[start..];
+    let is_string = piece.strip_prefix('@').unwrap_or(piece).starts_with('"');
+    match piece.as_bytes()[0] {
+        _ if is_string && text[end..].starts_with('\\') => {
+            (end, "unknown escape in string literal")
         }
-    }
-    fn number(&mut self, first: u8) -> Kind {
-        if first == b'0' && self.peek(0) == b'x' {
-            // `0xi32` is a 0 and then a word.
-            if self.peek(1).is_ascii_hexdigit() {
-                self.at += 1;
-                self.skip(|byte| byte.is_ascii_hexdigit());
-            }
-            return Kind::Integer;
-        }
-        let digit = |byte: u8| byte.is_ascii_digit();
-        self.skip(digit);
-        if self.peek(0) != b'.' {
-            return Kind::Integer;
-        }
-        self.at += 1;
-        self.skip(digit);
-        let sign = usize::from(matches!(self.peek(1), b'+' | b'-'));
-        if matches!(self.peek(0), b'e' | b'E') && digit(self.peek(1 + sign)) {
-            self.at += 1 + sign;
-            self.skip(digit);
-        }
-        Kind::Float
-    }
-    fn prefixed(&mut self, kind: Kind, error: &'static str) -> Kind {
-        let mark = |byte: u8| matches!(byte, b'$' | b'.' | b'_' | b'-');
-        let first = self.peek(0);
-        if first.is_ascii_digit() {
-            self.skip(|byte| byte.is_ascii_digit());
-        } else if first.is_ascii_alphabetic() || mark(first) {
-            self.skip(|byte| byte.is_ascii_alphanumeric() || mark(byte));
-        } else {
-            return self.fail(self.at - 1, error);
-        }
-        kind
-    }
-    fn symbol(&mut self) -> Kind {
-        match self.peek(0) {
-            b'"' => {
-                self.at += 1;
-                if self.string() == Kind::Error { Kind::Error } else { Kind::At }
-            }
-            first if first.is_ascii_alphabetic() || first == b'_' => {
-                self.name();
-                Kind::At
-            }
-            _ => self.fail(self.at, "@ identifier expected to start with letter or '_'"),
-        }
-    }
-    /// Reads on after a quote.
-    fn string(&mut self) -> Kind {
-        loop {
-            self.skip(|byte| !matches!(byte, b'"' | b'\\' | b'\n' | 0x0B | 0x0C));
-            let at = self.at;
-            match self.peek(0) {
-                b'"' => {
-                    self.at += 1;
-                    return Kind::String;
-                }
-                b'\\' if matches!(self.peek(1), b'"' | b'\\' | b'n' | b't') => self.at += 2,
-                b'\\' if self.peek(1).is_ascii_hexdigit() && self.peek(2).is_ascii_hexdigit() => {
-                    self.at += 3;
-                }
-                b'\\' => return self.fail(at, "unknown escape in string literal"),
-                _ => return self.fail(at, "expected '\"' in string literal"),
-            }
-        }
+        _ if is_string => (end, "expected '\"' in string literal"),
+        b'@' => (start + 1, "@ identifier expected to start with letter or '_'"),
+        b'#' => (start, "invalid attribute name"),
+        b'%' => (start, "invalid SSA name"),
+        b'^' => (start, "invalid block name"),
+        b'!' => (start, "invalid type identifier"),
+        b'.' => (start + 1, "expected three consecutive dots for an ellipsis"),
+        _ => (start, "unexpected character"),
     }
 }
 
@@ -313,7 +238,6 @@ mod tests {
 
     #[test]
     fn tokens() {
-        assert!(KEYWORDS.is_sorted());
         assert_eq!(kinds("i32 si8 ui i si x i3x"), {
             let word = Kind::Word;
             [Kind::IntType, Kind::IntType, word, word, word, word, word]
@@ -327,6 +251,25 @@ mod tests {
         });
         assert_eq!(kinds("\"a\\zz\"")[0], Kind::Error);
         assert_eq!(kinds("é"), [Kind::Error]);
+    }
+
+    #[test]
+    fn errors() {
+        let error = |text: &str| {
+            let mut lexer = Lexer::new(text, 0);
+            while lexer.next().kind != Kind::Error {}
+            lexer.error.unwrap()
+        };
+        assert_eq!(error("a \"b\\z\""), (4, "unknown escape in string literal"));
+        assert_eq!(error("@\"b\n\""), (3, "expected '\"' in string literal"));
+        assert_eq!(error("\"b"), (2, "expected '\"' in string literal"));
+        assert_eq!(error("@@\""), (1, "@ identifier expected to start with letter or '_'"));
+        assert_eq!(error("a #"), (2, "invalid attribute name"));
+        assert_eq!(error("% a"), (0, "invalid SSA name"));
+        assert_eq!(error("^+"), (0, "invalid block name"));
+        assert_eq!(error("!"), (0, "invalid type identifier"));
+        assert_eq!(error(".."), (1, "expected three consecutive dots for an ellipsis"));
+        assert_eq!(error("é"), (0, "unexpected character"));
     }
 
     #[test]
