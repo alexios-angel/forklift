@@ -20,14 +20,25 @@ pub fn verify(cx: &Context, op: OpRef<'_>) -> Checked {
     verify_in(cx, op, op.parent())
 }
 
-/// Checks an operation when the one around it is known, which can be in another body.
-fn verify_in(cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked {
+/// Checks an operation and all in it when the one around it can be in another body.
+///
+/// # Errors
+/// As for [`verify`].
+pub fn verify_in(cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked {
     let check = Verifier { cx, body: op.body, start: op.id, around };
     check.op(op.id)?;
     if !op.regions().is_empty() {
         check.dominance(op.id, &Dominance::new(op.body, op.id))?;
     }
     Ok(())
+}
+
+/// Checks an operation, but not what is in it, nor what can only be known from that.
+///
+/// # Errors
+/// What is wrong with it.
+pub fn verify_alone(cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked {
+    Verifier { cx, body: op.body, start: op.id, around }.op_alone(op.id)
 }
 
 struct Verifier<'a> {
@@ -328,12 +339,18 @@ impl<'a> Verifier<'a> {
             return Ok(());
         }
         for op in body.block_ops(block) {
-            let reaches = |value| dominance.value_reaches(self.cx, body, value, op);
+            let reaches =
+                |value| self.is_loose(value) || dominance.value_reaches(self.cx, body, value, op);
             if let Some(number) = body.operands(op).position(|value| !reaches(value)) {
                 return Err(self.not_dominated(op, number));
             }
         }
         Ok(())
+    }
+    /// Whether a value comes from something that is in no region yet. It has no place to compare then.
+    /// In a module or function that is an error all the same, because it is a value from outside.
+    fn is_loose(&self, value: ValueId) -> bool {
+        self.body.home(value).and_then(|block| self.body.region_of(block)).is_none()
     }
     fn not_dominated(&self, op: OpId, number: usize) -> Box<Diagnostic> {
         let body = self.body;

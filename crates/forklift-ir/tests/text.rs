@@ -93,6 +93,20 @@ fn names_that_a_body_keeps_are_printed() {
 }
 
 #[test]
+fn a_value_of_an_operation_in_no_block_is_only_right_outside_a_module() {
+    let cx = context();
+    let text = "%0 = \"a.b\"() : () -> i1\n\"a.c\"() ({\n  \"a.d\"(%0) : (i1) -> ()\n}) : () -> ()";
+    let mut body = read(&cx, text).unwrap();
+    let block = body.entry(body.regions(body.root())[0]).unwrap();
+    let [maker, user] = body.block_ops(block).collect::<Vec<_>>()[..] else { panic!("two") };
+    body.detach(maker);
+    let error = verify(&cx, body.op(body.root())).unwrap_err();
+    assert!(error.message.ends_with("using value defined outside the region"), "{error:?}");
+    body.detach(user);
+    assert!(verify(&cx, body.op(user)).is_ok(), "neither has a place yet");
+}
+
+#[test]
 fn errors_name_the_place() {
     let cases = [
         ("\"a.b\"(", "t:1:6: error: expected ')' to end operand list"),
