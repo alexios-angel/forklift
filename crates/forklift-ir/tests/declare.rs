@@ -53,6 +53,12 @@ format = "(`<` $level^ `>`)?"
 [attr.note]
 params = { a = "int(64)?", b = "int(64)" }
 format = "`<` (`a` $a^ `,`)? $b `>`"
+[attr.spot]
+params = { x = "int(64)", y = "int(64)?" }
+format = "`<` struct(params) `>`"
+[attr.pair]
+params = { a = "int(64)", b = "int(64)", c = "int(64)" }
+format = "`<` struct($a, $b) `,` $c `>`"
 [attr_constraint.Quiet]
 summary = "how quiet"
 is = "is(toy.quiet)"
@@ -154,7 +160,10 @@ fn read(text: &str, generic: bool) -> Result<String, String> {
     let cx = Context::new(vec![load(DIALECT).unwrap()]);
     let all = format!("%0:2 = \"toy.call\"() {{name = \"x\"}} : () -> (i32, i32)\n{text}\n");
     let source = cx.add_source("t", &all);
-    let shown = |error: &Diagnostic| error.render(&cx).lines().next().unwrap_or("").to_owned();
+    let shown = |error: &Diagnostic| {
+        let text = error.render(&cx);
+        text.lines().filter(|line| line.contains(": error: ")).collect::<Vec<_>>().join("\n")
+    };
     let body = parse(&cx, source, 0..all.len()).map_err(|errors| shown(&errors[0]))?;
     verify(&cx, body.op(body.root())).map_err(|error| shown(&error))?;
     let options = PrintOptions { generic, ..PrintOptions::default() };
@@ -194,6 +203,8 @@ fn formats_come_back() {
         "toy.hush #toy.quiet {b}",
         // MLIR decides on the space after a group as if the group weren't there.
         "toy.maybe empty {a = #toy.note<4>, b = #toy.note<a 3,4>}",
+        "toy.maybe empty {a = #toy.spot<x = 1, y = 2>, b = #toy.spot<x = 3>}",
+        "toy.maybe empty {a = #toy.pair<a = 1, b = 2, 3>}",
         "toy.hold {\n  toy.jump ^bb1 or ^bb2, ^bb2\n^bb1:  // pred: ^bb0\n  toy.jump ^bb2\n\
          ^bb2:  // 3 preds: ^bb0, ^bb0, ^bb1\n  toy.end\n}",
     ];
@@ -212,7 +223,7 @@ fn defaults_are_filled_in() {
 }
 
 /// What is wrong, and the error.
-const ERRORS: [(&str, &str); 24] = [
+const ERRORS: [(&str, &str); 29] = [
     ("toy.add %0#0 : i32", "2:13: error: expected ','"),
     (
         "%1 = toy.add %0#0, %0#1 : f32",
@@ -234,6 +245,23 @@ const ERRORS: [(&str, &str); 24] = [
         "2:32: error: expected one of [very small, large] for how big, got: tiny",
     ),
     ("toy.maybe empty {a = #toy.size<1>}", "2:32: error: expected keyword for how big"),
+    (
+        "toy.maybe empty {a = #toy.spot<>}",
+        "2:32: error: expected valid keyword\nt:2:32: error: expected a parameter name in struct",
+    ),
+    (
+        "toy.maybe empty {a = #toy.spot<z = 1>}",
+        "2:36: error: duplicate or unknown struct parameter name: z",
+    ),
+    (
+        "toy.maybe empty {a = #toy.spot<x = 1, x = 1>}",
+        "2:43: error: duplicate or unknown struct parameter name: x",
+    ),
+    (
+        "toy.maybe empty {a = #toy.spot<y = 1>}",
+        "2:37: error: struct is missing required parameter: x",
+    ),
+    ("toy.maybe empty {a = #toy.pair<b = 1>}", "2:37: error: expected ','"),
     (
         "toy.hold {\n  toy.jump ^c\n^b:\n  toy.jump ^c\n^c:\n  toy.end\n}",
         "3:3: error: 'toy.jump' op successor #0 ('on') failed to verify constraint: the \

@@ -231,37 +231,21 @@ impl Reader<'_> {
         self.sees_attr() || self.sees_word() || matches!(self.token.kind, Kind::Integer)
     }
     fn struct_params(&mut self, parts: &[Element], reading: &mut Reading<'_>) -> Checked {
-        let is_optional = parts.iter().all(|part| reading.is_optional(part));
-        if is_optional && !self.sees_word() {
+        let optional = parts.iter().filter(|part| reading.is_optional(part)).count();
+        if optional == parts.len() && !self.sees_word() {
             return Ok(());
         }
         let mut seen = vec![false; parts.len()];
         loop {
-            let at = self.place();
-            let Some(name) = self.accept_word() else {
-                return self.refuse("expected a parameter name in struct");
-            };
-            let is_named = |part: &Element| {
-                subject(part).is_some_and(|param| reading.slots[param].name == name)
-            };
-            let member = parts.iter().position(is_named).filter(|&member| !seen[member]);
-            self.literal("=")?;
-            let Some(member) = member else {
-                let message = format!("duplicate or unknown struct parameter name: {name}");
-                return self.refuse_at(at, message);
-            };
-            seen[member] = true;
-            let bracketed =
-                member + 1 != parts.len() && is_open_list(&parts[member], reading.slots);
-            if bracketed {
-                self.literal("[")?;
-            }
-            self.param_element(&parts[member], reading)?;
-            if bracketed {
-                self.literal("]")?;
-            }
-            if !self.accept(",") {
+            let part = self.struct_part(parts, &seen, reading)?;
+            seen[part] = true;
+            // If none can be left out, a comma after the last one belongs to what follows.
+            let is_done = if optional == 0 { !seen.contains(&false) } else { !self.accept(",") };
+            if is_done {
                 break;
+            }
+            if optional == 0 {
+                self.literal(",")?;
             }
         }
         let missing =
@@ -273,6 +257,35 @@ impl Reader<'_> {
                 self.refuse(format!("struct is missing required parameter: {name}"))
             }
         }
+    }
+    /// Reads `name = value`, and tells which part it was.
+    fn struct_part(
+        &mut self,
+        parts: &[Element],
+        seen: &[bool],
+        reading: &mut Reading<'_>,
+    ) -> Checked<usize> {
+        let at = self.place();
+        let Some(name) = self.accept_word() else {
+            let no_name = "expected a parameter name in struct".to_owned();
+            let no_word = self.refuse("expected valid keyword");
+            return no_word.map_err(|error| self.also_refuse(error, at, no_name));
+        };
+        self.literal("=")?;
+        let is_named =
+            |part: &Element| subject(part).is_some_and(|param| reading.slots[param].name == name);
+        let Some(part) = parts.iter().position(is_named).filter(|&part| !seen[part]) else {
+            return self.refuse(format!("duplicate or unknown struct parameter name: {name}"));
+        };
+        let bracketed = part + 1 != parts.len() && is_open_list(&parts[part], reading.slots);
+        if bracketed {
+            self.literal("[")?;
+        }
+        self.param_element(&parts[part], reading)?;
+        if bracketed {
+            self.literal("]")?;
+        }
+        Ok(part)
     }
     fn param(&mut self, at: usize, reading: &mut Reading<'_>) -> Checked {
         let slot = &reading.slots[at];
