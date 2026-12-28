@@ -360,6 +360,15 @@ impl<'a> Printer<'a> {
     pub fn attr(&mut self, attr: Attr) {
         self.attr_with(attr, TypeSuffix::Write);
     }
+    /// Writes the short name of an attribute, such as `#map`, if it has one. Tells whether it has.
+    pub fn attr_name(&mut self, attr: Attr) -> bool {
+        // On the first way through nobody knows yet, so it is noted that the text wants one.
+        if self.is_collecting() {
+            self.attr(attr);
+            return true;
+        }
+        self.alias_of(attr)
+    }
     /// Writes an attribute with or without its type.
     pub fn attr_with(&mut self, attr: Attr, suffix: TypeSuffix) {
         if self.collector.is_some() {

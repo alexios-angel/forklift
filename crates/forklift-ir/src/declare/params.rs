@@ -369,7 +369,11 @@ impl Reader<'_> {
         // A number of 64 bits without a sign wraps around.
         self.integer_in(i64::MIN.into()..=u64::MAX.into()).map(|value| value as i64)
     }
-    pub(crate) fn integer_in(&mut self, range: RangeInclusive<i128>) -> Checked<i128> {
+    /// Reads a number, which has to be in a range.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn integer_in(&mut self, range: RangeInclusive<i128>) -> Checked<i128> {
         let at = self.place();
         // MLIR reads `true` as a number of one bit, which is -1 where numbers have a sign.
         let one = if range.contains(&-1) { -1 } else { 1 };

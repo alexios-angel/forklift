@@ -1125,6 +1125,16 @@ impl<'a> Reader<'a> {
             None => self.fail_at(token.start, "integer constant out of range for attribute"),
         }
     }
+    /// Reads a float of a kind: `1.5`, `-2.0`, or its bits as `0x7FC00000`.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn float_of(&mut self, kind: FloatKind) -> Checked<Float> {
+        let negative = self.accept("-");
+        let value = self.float_from_token(self.token, kind, negative)?;
+        self.advance();
+        Ok(value)
+    }
     /// The number that a token of a list is, as a float of a kind.
     pub(super) fn float_from_token(
         &self,
