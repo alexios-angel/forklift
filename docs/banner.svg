@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" role="img" aria-labelledby="title">
+  <title id="title">Forklift: reads, checks, changes and writes MLIR, without LLVM</title>
+  <!-- A forklift lifts a crate of code from one level of a shelf to another. Its fork goes up and down. -->
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a0f1f"/>
+      <stop offset="1" stop-color="#2a1a2e"/>
+    </linearGradient>
+    <linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="80" y1="100" x2="660" y2="220">
+      <stop offset="0" stop-color="#ffe066"/>
+      <stop offset="0.55" stop-color="#ffb020"/>
+      <stop offset="1" stop-color="#ff7a45"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd23f"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <radialGradient id="lamp">
+      <stop offset="0" stop-color="#ffb020" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ffb020" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.045"/>
+    </pattern>
+    <pattern id="stripes" width="28" height="28" patternUnits="userSpaceOnUse" patternTransform="skewX(-45)">
+      <rect width="14" height="28" fill="#ffc21a"/>
+      <rect x="14" width="14" height="28" fill="#1c1917"/>
+    </pattern>
+    <clipPath id="card"><rect width="1280" height="360" rx="24"/></clipPath>
+  </defs>
+  <style>
+    .code { font: 600 19px ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+    .fork { animation: lift 9s ease-in-out infinite; }
+    .lamp { animation: blink 1.5s ease-in-out infinite; }
+    @keyframes lift { 0%, 12% { transform: translateY(0) } 38%, 62% { transform: translateY(-188px) }
+                      88%, 100% { transform: translateY(0) } }
+    @keyframes blink { 0%, 100% { opacity: 0.25 } 50% { opacity: 1 } }
+    @media (prefers-reduced-motion: reduce) {
+      .fork, .lamp { animation: none } .fork { transform: translateY(-94px) }
+    }
+  </style>
+  <g clip-path="url(#card)">
+    <rect width="1280" height="360" fill="url(#night)"/>
+    <rect width="1280" height="360" fill="url(#grid)"/>
+    <rect y="346" width="1280" height="14" fill="url(#stripes)" opacity="0.85"/>
+  </g>
+
+  <text class="code" x="80" y="66" fill="#ffd23f" font-weight="400">MLIR in pure Rust, with Python on top</text>
+  <g fill="none" stroke="url(#paint)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M90 210V104H141M90 156H132"/>
+    <rect x="178" y="104" width="58" height="106" rx="29"/>
+    <path d="M273 210V104H303A28 28 0 0 1 303 160H273M303 160L331 210"/>
+    <path d="M368 210V104M423 104L372 158M391 141L426 210"/>
+    <path d="M463 104V210H509"/>
+    <path d="M546 104V210"/>
+    <path d="M590 210V104H641M590 156H632"/>
+    <path d="M672 104H734M703 104V210"/>
+  </g>
+  <text x="80" y="270" fill="#e2e8f0" font-size="25"
+        font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        >Reads, checks, changes and writes compiler code.</text>
+  <text x="80" y="304" fill="#94a3b8" font-size="21"
+        font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        >No LLVM to build. No C++ to wait for.</text>
+
+  <!-- The shelf -->
+  <g fill="none" stroke="#5b6b86" stroke-width="7" stroke-linecap="round">
+    <path d="M1088 52V344M1232 52V344"/>
+    <path d="M1088 98H1232M1088 181H1232M1088 264H1232" stroke="#ff7a45"/>
+  </g>
+  <g stroke="#0a0f1f" stroke-opacity="0.35" stroke-width="2">
+    <rect x="1104" y="54" width="112" height="40" rx="6" fill="#5eead4"/>
+    <rect x="1104" y="137" width="112" height="40" rx="6" fill="#818cf8"/>
+    <rect x="1104" y="220" width="112" height="40" rx="6" fill="#f472b6"/>
+  </g>
+  <g class="code" fill="#0a0f1f" text-anchor="middle">
+    <text x="1160" y="81">scf.for</text>
+    <text x="1160" y="164">cf.br</text>
+    <text x="1160" y="247">llvm.br</text>
+  </g>
+
+  <!-- The fork with its crate -->
+  <g class="fork">
+    <path d="M968 246V290H1072" fill="none" stroke="#cbd5e1" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M986 279H1066M994 279V286M1026 279V286M1058 279V286" stroke="#b08150" stroke-width="6" stroke-linecap="round"/>
+    <rect x="984" y="232" width="84" height="43" rx="5" fill="#f8fafc" stroke="#0a0f1f" stroke-opacity="0.35" stroke-width="2"/>
+    <text class="code" x="1026" y="260" text-anchor="middle" fill="#0a0f1f">my.op</text>
+  </g>
+
+  <!-- The forklift -->
+  <path d="M953 44V326M965 44V326M953 48H965" fill="none" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+  <circle class="lamp" cx="862" cy="158" r="30" fill="url(#lamp)"/>
+  <rect x="853" y="156" width="18" height="12" rx="5" fill="#ffb020"/>
+  <path d="M824 262V176Q824 168 832 168H900Q906 168 909 174L940 262" fill="none" stroke="#475569" stroke-width="8" stroke-linecap="round"/>
+  <path d="M790 322V246Q790 236 800 236H846L858 262H940Q950 262 950 272V322Z" fill="url(#body)"/>
+  <path d="M790 288H950" stroke="#0a0f1f" stroke-opacity="0.25" stroke-width="4"/>
+  <circle cx="876" cy="196" r="13" fill="#e2e8f0"/>
+  <path d="M876 214V254M876 224L914 238M926 262L916 230" fill="none" stroke="#e2e8f0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#0f172a" stroke="#cbd5e1" stroke-width="6">
+    <circle cx="826" cy="322" r="21"/>
+    <circle cx="918" cy="322" r="21"/>
+  </g>
+</svg>

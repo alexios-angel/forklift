@@ -65,3 +65,16 @@ fn says_what_mlir_says() {
         assert_eq!(opt(&folder, &[name, "--mlir-print-op-generic"])[0], read("generic"));
     }
 }
+
+/// The README shows a text with a mistake, and twice what the real tool says about it.
+#[test]
+fn says_what_the_readme_shows() {
+    let readme = include_str!("../../../README.md");
+    let (_, puzzle) = readme.split_once("Spot the difference\n").unwrap();
+    let mut blocks = puzzle.split("```").skip(1).step_by(2);
+    let text = blocks.next().unwrap().strip_prefix("mlir\n").unwrap();
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::write(folder.join("bigger.mlir"), text).unwrap();
+    let said = format!("text\n{}", opt(folder, &["bigger.mlir"])[1]);
+    assert_eq!([blocks.next(), blocks.next()], [Some(&*said); 2]);
+}

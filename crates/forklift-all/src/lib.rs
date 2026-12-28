@@ -7,3 +7,8 @@ use forklift_ir::dialect::Dialect;
 pub fn dialects() -> Vec<Dialect> {
     vec![forklift_cf::dialect(), forklift_func::dialect(), forklift_ub::dialect()]
 }
+
+/// Runs the examples in Rust that the README has.
+#[doc = include_str!("../../../README.md")]
+#[cfg(doctest)]
+pub struct Readme;

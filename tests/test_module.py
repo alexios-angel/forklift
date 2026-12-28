@@ -145,7 +145,9 @@ def test_names_and_blocks_come_back():
 
 def test_the_examples_in_the_readme(capsys):
     readme = (Path(__file__).parent.parent / "README.md").read_text()
-    examples = re.findall("```python\n(.*?)```\n(?:\n```mlir\n(.*?)```)?", readme, re.DOTALL)
+    # What an example prints stands below it.
+    example = "```python\n(.*?)```\n(?:[^`#]*```(?:mlir|text)\n(.*?)```)?"
+    examples = re.findall(example, readme, re.DOTALL)
     assert examples
     for example, output in examples:
         exec(example, {})
