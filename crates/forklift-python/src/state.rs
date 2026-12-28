@@ -19,6 +19,7 @@ use pyo3::types::{PyBytes, PyType};
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 use crate::gil::Gil;
+use crate::places::Plan;
 
 static CONTEXT: LazyLock<Context> = LazyLock::new(|| {
     let context = Context::new(forklift_all::dialects()).with_unregistered(true);
@@ -37,6 +38,9 @@ struct Known {
     ops: FxHashMap<OpName, Py<PyType>>,
     /// The kinds of operation that Python code checks too.
     checked: FxHashSet<OpName>,
+    /// What constructors have to know, by the address of the class. The class is kept too, so that no
+    /// other one can get its address.
+    plans: FxHashMap<usize, (Py<PyType>, Arc<Plan>)>,
     /// By the number of a declaration, for types and for attributes.
     type_classes: FxHashMap<u32, Py<PyType>>,
     attr_classes: FxHashMap<u32, Py<PyType>>,
@@ -53,6 +57,7 @@ static KNOWN: Gil<Known> = Gil::new(Known {
     attrs: FxHashMap::with_hasher(FxBuildHasher),
     ops: FxHashMap::with_hasher(FxBuildHasher),
     checked: FxHashSet::with_hasher(FxBuildHasher),
+    plans: FxHashMap::with_hasher(FxBuildHasher),
     type_classes: FxHashMap::with_hasher(FxBuildHasher),
     attr_classes: FxHashMap::with_hasher(FxBuildHasher),
 });
@@ -97,6 +102,18 @@ pub fn set_op_class(py: Python<'_>, name: OpName, class: Py<PyType>, checks: boo
         known.ops.insert(name, class)
     };
     drop(old);
+}
+/// What the constructor of a class has to know. The class is asked once.
+pub fn plan(class: &Bound<'_, PyType>) -> PyResult<Arc<Plan>> {
+    let (py, address) = (class.py(), class.as_ptr() as usize);
+    if let Some((_, plan)) = KNOWN.borrow(py).plans.get(&address) {
+        return Ok(Arc::clone(plan));
+    }
+    let plan = Arc::new(Plan::of(class)?);
+    let known = (class.clone().unbind(), Arc::clone(&plan));
+    let old = KNOWN.borrow_mut(py).plans.insert(address, known);
+    drop(old);
+    Ok(plan)
 }
 /// Which kinds of operation Python code checks too.
 pub fn checked_in_python(py: Python<'_>) -> FxHashSet<OpName> {

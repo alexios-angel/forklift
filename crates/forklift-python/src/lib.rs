@@ -16,6 +16,7 @@ mod gil;
 mod names;
 mod operation;
 mod parser;
+mod places;
 mod region;
 mod state;
 mod text;
@@ -56,6 +57,8 @@ mod _native {
     use super::operation::{Operation, bare_kind, declare_operation, rust_kind};
     #[pymodule_export]
     use super::parser::TextReader;
+    #[pymodule_export]
+    use super::places::{AttributeField, PartField, Places};
     #[pymodule_export]
     use super::region::Region;
     #[pymodule_export]

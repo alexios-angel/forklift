@@ -109,16 +109,10 @@ pub struct AttributeMap {
 
 impl AttributeMap {
     fn numbers(&self, py: Python<'_>) -> PyResult<Attr> {
-        self.op.get().home.read(py, |body, id| match self.properties {
-            true => body.properties(id).unwrap_or(Attr::EMPTY),
-            false => body.attrs(id),
-        })
+        self.op.get().attrs(py, self.properties)
     }
     fn write(&self, py: Python<'_>, new: Attr) -> PyResult<()> {
-        self.op.get().home.write(py, |body, id| match self.properties {
-            true => body.set_properties(id, Some(new).filter(|&all| all != Attr::EMPTY)),
-            false => body.set_attrs(id, new),
-        })
+        self.op.get().set_attrs(py, self.properties, new)
     }
     /// What it holds now, as Python's own dictionary.
     fn dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
@@ -169,19 +163,13 @@ impl AttributeMap {
     }
     fn __setitem__(&self, py: Python<'_>, name: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
         let (name, value) = (cx().str(name), read_attr(value)?);
-        let mut entries = cx().entries(self.numbers(py)?).to_vec();
-        entries.retain(|entry| entry.0 != name);
-        entries.push((name, value));
-        self.write(py, cx().dict(entries))
+        self.op.get().set_attr(py, self.properties, name, Some(value)).map(drop)
     }
     fn __delitem__(&self, py: Python<'_>, name: String) -> PyResult<()> {
-        let mut entries = cx().entries(self.numbers(py)?).to_vec();
-        let before = entries.len();
-        entries.retain(|entry| cx().text(entry.0) != name);
-        if entries.len() == before {
-            return Err(PyKeyError::new_err(name));
+        match self.op.get().set_attr(py, self.properties, cx().str(&name), None)? {
+            true => Ok(()),
+            false => Err(PyKeyError::new_err(name)),
         }
-        self.write(py, cx().dict(entries))
     }
     fn __iter__<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyIterator>> {
         self.dict(py)?.try_iter()

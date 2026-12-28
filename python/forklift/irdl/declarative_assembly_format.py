@@ -16,6 +16,7 @@ from typing import Any, ClassVar, Literal, cast
 
 from typing_extensions import TypeVar
 
+from forklift._native import PartField
 from forklift.dialects.builtin import (
     AnyFloat,
     BytesAttr,
@@ -34,7 +35,6 @@ from forklift.ir import (
     TypedAttribute,
 )
 from forklift.irdl import (
-    BaseAccessor,
     IRDLOperation,
     IRDLOperationInvT,
     OpDef,
@@ -824,7 +824,7 @@ class OperandsOrResultDirective(TypeableDirective, ABC):
 
         for i, (name, _) in enumerate(get_construct_defs(op_def, construct)):
             accessor = op_type.__dict__[name]
-            assert isinstance(accessor, BaseAccessor)
+            assert isinstance(accessor, PartField)
             res = accessor.index(set_to)
             if res is None:
                 res = ()

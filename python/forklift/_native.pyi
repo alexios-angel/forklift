@@ -10,7 +10,7 @@ from collections.abc import (
     Sequence,
     ValuesView,
 )
-from typing import Generic, Self, TypeAlias, final, overload
+from typing import Any, Generic, NoReturn, Self, TypeAlias, final, overload
 
 from typing_extensions import TypeVar
 
@@ -23,6 +23,8 @@ from forklift.utils.exceptions import ParseError
 _Used = TypeVar(
     "_Used", bound=ir.Block | SSAValue, covariant=True, default=ir.Block | SSAValue[ir.Attribute]
 )
+
+_T = TypeVar("_T")
 
 # Gives a value or a block its name.
 _GiveName: TypeAlias = Callable[[SSAValue | ir.Block], str]
@@ -44,8 +46,33 @@ def declare_attribute(cls: type[ir.Attribute], dialect: str, name: str, is_type:
 
 # ---- Operations, blocks and regions -------------------------------------------------------------
 
+class Places:
+    def __new__(cls, part: str, counts: Sequence[str], sizes: tuple[str, bool] | None) -> Self: ...
+
+class PartField:
+    def __new__(cls, places: Places, place: int) -> Self: ...
+    def __get__(self, op: ir.Operation | None, cls: type | None = None) -> Any: ...  # noqa: ANN401 - what the class says
+    def __set__(self, op: ir.Operation, value: object) -> NoReturn: ...
+    def index(self, row: Sequence[_T]) -> _T | Sequence[_T] | None: ...
+
+class AttributeField:
+    def __new__(
+        cls, name: str, *, is_property: bool, is_optional: bool, default: ir.Attribute | None
+    ) -> Self: ...
+    def __get__(self, op: ir.Operation | None, cls: type | None = None) -> Any: ...  # noqa: ANN401 - as above
+    def __set__(self, op: ir.Operation, value: ir.Attribute | None) -> None: ...
+
 class Operation:
     def __new__(cls, *args: object, **kwargs: object) -> Self: ...
+    def _build(
+        self,
+        operands: object,
+        result_types: object,
+        properties: object,
+        attributes: object,
+        successors: object,
+        regions: object,
+    ) -> bool: ...
     def _make(
         self,
         kind: int,

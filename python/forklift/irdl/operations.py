@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from abc import ABC
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
@@ -13,7 +13,6 @@ from typing import (
     ClassVar,
     Generic,
     Literal,
-    NoReturn,
     Self,
     TypeAlias,
     assert_never,
@@ -91,50 +90,28 @@ class IRDLOperation(ir.Operation):
             | None
         ) = None,
     ):
-        if operands is None:
-            operands = []
-        if result_types is None:
-            result_types = []
-        if properties is None:
-            properties = {}
-        if attributes is None:
-            attributes = {}
-        if successors is None:
-            successors = []
-        if regions is None:
-            regions = []
+        if self._build(operands, result_types, properties, attributes, successors, regions):
+            return
+        # Something about it isn't as usual. This says what is wrong, or finds out what it means.
         irdl_op_init(
             self,
             type(self).get_irdl_definition(),
-            operands=operands,
-            result_types=result_types,
-            properties=properties,
-            attributes=attributes,
-            successors=successors,
-            regions=regions,
+            operands=operands or (),
+            result_types=result_types or (),
+            properties=properties or {},
+            attributes=attributes or {},
+            successors=successors or (),
+            regions=regions or (),
         )
 
-    def __post_init__(self):
-        op_def = self.get_irdl_definition()
-        # Fill in default properties
-        for prop_name, prop_def in op_def.properties.items():
-            if (
-                prop_name not in self.properties
-                and not isinstance(prop_def, OptionalDef)
-                and prop_def.default_value is not None
-            ):
-                self.properties[prop_name] = prop_def.default_value
-
-        # Fill in default attributes
-        for attr_name, attr_def in op_def.attributes.items():
-            if (
-                attr_name not in self.attributes
-                and not isinstance(attr_def, OptionalDef)
-                and attr_def.default_value is not None
-            ):
-                self.attributes[attr_name] = attr_def.default_value
-
-        return super().__post_init__()
+    @classmethod
+    def _plan(
+        cls,
+    ) -> tuple[int, _native.Places, _native.Places, _native.Places, _native.Places]:
+        """Tell Rust what the constructor has to know."""
+        op_def = cls.get_irdl_definition()
+        operands, results, regions, successors = (_places(op_def, of) for of in VarIRConstruct)
+        return cls._kind(), operands, results, regions, successors
 
     @classmethod
     def _declare(cls) -> int:
@@ -1698,336 +1675,39 @@ def irdl_op_init(
     )
 
 
-_Construct = TypeVar("_Construct")
-
-
-@dataclass(frozen=True)
-class BaseAccessor(ABC):
-    """
-    Base class for accessor objects for retrieving operands, results, regions, and successors.
-    """
-
-    construct: VarIRConstruct
-    """The construct type we are accessing."""
-    idx: int
-    """
-    Index of this accessor.
-    i.e. the number of accessors of this construct type appearing before this one.
-    """
-
-    @abstractmethod
-    def index(self, args: Sequence[_Construct]) -> _Construct | Sequence[_Construct] | None:
-        """Index the sequence of all operands/results/etc., returning the correct elements/slice."""
-        ...
-
-    def __get__(self, obj: ir.Operation, objtype=None) -> Any:
-        args = get_op_constructs(obj, self.construct)
-        return self.index(args)
-
-    def __set__(self, instance, value) -> NoReturn:
-        """
-        Writing to a named Operation construct is unsupported.
-        It is recommended to create a new operation instead."""
-        raise NotImplementedError(
-            "Cannot write to named operands, regions, results, or successors."
-        )
-
-
-@dataclass(frozen=True)
-class BeforeVariadicSingleAccessor(BaseAccessor):
-    """
-    Access a non-variadic construct which appears before any variadic arguments.
-    """
-
-    def index(self, args: Sequence[_Construct]) -> _Construct:
-        return args[self.idx]
-
-
-@dataclass(frozen=True)
-class AfterVariadicSingleAccessor(BaseAccessor):
-    """
-    Access a non-variadic construct which appears after any variadic arguments.
-    """
-
-    num_defs: int
-    """Number of accessors for this construct type."""
-
-    def index(self, args: Sequence[_Construct]) -> _Construct:
-        return args[-self.num_defs + self.idx]
-
-
-@dataclass(frozen=True)
-class SameOptionalAccessor(BaseAccessor):
-    """
-    Access an optional construct when all variadic arguments have the same size.
-    This occurs when the appropriate same-size option is set
-    or there is a single variadic.
-
-    In this case either all variadics contain 1 element or no elements.
-    """
-
-    num_defs: int
-    """Number of accessors for this construct type."""
-
-    def index(self, args: Sequence[_Construct]) -> _Construct | None:
-        if len(args) == self.num_defs:
-            return args[self.idx]
-        return None
-
-
-@dataclass(frozen=True)
-class UniqueVariadicAccessor(BaseAccessor):
-    """
-    Access a variadic construct in the case where it is the only variadic.
-    """
-
-    num_defs: int
-    """Number of accessors for this construct type."""
-
-    def index(self, args: Sequence[_Construct]) -> Sequence[_Construct]:
-        return args[self.idx : self.idx + len(args) - self.num_defs + 1]
-
-
-@dataclass(frozen=True)
-class SameVariadicBaseAccessor(BaseAccessor, ABC):
-    num_defs: int
-    """Number of accessors for this construct type."""
-    num_variadics: int
-    """Number of variadic accessors for this construct type."""
-    variadics_encountered: int
-    """Number of variadic accessors for this construct type which appear before this one."""
-
-
-@dataclass(frozen=True)
-class SameVariadicAccessor(SameVariadicBaseAccessor):
-    """
-    Access a variadic construct in the case where all variadics have the same size.
-
-    The size of the variadic is calculated by subtracting the number of non-variadic
-    arguments from the total number of arguments, and dividing the result by the
-    number of variadic arguments.
-    """
-
-    def index(self, args: Sequence[_Construct]) -> Sequence[_Construct]:
-        variadic_diff = (len(args) - self.num_defs) // self.num_variadics
-        start = self.idx + self.variadics_encountered * variadic_diff
-        end = start + 1 + variadic_diff
-        return args[start:end]
-
-
-@dataclass(frozen=True)
-class SameVariadicSingleAccessor(SameVariadicBaseAccessor):
-    """
-    Access a non-variadic construct in the case where all variadics have the same size.
-    """
-
-    def index(self, args: Sequence[_Construct]) -> _Construct:
-        variadic_diff = (len(args) - self.num_defs) // self.num_variadics
-        start = self.idx + self.variadics_encountered * variadic_diff
-        return args[start]
-
-
-@dataclass(frozen=True)
-class BaseAttrAccessor(ABC):
-    """
-    Base class for accessors in the case where there is a "segment size" attribute.
-    """
-
-    construct: VarIRConstruct
-    """The construct type we are accessing."""
-    idx: int
-    """
-    Index of this accessor.
-    i.e. the number of accessors of this construct type appearing before this one.
-    """
-    option: AttrSizedSegments
-    """
-    The option used to declare variadic sizes are obtained from an attribute.
-    """
-
-    @abstractmethod
-    def index(self, values: tuple[int, ...], args: Sequence[Any]) -> Any:
-        """
-        Index the sequence of all operands/results/etc., returning the correct elements/slice.
-        The `values` argument contains the integer values of the "segment size" attribute.
-        """
-        ...
-
-    def __get__(self, obj: ir.Operation, objtype=None):
-        attr = self.option.container(obj)[self.option.attribute_name]
-        args = get_op_constructs(obj, self.construct)
-        return self.index(attr.get_values(), args)  # pyright: ignore[reportUnknownMemberType,reportAttributeAccessIssue,reportUnknownArgumentType]
-
-    def __set__(self, instance, value) -> NoReturn:
-        """
-        Writing to a named Operation construct is unsupported.
-        It is recommended to create a new operation instead."""
-        raise NotImplementedError(
-            "Cannot write to named operands, regions, results, or successors."
-        )
-
-
-@dataclass(frozen=True)
-class SingleAttrAccessor(BaseAttrAccessor):
-    """
-    Access a non-variadic construct when there is a "segment size" attribute.
-    """
-
-    def index(self, values: tuple[int, ...], args: Sequence[Any]) -> Any:
-        return args[sum(values[: self.idx])]
-
-
-@dataclass(frozen=True)
-class VariadicAttrAccessor(BaseAttrAccessor):
-    """
-    Access a variadic construct when there is a "segment size" attribute.
-    """
-
-    def index(self, values: tuple[int, ...], args: Sequence[Any]) -> Any:
-        start = sum(values[: self.idx])
-        return args[start : start + values[self.idx]]
-
-
-@dataclass(frozen=True)
-class OptionalAttrAccessor(BaseAttrAccessor):
-    """
-    Access an optional construct when there is a "segment size" attribute.
-    """
-
-    def index(self, values: tuple[int, ...], args: Sequence[Any]) -> Any:
-        if values[self.idx]:
-            return args[sum(values[: self.idx])]
-        return None
+def _places(op_def: OpDef, construct: VarIRConstruct) -> _native.Places:
+    """Tell Rust how many operands, say, belong to each name that a class has for them."""
+    counts = [
+        "optional"
+        if isinstance(d, OptionalDef)
+        else "many"
+        if isinstance(d, VariadicDef)
+        else "one"
+        for _, d in get_construct_defs(op_def, construct)
+    ]
+    segments = get_attr_size_option(construct)
+    options = [option for option in op_def.options if isinstance(option, segments)]
+    sizes = (options[0].attribute_name, options[0].as_property) if options else None
+    return _native.Places(get_construct_name(construct), counts, sizes)
 
 
 def irdl_op_arg_definition(
     new_attrs: dict[str, Any], construct: VarIRConstruct, op_def: OpDef
 ) -> None:
     defs = get_construct_defs(op_def, construct)
-
-    if any(isinstance(o, get_same_variadic_size_option(construct)) for o in op_def.options):
-        num_variadics = sum(isinstance(d, VariadicDef) for _, d in defs)
-        variadics_encountered = 0
-        num_defs = len(defs)
-
-        for arg_idx, (arg_name, arg_def) in enumerate(defs):
-            if isinstance(arg_def, VariadicDef):
-                if isinstance(arg_def, OptionalDef):
-                    new_attrs[arg_name] = SameOptionalAccessor(construct, arg_idx, num_defs)
-                else:
-                    new_attrs[arg_name] = SameVariadicAccessor(
-                        construct,
-                        arg_idx,
-                        num_defs,
-                        num_variadics,
-                        variadics_encountered,
-                    )
-                variadics_encountered += 1
-            else:
-                new_attrs[arg_name] = SameVariadicSingleAccessor(
-                    construct, arg_idx, num_defs, num_variadics, variadics_encountered
-                )
-        return
-    if (
-        option := next(
-            (o for o in op_def.options if isinstance(o, get_attr_size_option(construct))),
-            None,
+    variadics_option = get_multiple_variadic_options(construct)
+    has_option = any(isinstance(o, tuple(variadics_option)) for o in op_def.options)
+    if sum(isinstance(d, VariadicDef) for _, d in defs) > 1 and not has_option:
+        names = list(option.__name__ for option in variadics_option)
+        names, last_name = names[:-1], names[-1]
+        raise PyRDLOpDefinitionError(
+            f"Operation {op_def.name} defines more than two variadic "
+            f"{get_construct_name(construct)}s, but do not define any of "
+            f"{', '.join(names)} or {last_name} PyRDL options."
         )
-    ) is not None:
-        for arg_idx, (arg_name, arg_def) in enumerate(defs):
-            if isinstance(arg_def, OptionalDef):
-                new_attrs[arg_name] = OptionalAttrAccessor(construct, arg_idx, option)
-            elif isinstance(arg_def, VariadicDef):
-                new_attrs[arg_name] = VariadicAttrAccessor(construct, arg_idx, option)
-            else:
-                new_attrs[arg_name] = SingleAttrAccessor(construct, arg_idx, option)
-        return
-
-    before_variadic = True
-    num_defs = len(defs)
-
-    for arg_idx, (arg_name, arg_def) in enumerate(defs):
-        if before_variadic:
-            if isinstance(arg_def, VariadicDef):
-                before_variadic = False
-                if isinstance(arg_def, OptionalDef):
-                    new_attrs[arg_name] = SameOptionalAccessor(construct, arg_idx, num_defs)
-                else:
-                    new_attrs[arg_name] = UniqueVariadicAccessor(construct, arg_idx, num_defs)
-            else:
-                new_attrs[arg_name] = BeforeVariadicSingleAccessor(construct, arg_idx)
-        else:
-            if isinstance(arg_def, VariadicDef):
-                # We've hit a second variadic
-                variadics_option = get_multiple_variadic_options(construct)
-                names = list(option.__name__ for option in variadics_option)
-                names, last_name = names[:-1], names[-1]
-                raise PyRDLOpDefinitionError(
-                    f"Operation {op_def.name} defines more than two variadic "
-                    f"{get_construct_name(construct)}s, but do not define any of "
-                    f"{', '.join(names)} or {last_name} PyRDL options."
-                )
-            new_attrs[arg_name] = AfterVariadicSingleAccessor(construct, arg_idx, num_defs)
-
-
-@dataclass(frozen=True)
-class OptionalAttributeAccessor:
-    """Accessor for an optional operation attribute."""
-
-    attribute_name: str
-    default_value: ir.Attribute | None
-
-    def __get__(self, obj: IRDLOperation, objtype=None):
-        return obj.attributes.get(self.attribute_name, self.default_value)
-
-    def __set__(self, obj: IRDLOperation, value):
-        if value is None:
-            obj.attributes.pop(self.attribute_name, None)
-        else:
-            obj.attributes[self.attribute_name] = value
-
-
-@dataclass(frozen=True)
-class AttributeAccessor:
-    """Accessor for an operation attribute."""
-
-    attribute_name: str
-
-    def __get__(self, obj: IRDLOperation, objtype=None):
-        return obj.attributes[self.attribute_name]
-
-    def __set__(self, obj: IRDLOperation, value):
-        obj.attributes[self.attribute_name] = value
-
-
-@dataclass(frozen=True)
-class OptionalPropertyAccessor:
-    """Accessor for an optional operation property."""
-
-    property_name: str
-    default_value: ir.Attribute | None
-
-    def __get__(self, obj: IRDLOperation, objtype=None):
-        return obj.properties.get(self.property_name, self.default_value)
-
-    def __set__(self, obj: IRDLOperation, value):
-        if value is None:
-            obj.properties.pop(self.property_name, None)
-        else:
-            obj.properties[self.property_name] = value
-
-
-@dataclass(frozen=True)
-class PropertyAccessor:
-    """Accessor for an operation property."""
-
-    property_name: str
-
-    def __get__(self, obj: IRDLOperation, objtype=None):
-        return obj.properties[self.property_name]
-
-    def __set__(self, obj: IRDLOperation, value):
-        obj.properties[self.property_name] = value
+    places = _places(op_def, construct)
+    for arg_idx, (arg_name, _) in enumerate(defs):
+        new_attrs[arg_name] = _native.PartField(places, arg_idx)
 
 
 def get_accessors_from_op_def(op_def: OpDef, custom_verify: Any | None) -> dict[str, Any]:
@@ -2046,26 +1726,15 @@ def get_accessors_from_op_def(op_def: OpDef, custom_verify: Any | None) -> dict[
     # Add successor access fields
     irdl_op_arg_definition(new_attrs, VarIRConstruct.SUCCESSOR, op_def)
 
-    for accessor_name, (
-        attribute_name,
-        attribute_type,
-    ) in op_def.accessor_names.items():
-        if attribute_type == "attribute":
-            attr_def = op_def.attributes[attribute_name]
-            if isinstance(attr_def, OptAttributeDef):
-                new_attrs[accessor_name] = OptionalAttributeAccessor(
-                    attribute_name, op_def.attributes[attribute_name].default_value
-                )
-            else:
-                new_attrs[accessor_name] = AttributeAccessor(attribute_name)
-        else:
-            prop_def = op_def.properties[attribute_name]
-            if isinstance(prop_def, OptPropertyDef):
-                new_attrs[accessor_name] = OptionalPropertyAccessor(
-                    attribute_name, op_def.properties[attribute_name].default_value
-                )
-            else:
-                new_attrs[accessor_name] = PropertyAccessor(attribute_name)
+    for accessor_name, (attribute_name, attribute_type) in op_def.accessor_names.items():
+        is_property = attribute_type == "property"
+        attr_def = (op_def.properties if is_property else op_def.attributes)[attribute_name]
+        new_attrs[accessor_name] = _native.AttributeField(
+            attribute_name,
+            is_property=is_property,
+            is_optional=isinstance(attr_def, OptionalDef),
+            default=attr_def.default_value,
+        )
 
     # If the traits are already defined then this is a no-op, as the new attrs are
     # passed after the existing attrs, otherwise this sets an empty OpTraits.

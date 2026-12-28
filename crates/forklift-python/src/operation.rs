@@ -10,7 +10,7 @@ use forklift_ir::verify::{verify_alone, verify_in};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyMapping, PyTuple, PyType};
-use pyo3::{PyTraverseError, PyVisit};
+use pyo3::{PyClass, PyTraverseError, PyVisit, intern};
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 use std::iter;
@@ -23,10 +23,11 @@ use crate::attribute::{read_attr, read_type, show_attr, show_type};
 use crate::block::{Block, used_from_outside, uses_erased};
 use crate::copy::{Copying, copy_op, open_op};
 use crate::parser::read_with;
+use crate::places::Plan;
 use crate::region::Region;
 use crate::state::{self, FromPython, cx, verify_error};
 use crate::text::Style;
-use crate::value::read_value;
+use crate::value::{SSAValue, read_value};
 use crate::views::{AttributeMap, OpOperands};
 use crate::writer::{write_all, write_part, write_with};
 
@@ -242,6 +243,34 @@ impl Operation {
         let Some(inner) = seen_from(py, &arena, (inside, owner))? else { return Ok(false) };
         arena.get().read(py, |body| body.encloses(this, inner))
     }
+    /// Its properties or all other attributes, as a dictionary.
+    pub fn attrs(&self, py: Python<'_>, properties: bool) -> PyResult<Attr> {
+        self.home.read(py, |body, id| match properties {
+            true => body.properties(id).unwrap_or(Attr::EMPTY),
+            false => body.attrs(id),
+        })
+    }
+    pub fn set_attrs(&self, py: Python<'_>, properties: bool, new: Attr) -> PyResult<()> {
+        self.home.write(py, |body, id| match properties {
+            true => body.set_properties(id, Some(new).filter(|&all| all != Attr::EMPTY)),
+            false => body.set_attrs(id, new),
+        })
+    }
+    /// Sets one of them or takes it away, and says whether there was one.
+    pub fn set_attr(
+        &self,
+        py: Python<'_>,
+        properties: bool,
+        name: Str,
+        value: Option<Attr>,
+    ) -> PyResult<bool> {
+        let old = cx().entries(self.attrs(py, properties)?);
+        let others = old.iter().filter(|entry| entry.0 != name).copied();
+        let new: Vec<_> = others.chain(value.map(|value| (name, value))).collect();
+        let had_one = new.len() - usize::from(value.is_some()) < old.len();
+        self.set_attrs(py, properties, cx().dict(new))?;
+        Ok(had_one)
+    }
     /// Puts the operation, which is in no block, together with what is in another arena, and gives its
     /// number there. A function goes with its own arena.
     pub fn bring(&self, py: Python<'_>, to: &Py<Arena>) -> PyResult<OpId> {
@@ -281,8 +310,112 @@ fn ids<I: Row, H: std::ops::Deref<Target = Py<I::Handle>>, C: FromIterator<I>>(
     handles.into_iter().map(|handle| Ok(I::home(handle.get()).get(py)?.1)).collect()
 }
 
-fn read_types(types: &Bound<'_, PyAny>) -> PyResult<SmallVec<[Type; 2]>> {
+fn read_types(types: &Bound<'_, PyAny>) -> PyResult<SmallVec<[Type; 4]>> {
     types.try_iter()?.map(|ty| read_type(&ty?)).collect()
+}
+
+/// What an operation is made of.
+struct Parts {
+    kind: OpName,
+    loc: Loc,
+    operands: SmallVec<[Py<SSAValue>; 4]>,
+    result_types: SmallVec<[Type; 4]>,
+    properties: Vec<(Str, Attr)>,
+    attributes: Vec<(Str, Attr)>,
+    successors: SmallVec<[Py<Block>; 4]>,
+    regions: SmallVec<[Py<Region>; 4]>,
+}
+
+impl Parts {
+    /// Finds the arena that they all go to. Nothing can fail after this.
+    fn join(&self, py: Python<'_>) -> PyResult<Py<Arena>> {
+        let mut together = Together(None);
+        for value in &self.operands {
+            together.add(py, &value.get().home)?;
+        }
+        for block in &self.successors {
+            together.add(py, &block.get().home)?;
+        }
+        for region in &self.regions {
+            region.get().ensure_detached(py)?;
+            together.add(py, &region.get().home)?;
+        }
+        together.arena(py)
+    }
+    /// Makes the operation that a new object stands for.
+    fn make(mut self, op: &Bound<'_, Operation>) -> PyResult<()> {
+        let py = op.py();
+        // What it lacks stands for the same as in a text.
+        cx().add_defaults(self.kind, &mut self.properties, &mut self.attributes);
+        let arena = self.join(py)?;
+        let mut state = OpState::new(self.kind, self.loc);
+        state.operands = ids(py, &self.operands)?;
+        state.successors = ids(py, &self.successors)?;
+        state.regions = ids(py, &self.regions)?;
+        state.results = self.result_types.into_iter().collect();
+        state.properties = Some(cx().dict(self.properties)).filter(|&all| all != Attr::EMPTY);
+        state.attrs = Some(cx().dict(self.attributes));
+        let id = arena.get().write(py, |body| body.create(state))?;
+        op.get().home.set(py, arena.clone_ref(py), id);
+        Arena::keep(&arena, py, id, op.as_unbound());
+        Ok(())
+    }
+}
+
+/// What a constructor is given for the parts of an operation.
+struct Given<'py> {
+    operands: Option<Bound<'py, PyAny>>,
+    result_types: Option<Bound<'py, PyAny>>,
+    properties: Option<Bound<'py, PyAny>>,
+    attributes: Option<Bound<'py, PyAny>>,
+    successors: Option<Bound<'py, PyAny>>,
+    regions: Option<Bound<'py, PyAny>>,
+}
+
+impl Given<'_> {
+    /// Finds out which parts these are, or gives up if something about it isn't as usual.
+    fn parts(&self, plan: &Plan) -> Option<Parts> {
+        let (operands, result_types) = (self.operands.as_ref(), self.result_types.as_ref());
+        let (successors, regions) = (self.successors.as_ref(), self.regions.as_ref());
+        let operands = plan.operands.get().in_one_row(operands, |one| read_value(one).ok())?;
+        let results = plan.results.get().in_one_row(result_types, |one| read_type(one).ok())?;
+        let regions = plan.regions.get().in_one_row(regions, handle)?;
+        let successors = plan.successors.get().in_one_row(successors, handle)?;
+        let given = |attrs: &Option<_>| attrs.as_ref().map_or_else(|| Some(Vec::new()), read_some);
+        let (mut properties, mut attributes) = (given(&self.properties)?, given(&self.attributes)?);
+        for (places, sizes) in [
+            (&plan.operands, &operands.1),
+            (&plan.results, &results.1),
+            (&plan.regions, &regions.1),
+            (&plan.successors, &successors.1),
+        ] {
+            places.get().add_sizes(sizes, &mut properties, &mut attributes);
+        }
+        Some(Parts {
+            kind: plan.kind,
+            loc: Loc::UNKNOWN,
+            operands: operands.0,
+            result_types: results.0,
+            properties,
+            attributes,
+            successors: successors.0,
+            regions: regions.0,
+        })
+    }
+}
+
+/// The handle that an object is.
+fn handle<H: PyClass>(given: &Bound<'_, PyAny>) -> Option<Py<H>> {
+    Some(given.cast::<H>().ok()?.clone().unbind())
+}
+
+/// The attributes in a dictionary, without those that are `None`.
+fn read_some(given: &Bound<'_, PyAny>) -> Option<Vec<(Str, Attr)>> {
+    let there = given.cast::<PyDict>().ok()?.iter().filter(|(_, value)| !value.is_none());
+    let read = |(name, value): (Bound<'_, PyAny>, Bound<'_, PyAny>)| {
+        Some((cx().str(name.extract().ok()?), read_attr(&value).ok()?))
+    };
+    there.map(read).collect()
 }
 
 /// A dictionary attribute from a mapping of names to attributes.
@@ -340,36 +473,35 @@ impl Operation {
         successors: Vec<Py<Block>>,
         regions: Vec<Py<Region>>,
     ) -> PyResult<()> {
-        let py = slf.py();
-        let operands = operands.iter().map(read_value).collect::<PyResult<Vec<_>>>()?;
-        let kind = cx().op_numbered(kind).ok_or_else(state::unknown_number)?;
-        let (mut properties, mut attributes) =
-            (read_entries(properties)?, read_entries(attributes)?);
-        // What it lacks stands for the same as in a text.
-        cx().add_defaults(kind, &mut properties, &mut attributes);
-        let mut state = OpState::new(kind, read_loc(location)?);
-        state.results = read_types(result_types)?;
-        state.properties = Some(cx().dict(properties)).filter(|&all| all != Attr::EMPTY);
-        state.attrs = Some(cx().dict(attributes));
-        let mut together = Together(None);
-        for value in &operands {
-            together.add(py, &value.get().home)?;
-        }
-        for block in &successors {
-            together.add(py, &block.get().home)?;
-        }
-        for region in &regions {
-            region.get().ensure_detached(py)?;
-            together.add(py, &region.get().home)?;
-        }
-        let arena = together.arena(py)?;
-        state.operands = ids(py, &operands)?;
-        state.successors = ids(py, &successors)?;
-        state.regions = ids(py, &regions)?;
-        let id = arena.get().write(py, |body| body.create(state))?;
-        slf.get().home.set(py, arena.clone_ref(py), id);
-        Arena::keep(&arena, py, id, slf.as_unbound());
-        Ok(())
+        let parts = Parts {
+            kind: cx().op_numbered(kind).ok_or_else(state::unknown_number)?,
+            loc: read_loc(location)?,
+            operands: operands.iter().map(read_value).collect::<PyResult<_>>()?,
+            result_types: read_types(result_types)?,
+            properties: read_entries(properties)?,
+            attributes: read_entries(attributes)?,
+            successors: successors.into(),
+            regions: regions.into(),
+        };
+        parts.make(slf)
+    }
+    /// Makes the operation from what the constructor of its class is given for each place, if that is
+    /// as usual. Otherwise nothing has changed, and Python has to find out what it means.
+    #[pyo3(name = "_build")]
+    fn build(
+        slf: &Bound<'_, Self>,
+        operands: Option<Bound<'_, PyAny>>,
+        result_types: Option<Bound<'_, PyAny>>,
+        properties: Option<Bound<'_, PyAny>>,
+        attributes: Option<Bound<'_, PyAny>>,
+        successors: Option<Bound<'_, PyAny>>,
+        regions: Option<Bound<'_, PyAny>>,
+    ) -> PyResult<bool> {
+        let given = Given { operands, result_types, properties, attributes, successors, regions };
+        let Some(parts) = given.parts(&*state::plan(&slf.get_type())?) else { return Ok(false) };
+        parts.make(slf)?;
+        slf.call_method0(intern!(slf.py(), "__post_init__"))?;
+        Ok(true)
     }
 
     /// The full name of its kind, also for one without a declaration.
@@ -446,13 +578,11 @@ impl Operation {
     }
     #[setter(properties)]
     fn replace_properties(&self, py: Python<'_>, new: &Bound<'_, PyAny>) -> PyResult<()> {
-        let new = Some(read_dict(new)?).filter(|&all| all != Attr::EMPTY);
-        self.home.write(py, |body, id| body.set_properties(id, new))
+        self.set_attrs(py, true, read_dict(new)?)
     }
     #[setter(attributes)]
     fn replace_attributes(&self, py: Python<'_>, new: &Bound<'_, PyAny>) -> PyResult<()> {
-        let new = read_dict(new)?;
-        self.home.write(py, |body, id| body.set_attrs(id, new))
+        self.set_attrs(py, false, read_dict(new)?)
     }
     /// Where it came from.
     #[getter]
