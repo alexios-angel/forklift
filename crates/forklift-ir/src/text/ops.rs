@@ -145,6 +145,18 @@ impl OpenBody {
 /// The names before an operation, and how many results each stands for.
 type GivenNames<'a> = SmallVec<[(Operand<'a>, u64); 1]>;
 
+/// How much was half read at some moment: see [`OpReader::mark`].
+pub struct Mark<'a> {
+    bodies: usize,
+    names: usize,
+    regions: usize,
+    blocks: usize,
+    dialects: usize,
+    own_syntax_of: Option<&'a str>,
+    current: Option<(OpName, Loc)>,
+    given: GivenNames<'a>,
+}
+
 /// Reads operations. A dialect's own syntax for them is read through it too.
 pub struct OpReader<'a> {
     /// Reads all that isn't about operations.
@@ -226,15 +238,30 @@ impl<'a> OpReader<'a> {
         reader.open_scope(true);
         reader
     }
-    /// Goes back to where nothing is half read, after an error.
-    pub fn give_up(&mut self) {
-        self.bodies.truncate(1);
-        self.names.truncate(1);
-        self.names().regions.truncate(1);
-        self.blocks.truncate(1);
-        self.default_dialects.truncate(1);
-        self.current = None;
-        self.given.clear();
+    /// How much is half read now.
+    #[must_use]
+    pub fn mark(&self) -> Mark<'a> {
+        Mark {
+            bodies: self.bodies.len(),
+            names: self.names.len(),
+            regions: self.names.last().map_or(0, |names| names.regions.len()),
+            blocks: self.blocks.len(),
+            dialects: self.default_dialects.len(),
+            own_syntax_of: self.text.own_syntax_of,
+            current: self.current,
+            given: self.given.clone(),
+        }
+    }
+    /// Goes back to where only so much was half read, after an error.
+    pub fn give_up(&mut self, to: Mark<'a>) {
+        self.bodies.truncate(to.bodies);
+        self.names.truncate(to.names);
+        self.names().regions.truncate(to.regions);
+        self.blocks.truncate(to.blocks);
+        self.default_dialects.truncate(to.dialects);
+        self.text.own_syntax_of = to.own_syntax_of;
+        self.current = to.current;
+        self.given = to.given;
     }
     fn cx(&self) -> &'a Context {
         self.text.cx

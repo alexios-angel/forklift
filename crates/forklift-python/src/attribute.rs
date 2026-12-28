@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
-use forklift_ir::affine::{AffineExpr, AffineMap, AffineOp};
+use forklift_ir::affine::{AffineExpr, AffineMap, AffineOp, IntegerSet};
 use forklift_ir::data::{Attr, AttrData, Location, Params, Sign, Str, Type, TypeData};
 use forklift_ir::dialect::ParamDef;
 use forklift_ir::float::{Float, FloatKind};
@@ -17,9 +17,11 @@ use forklift_ir::text::{bytes_to_text, parse_attr};
 use num_bigint::BigInt;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyList, PyMapping, PyTuple, PyType};
+use pyo3::types::{IntoPyDict, PyBytes, PyDict, PyList, PyMapping, PyTuple, PyType};
 
-use crate::state::{self, FromPython, Names, cx, keep_raised, known_attr, known_type, remember};
+use crate::state::{
+    self, FromPython, Names, cx, keep_raised, known_attr, known_type, read_for, remember,
+};
 
 static BUILTIN: FromPython = FromPython::new("forklift.dialects", "builtin");
 static AFFINE: FromPython = FromPython::new("forklift.ir", "affine");
@@ -44,6 +46,11 @@ impl Attribute {
     }
     fn __str__(slf: &Bound<'_, Self>) -> PyResult<String> {
         Ok(cx().show_attr(read_attr(slf.as_any())?))
+    }
+    /// Its text without its type.
+    #[pyo3(name = "_text_without_type")]
+    fn text_without_type(slf: &Bound<'_, Self>) -> PyResult<String> {
+        Ok(cx().show_attr_without_type(read_attr(slf.as_any())?))
     }
     /// Two attributes of one class are equal if Rust keeps them as one.
     fn __eq__(slf: &Bound<'_, Self>, other: &Bound<'_, PyAny>) -> PyResult<bool> {
@@ -152,7 +159,7 @@ fn params_from_text(
     names: Names,
     text: &str,
 ) -> PyResult<Params> {
-    let attr = read_attr(&READ.get(py)?.call1((class, names, text))?)?;
+    let attr = read_attr(&READ.get(py)?.call1((class, read_for(py), names, text))?)?;
     let ty = cx().as_type(attr).map(|ty| cx().type_data(ty));
     match (ty, cx().attr_data(attr)) {
         (Some(TypeData::Dialect { params, .. }), _) | (_, AttrData::Dialect { params, .. }) => {
@@ -500,6 +507,7 @@ fn attr_object(py: Python<'_>, attr: Attr) -> PyResult<Option<Bound<'_, PyAny>>>
             make(py, "SymbolRefAttr", (text(root), nested))?
         }
         AttrData::Map(map) => make(py, "AffineMapAttr", (affine_map(py, map)?,))?,
+        AttrData::Set(set) => make(py, "AffineSetAttr", (affine_set(py, set)?,))?,
         AttrData::Location(location) => return location_object(py, location),
         _ => return number_object(py, attr),
     }))
@@ -607,6 +615,19 @@ fn affine_map<'py>(py: Python<'py>, map: &AffineMap) -> PyResult<Bound<'py, PyAn
     let results = map.results.iter().map(|one| affine_expr(py, one));
     let results = PyTuple::new(py, results.collect::<PyResult<Vec<_>>>()?)?;
     AFFINE.get(py)?.getattr("AffineMap")?.call1((map.dims, map.symbols, results))
+}
+
+/// The object for a set, whose constraints all compare something with zero.
+fn affine_set<'py>(py: Python<'py>, set: &IntegerSet) -> PyResult<Bound<'py, PyAny>> {
+    let class = |name| AFFINE.get(py)?.getattr(name);
+    let as_it_is = [("canonicalize", false)].into_py_dict(py)?;
+    let one = |(expr, equal): &(AffineExpr, bool)| {
+        let kind = class("AffineConstraintKind")?.getattr(if *equal { "eq" } else { "ge" })?;
+        let sides = (affine_expr(py, expr)?, affine_expr(py, &AffineExpr::Constant(0))?);
+        class("AffineConstraintExpr")?.call((kind, sides.0, sides.1), Some(&as_it_is))
+    };
+    let constraints = set.constraints.iter().map(one).collect::<PyResult<Vec<_>>>()?;
+    class("AffineSet")?.call1((set.dims, set.symbols, PyTuple::new(py, constraints)?))
 }
 
 fn affine_expr<'py>(py: Python<'py>, expr: &AffineExpr) -> PyResult<Bound<'py, PyAny>> {

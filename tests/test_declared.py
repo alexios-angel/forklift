@@ -19,7 +19,6 @@ from forklift.irdl import (
 )
 from forklift.parser import Parser
 from forklift.traits import IsTerminator, Pure
-from forklift.utils.exceptions import PyRDLOpDefinitionError
 
 
 @irdl_attr_definition
@@ -151,13 +150,3 @@ def test_two_classes_can_have_one_name():
     assert Other(3) != Mark(3) and Other(3) == Other(3)
     assert type(TestOp(attributes={"a": Other(3)}).attributes["a"]) is Other
     assert type(TestOp(attributes={"a": Mark(3)}).attributes["a"]) is Mark
-
-
-def test_a_syntax_of_its_own_is_refused():
-    class Fancy(IRDLOperation):
-        name = "shop.fancy"
-
-        assembly_format = "attr-dict"
-
-    with pytest.raises(PyRDLOpDefinitionError, match="Fancy: a syntax of its own isn't supported"):
-        irdl_op_definition(Fancy)

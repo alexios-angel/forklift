@@ -13,16 +13,23 @@ from collections.abc import Callable, Collection, Generator, Iterable, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from enum import Enum
-from typing import NamedTuple, NoReturn, TypeVar
+from functools import cached_property
+from typing import NoReturn, TypeVar
 
 from forklift import _native
 from forklift.context import Context
 from forklift.dialects.builtin import (
+    DYNAMIC_INDEX,
+    DenseIntOrFPElementsAttr,
     DictionaryAttr,
+    FloatAttr,
     FunctionType,
+    IndexType,
+    IntegerAttr,
     LocationAttr,
     ModuleOp,
     StringAttr,
+    UnitAttr,
 )
 from forklift.ir import (
     Attribute,
@@ -34,27 +41,22 @@ from forklift.ir import (
     SSAValue,
     TypeAttribute,
 )
+from forklift.ir.affine import AffineMap, AffineSet
+from forklift.utils.exceptions import MultipleSpansParseError, ParseError, VerifyException
+from forklift.utils.lexer import Input, Position, Source, Span
 from forklift.utils.str_enum import StrEnum
 
-__all__ = ["AttrParser", "Parser", "Span", "UnresolvedOperand"]
+__all__ = ["AttrParser", "Parser", "Position", "Span", "UnresolvedOperand"]
 
 T = TypeVar("T")
 EnumT = TypeVar("EnumT", bound=StrEnum)
-
-
-class Span(NamedTuple):
-    """A piece of the text. The places count bytes."""
-
-    start: int
-    end: int
-    text: str
 
 
 @dataclass(frozen=True)
 class UnresolvedOperand:
     """The name of a value in the text, before it is known what it stands for."""
 
-    span: Span
+    span: Span[bytes]
     index: int = 0
 
     @property
@@ -64,22 +66,44 @@ class UnresolvedOperand:
 
 
 def read_parameters(
-    cls: type[Data | ParametrizedAttribute], names: _native.Names, text: str
+    cls: type[Data | ParametrizedAttribute], ctx: Context, names: _native.Names, text: str
 ) -> Attribute:
     """Make an attribute of a class that is declared in Python from what follows its name."""
     parser = Parser.__new__(Parser)
-    parser.start(names, text, "<attribute>")
+    parser.ctx = ctx
+    parser.start(ctx, names, text, "<attribute>")
     if issubclass(cls, ParametrizedAttribute):
-        attr = cls.new(cls.parse_parameters(parser))
+        params = cls.parse_parameters(parser)
     else:
-        attr = cls.new(cls.parse_parameter(parser))
+        params = cls.parse_parameter(parser)
     if parser.token()[0] != "end":
         parser.raise_error(f"unexpected text after the parameters of {cls.name}")
-    return attr
+    try:
+        return cls.new(params)
+    except (ValueError, VerifyException) as error:
+        raise parser.error(str(error), 0, parser.pos) from error
+
+
+def read_error(
+    about: tuple[int, int, int] | None,
+    msg: str,
+    message: str,
+    notes: Sequence[tuple[tuple[int, int, int], str]],
+) -> ParseError:
+    """Make the exception for what Rust says is wrong with a text."""
+
+    def span(number: int, start: int, end: int) -> Span[bytes]:
+        return Span(start, end, Source(number))
+
+    place = Span(0, 0, Input("", "<unknown>")) if about is None else span(*about)
+    if notes:
+        refs = [(span(*other), note) for other, note in notes]
+        return MultipleSpansParseError(place, msg, None, refs, message)
+    return ParseError(place, msg, message)
 
 
 class Parser(_native.Reader):
-    """Reads a text piece by piece, or all at once with `parse_module`."""
+    """Reads a text piece by piece, or all at once with `parse_module`. Places count bytes."""
 
     ctx: Context
 
@@ -97,7 +121,7 @@ class Parser(_native.Reader):
     class Argument:
         """An argument of a region that is named before the region."""
 
-        name: Span
+        name: Span[bytes]
         type: Attribute
         location: LocationAttr | None = None
 
@@ -105,7 +129,7 @@ class Parser(_native.Reader):
     class UnresolvedArgument:
         """The name of such an argument, before its type is known."""
 
-        name: Span
+        name: Span[bytes]
 
         def resolve(self, type: Attribute) -> Parser.Argument:
             """Give it a type."""
@@ -115,7 +139,7 @@ class Parser(_native.Reader):
         """Begin to read a text. The name of its file is used in errors and locations."""
         text = input.decode() if isinstance(input, bytes) else input
         self.ctx = ctx
-        self.start(ctx.names_for(text), text, name)
+        self.start(ctx, ctx.names_for(text), text, name)
 
     # ---- Places and errors ----------------------------------------------------------------------
 
@@ -124,19 +148,33 @@ class Parser(_native.Reader):
         """Where the next token begins."""
         return self.token()[2]
 
-    def _span(self) -> Span:
-        _, text, start, end = self.token()
-        return Span(start, end, text)
+    @cached_property
+    def _source(self) -> Source:
+        """The whole text."""
+        return Source(self.text_number())
+
+    def _span(self) -> Span[bytes]:
+        """Give the place of the next token."""
+        return Span(*self.token()[2:], self._source)
+
+    def _accept_span(self, kind: str) -> Span[bytes] | None:
+        """Go past the next token if it is of a kind, and give its place."""
+        found, _, start, end = self.token()
+        if found != kind:
+            return None
+        self.advance()
+        return Span(start, end, self._source)
 
     def raise_error(
         self,
         msg: str,
-        at_position: Span | int | None = None,
-        end_position: int | None = None,  # noqa: ARG002 - errors show where something begins
+        at_position: Span[bytes] | Position | None = None,
+        end_position: Position | None = None,
     ) -> NoReturn:
         """Raise a `ParseError` about a place, or about the next token."""
-        place = at_position.start if isinstance(at_position, Span) else at_position
-        raise self.error(msg, place)
+        if isinstance(at_position, Span):
+            raise self.error(msg, at_position.start, at_position.end)
+        raise self.error(msg, at_position, end_position)
 
     def expect(self, try_parse: Callable[[], T | None], error_message: str) -> T:
         """Read something that has to be there."""
@@ -214,7 +252,7 @@ class Parser(_native.Reader):
             self._raise_wrong_value(enum_type, self._span())
         return found
 
-    def _raise_wrong_value(self, enum_type: type[EnumT], place: Span) -> NoReturn:
+    def _raise_wrong_value(self, enum_type: type[EnumT], place: Span[bytes]) -> NoReturn:
         *others, last = (f"`{value}`" for value in enum_type)
         expected = f"{', '.join(others)}, or {last}" if others else last
         self.raise_error(f"Expected {expected}.", place)
@@ -417,6 +455,46 @@ class Parser(_native.Reader):
         )
         return found or []
 
+    def parse_optional_unit_attr(self) -> UnitAttr | None:
+        """Read `unit`, if it is next."""
+        return None if self.parse_optional_keyword("unit") is None else UnitAttr()
+
+    def try_parse_builtin_boolean_attr(self) -> IntegerAttr | None:
+        """Read `true` or `false` as an attribute, if it is next."""
+        truth = self.parse_optional_boolean()
+        return None if truth is None else IntegerAttr.from_bool(truth)
+
+    def parse_optional_builtin_int_or_float_attr(self) -> IntegerAttr | FloatAttr | None:
+        """Read a number with its type, such as `2 : i32`, if one is next."""
+        kind, text = self.token()[:2]
+        if kind not in ("integer", "float", "-") and text not in ("true", "false"):
+            return None
+        found = self.read_attribute()
+        assert isinstance(found, IntegerAttr | FloatAttr), "nothing else begins so"
+        return found
+
+    def parse_dense_int_or_fp_elements_attr(
+        self, type: Attribute | None
+    ) -> DenseIntOrFPElementsAttr:
+        """Read what follows `dense`. If the type is known, the text doesn't have it."""
+        place = self.pos
+        found = self.read_dense(type)
+        if not isinstance(found, DenseIntOrFPElementsAttr):
+            self.raise_error("expected integers or floats", place)
+        return found
+
+    def parse_affine_map(self) -> AffineMap:
+        """Read `(d0) -> (d0 + 1)`."""
+        return self.read_affine_map().data
+
+    def parse_affine_set(self) -> AffineSet:
+        """Read `(d0) : (d0 >= 0)`."""
+        return self.read_affine_set().data
+
+    def parse_optional_function_type(self) -> FunctionType | None:
+        """Read `(a, b) -> c`, if it is next."""
+        return self.parse_function_type() if self.token()[1] == "(" else None
+
     def parse_function_type(self) -> FunctionType:
         """Read `(a, b) -> c`."""
         place = self.pos
@@ -428,6 +506,10 @@ class Parser(_native.Reader):
     def parse_optional_attr_dict(self) -> dict[str, Attribute]:
         """Read `{name = attribute}`, or nothing for no attributes."""
         return self.read_dict() if self.token()[1] == "{" else {}
+
+    def parse_optional_dictionary_attr_dict(self) -> dict[str, Attribute]:
+        """Read `{name = attribute}`, or nothing for no attributes."""
+        return self.parse_optional_attr_dict()
 
     def parse_optional_attr_dict_with_keyword(
         self, reserved_attr_names: Iterable[str] = ()
@@ -484,15 +566,72 @@ class Parser(_native.Reader):
             self.parse_optional_visibility_keyword, "expect symbol visibility keyword"
         )
 
+    # ---- Shapes ---------------------------------------------------------------------------------
+
+    def parse_shape_dimension(self, allow_dynamic: bool = True) -> int:
+        """Read one size of a shape, which can be `?` for `DYNAMIC_INDEX` if that is allowed."""
+        kind, text, start, _ = self.token()
+        if kind == "?" and allow_dynamic:
+            self.advance()
+            return DYNAMIC_INDEX
+        if kind != "integer":
+            expected = "either integer literal or '?'" if allow_dynamic else "integer literal"
+            self.raise_error(f"Expected {expected} in shape dimension, got {text!r}!")
+        if text.startswith("0x"):
+            # `0xf32` is the size 0, an `x` and then `f32`.
+            self.go_to(start + 1)
+            return 0
+        self.advance()
+        return int(text)
+
+    def _accept_shape_delimiter(self) -> bool:
+        """Go past the `x` between two sizes, if it is next. It can touch a size or a type."""
+        kind, text, start, _ = self.token()
+        is_next = kind == "word" and text.startswith("x")
+        if is_next:
+            self.go_to(start + 1)
+        return is_next
+
+    def parse_shape_delimiter(self) -> None:
+        """Go past the `x` between two sizes, or between a size and a type."""
+        if not self._accept_shape_delimiter():
+            self.raise_error(f"Expected 'x' in shape delimiter, got {self.token()[1]!r}")
+
+    def parse_dimension_list(self) -> list[int]:
+        """Read the sizes in `4x?x2`, or nothing for no sizes. An `x` after the last one is left."""
+        sizes: list[int] = []
+        place = self.pos
+        while self.token()[0] in ("integer", "?"):
+            sizes.append(self.parse_shape_dimension())
+            place = self.pos
+            if not self._accept_shape_delimiter():
+                return sizes
+        self.go_to(place)
+        return sizes
+
+    def parse_ranked_shape(self) -> tuple[list[int], Attribute]:
+        """Read sizes and a type, as in `4x?xf32`."""
+        sizes = self.parse_dimension_list()
+        if sizes:
+            self.parse_shape_delimiter()
+        return sizes, self.expect(self.parse_optional_type, "Expected shape type.")
+
+    def parse_shape(self) -> tuple[list[int] | None, Attribute]:
+        """Read sizes and a type, as in `4x?xf32`, or `*xf32`, which has no sizes."""
+        if self.parse_optional_punctuation("*") is None:
+            return self.parse_ranked_shape()
+        self.parse_shape_delimiter()
+        return None, self.expect(self.parse_optional_type, "Expected shape type.")
+
     # ---- Values and blocks ----------------------------------------------------------------------
 
     def parse_optional_unresolved_operand(self) -> UnresolvedOperand | None:
         """Read `%name` or `%name#1`, if it is next."""
-        place = self._span()
-        if self.accept_kind("%") is None:
+        place = self._accept_span("%")
+        if place is None:
             return None
-        index = self._span()
-        if self.accept_kind("#") is None:
+        index = self._accept_span("#")
+        if index is None:
             return UnresolvedOperand(place)
         if not index.text[1:].isdecimal():
             self.raise_error("Expected integer as SSA value tuple index", index)
@@ -528,11 +667,22 @@ class Parser(_native.Reader):
         """Read the name of a value of some type."""
         return self.resolve_operand(self.parse_unresolved_operand(msg), type)
 
+    def parse_op_args_list(self) -> list[UnresolvedOperand]:
+        """Read `(%a, %b)`."""
+        return self.parse_comma_separated_list(
+            self.Delimiter.PAREN, self.parse_unresolved_operand, " in operation argument list"
+        )
+
+    def parse_affine_map_of_ssa_ids(self) -> tuple[AffineMap, Sequence[SSAValue]]:
+        """Read `[%i, %j + 7]`. Each value is a symbol of the map."""
+        found, places = self.read_affine_map_of_values()
+        return found.data, [self.value_at(place, IndexType()) for place in places]
+
     def _register_ssa_definition(
         self,
         name_spelling: str,  # noqa: ARG002 - the place says it too
         values: Sequence[SSAValue],
-        span: Span,
+        span: Span[bytes],
     ) -> None:
         """Let a name in the text stand for some values."""
         for number, value in enumerate(values):
@@ -542,8 +692,8 @@ class Parser(_native.Reader):
         self, expect_type: bool = True
     ) -> UnresolvedArgument | Argument | None:
         """Read `%name : type`, or only the name, if it is next."""
-        name = self._span()
-        if self.accept_kind("%") is None:
+        name = self._accept_span("%")
+        if name is None:
             return None
         if not expect_type:
             return self.UnresolvedArgument(name)
@@ -563,6 +713,14 @@ class Parser(_native.Reader):
     def parse_successor(self) -> Block:
         """Read the name of a block."""
         return self.expect(self.parse_optional_successor, "successor expected")
+
+    def parse_optional_successors(self) -> list[Block] | None:
+        """Read `[^a, ^b]`, if it is next."""
+        return self.parse_successors() if self.token()[1] == "[" else None
+
+    def parse_successors(self) -> list[Block]:
+        """Read `[^a, ^b]`."""
+        return self.parse_comma_separated_list(self.Delimiter.SQUARE, self.parse_successor)
 
     # ---- Regions and operations -----------------------------------------------------------------
 

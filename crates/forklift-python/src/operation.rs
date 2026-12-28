@@ -2,7 +2,7 @@
 
 use forklift_ir::body::{BlockId, Body, OpId, OpState, Shift, ValueId};
 use forklift_ir::data::{Attr, OpName, Type};
-use forklift_ir::dialect::{OpDef, Trait};
+use forklift_ir::dialect::{Make, OpDef, Print, Trait};
 use forklift_ir::ids::Id as _;
 use forklift_ir::location::Loc;
 use forklift_ir::text::print_op;
@@ -20,13 +20,15 @@ use crate::arena::{
     Arena, Handles, Home, Row, Table, Wanted, blank, current, join, lend, read_alive, seen_from,
 };
 use crate::attribute::{read_attr, read_type, show_attr, show_type};
-use crate::block::{Block, uses_erased};
+use crate::block::{Block, used_from_outside, uses_erased};
 use crate::copy::{Copying, copy_op, open_op};
+use crate::parser::read_with;
 use crate::region::Region;
 use crate::state::{self, FromPython, cx, verify_error};
 use crate::text::Style;
 use crate::value::read_value;
 use crate::views::{AttributeMap, OpOperands};
+use crate::writer::{write_all, write_part, write_with};
 
 static UNREGISTERED: FromPython = FromPython::new("forklift.dialects.builtin", "UnregisteredOp");
 pub static SSA_VALUES: FromPython = FromPython::new("forklift.ir", "SSAValues");
@@ -105,21 +107,36 @@ pub fn bare_kind(py: Python<'_>, class: Py<PyType>, name: &str, checks: bool) ->
 }
 
 /// Declares a kind of operation for a class, and gives its number. Another class with the same name
-/// is another kind.
+/// is another kind. `defaults` are what missing properties and attributes stand for. `reads` and
+/// `writes` say whether the class has a syntax of its own.
 #[pyfunction]
+#[pyo3(signature = (class, name, properties, defaults, traits, *, reads, writes))]
+#[expect(clippy::too_many_arguments, reason = "a declaration has as many parts")]
 pub fn declare_operation(
     py: Python<'_>,
     class: Py<PyType>,
     name: &str,
     properties: Vec<String>,
+    defaults: Vec<(String, Bound<'_, PyAny>)>,
     traits: Vec<String>,
-    checks: bool,
-) -> u32 {
-    let traits = traits.iter().filter_map(|name| Trait::from_name(name)).collect();
-    let def = OpDef { name: name.to_owned(), properties, traits, ..OpDef::default() };
+    reads: bool,
+    writes: bool,
+) -> PyResult<u32> {
+    let defaults = defaults.into_iter().map(|(name, attr)| Ok((name, read_attr(&attr)?)));
+    let reader = class.clone_ref(py);
+    let def = OpDef {
+        name: name.to_owned(),
+        properties,
+        defaults: defaults.collect::<PyResult<_>>()?,
+        traits: traits.iter().filter_map(|name| Trait::from_name(name)).collect(),
+        make: reads.then(|| -> Make { Arc::new(move |text| read_with(text, &reader)) }),
+        print: writes.then(|| -> Print { Arc::new(write_with) }),
+        print_is_foreign: true,
+        ..OpDef::default()
+    };
     let kind = state::declare(def);
-    state::set_op_class(py, kind, class, checks);
-    kind.number()
+    state::set_op_class(py, kind, class, true);
+    Ok(kind.number())
 }
 
 /// Finds the operations of some kinds in an operation, with the arena of each.
@@ -225,14 +242,14 @@ impl Operation {
         let Some(inner) = seen_from(py, &arena, (inside, owner))? else { return Ok(false) };
         arena.get().read(py, |body| body.encloses(this, inner))
     }
-    /// Moves the operation, which is in no block, to the arena of a block, and gives its number
-    /// there. A function goes with its own arena.
-    pub fn bring(&self, py: Python<'_>, block: &Home<BlockId>) -> PyResult<OpId> {
+    /// Puts the operation, which is in no block, together with what is in another arena, and gives its
+    /// number there. A function goes with its own arena.
+    pub fn bring(&self, py: Python<'_>, to: &Py<Arena>) -> PyResult<OpId> {
         let (arena, id) = self.home.get(py)?;
         if arena.get().is_body_of(py, id) {
-            return Arena::settle(&arena, py, &block.get(py)?.0);
+            return Arena::settle(&arena, py, to);
         }
-        join(py, &arena, &block.get(py)?.0)?;
+        join(py, &arena, to)?;
         Ok(self.home.get(py)?.1)
     }
 }
@@ -545,8 +562,11 @@ impl Operation {
         }
         let checked = lend(py, &self.home, |op| {
             let around: Vec<_> = around.iter().map(|(body, op)| body.op(*op)).collect();
-            let check = if nested { verify_in } else { verify_alone };
-            check(cx(), op, &around)
+            if !nested {
+                return verify_alone(cx(), op, &around);
+            }
+            verify_in(cx(), op, &around)?;
+            used_from_outside(op).map_or(Ok(()), Err)
         })?;
         checked.map_err(|problem| verify_error(py, &problem))
     }
@@ -565,13 +585,23 @@ impl Operation {
         }
         found.into_iter().map(|(arena, op)| Arena::handle(&arena, py, op)).collect()
     }
-    /// Its text, with all in it, and without the end of the last line.
-    #[pyo3(name = "_text")]
-    fn text(&self, py: Python<'_>, style: &Bound<'_, Style>) -> PyResult<String> {
+    /// Its text, with all in it, and without the end of the last line. As a part of a larger text it
+    /// gets its names from a function.
+    #[pyo3(name = "_text", signature = (style, names = None))]
+    fn text(
+        &self,
+        py: Python<'_>,
+        style: &Bound<'_, Style>,
+        names: Option<Py<PyAny>>,
+    ) -> PyResult<String> {
         let options = &style.get().0;
-        let mut text = lend(py, &self.home, |op| print_op(cx(), op, options))?;
-        text.truncate(text.trim_end_matches('\n').len());
-        Ok(text)
+        let Some(names) = names else {
+            let write = |body: &Body, id| print_op(cx(), body.op(id), options);
+            let mut text = write_all(py, &self.home, write)?;
+            text.truncate(text.trim_end_matches('\n').len());
+            return Ok(text);
+        };
+        write_part(py, &self.home, options, &names, |out, op| out.nested_op(op))
     }
     /// Copies it with all in it. The dictionaries say what stands for what, and learn what was
     /// copied.

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use forklift_ir::body::{BlockId, Body, OpId, OpRef, RegionId, Shift, ValueId};
 use forklift_ir::ids::Id;
-use pyo3::exceptions::{PyRuntimeError, PyTypeError};
+use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyTuple, PyType};
 use pyo3::{PyClass, PyTraverseError, PyVisit, ffi};
@@ -31,6 +31,9 @@ struct Inner {
     held: Held,
     /// Whether it is the body of the operation in its first row, and of nothing else.
     is_body: bool,
+    /// Whether Rust is about to go on with the numbers in it. Such an arena takes in others, and
+    /// never goes into one.
+    is_lent: bool,
     /// For the body of a function: the arena around it, and the stub there.
     outer: Option<(Py<Arena>, OpId)>,
     /// The arenas for the stubs in this one, as far as they were needed.
@@ -62,7 +65,7 @@ pub struct Handles {
 }
 
 /// The number of something in an arena that has handles in Python.
-pub trait Row: Id {
+pub trait Row: Id + Send {
     /// The class of the handles.
     type Handle: PyClass<Frozen = pyo3::pyclass::boolean_struct::True> + Sync;
     /// What errors call it.
@@ -232,7 +235,31 @@ pub fn read_alive<I: Row, T>(
 impl Arena {
     fn holding(body: Held, is_body: bool, outer: Option<(Py<Self>, OpId)>) -> Self {
         let (children, handles) = (Vec::new(), Handles::default());
-        Self(Gil::new(Inner { held: body, is_body, outer, children, handles }))
+        Self(Gil::new(Inner { held: body, is_body, is_lent: false, outer, children, handles }))
+    }
+    /// An arena for a body that Rust is working on, while Python code can look at it. Rust gets it
+    /// back with [`Arena::close`].
+    pub fn lent(py: Python<'_>, body: Body) -> PyResult<Py<Self>> {
+        let arena = Self::holding(Held::Here(Arc::new(body)), false, None);
+        arena.0.borrow_mut(py).is_lent = true;
+        Py::new(py, arena)
+    }
+    /// Takes out what is in an arena, with the bodies inside. From now on all handles into it raise
+    /// an error.
+    pub fn close(arena: &Py<Self>, py: Python<'_>) -> PyResult<Body> {
+        gather(py, arena)?;
+        let body = arena.get().write(py, std::mem::take)?;
+        arena.get().end(py);
+        Ok(body)
+    }
+    fn end(&self, py: Python<'_>) {
+        let (children, handles) = {
+            let mut inner = self.0.borrow_mut(py);
+            inner.held = Held::Gone;
+            (std::mem::take(&mut inner.children), std::mem::take(&mut inner.handles))
+        };
+        children.iter().for_each(|(_, child)| child.get().end(py));
+        drop(handles); // Now that the arena isn't open, since this may run Python code.
     }
     /// An arena for things that Python makes.
     pub fn empty(py: Python<'_>) -> PyResult<Py<Self>> {
@@ -390,14 +417,32 @@ pub fn join(py: Python<'_>, a: &Py<Arena>, b: &Py<Arena>) -> PyResult<()> {
             dissolve(py, if depth_a > depth_b { &a } else { &b })?;
         } else if depth_a > 0 && depth_b > 0 {
             dissolve(py, &a)?;
+        } else if takes_in(py, (&a, depth_a), (&b, depth_b))? {
+            take_in(py, &a, &b)?;
         } else {
-            let size = |arena: &Py<Arena>| arena.get().read(py, Body::bytes);
-            let into_a = depth_a > 0 || depth_b == 0 && size(&a)? >= size(&b)?;
-            if into_a { take_in(py, &a, &b)? } else { take_in(py, &b, &a)? }
+            take_in(py, &b, &a)?;
         }
         (a, b) = (current(py, &a), current(py, &b));
     }
     Ok(())
+}
+
+/// Whether the first of two arenas takes in the second. Of two that are in nothing else, the smaller
+/// one moves.
+fn takes_in(py: Python<'_>, a: (&Py<Arena>, usize), b: (&Py<Arena>, usize)) -> PyResult<bool> {
+    let size = |arena: &Py<Arena>| arena.get().read(py, Body::bytes);
+    let is_lent = |arena: &Py<Arena>| arena.get().0.borrow(py).is_lent;
+    let is_first = match (is_lent(a.0), is_lent(b.0)) {
+        (false, false) if a.1 + b.1 == 0 => size(a.0)? >= size(b.0)?,
+        (false, false) => a.1 > 0,
+        (true, false) if b.1 == 0 => true,
+        (false, true) if a.1 == 0 => false,
+        _ => {
+            let message = "what is being read can't be put together with parts of another module";
+            return Err(PyValueError::new_err(message));
+        }
+    };
+    Ok(is_first)
 }
 
 /// The arena around all others around this one, and how many there are.

@@ -35,7 +35,7 @@ from forklift.utils.exceptions import VerifyException
 if TYPE_CHECKING:
     from forklift.dialects.builtin import LocationAttr
     from forklift.irdl import ParamAttrDef
-    from forklift.parser import AttrParser
+    from forklift.parser import AttrParser, Parser
     from forklift.printer import Printer
 
 __all__ = [
@@ -169,6 +169,10 @@ class BuiltinAttribute(Attribute, ABC):
     @classmethod
     def _declaration(cls) -> int | None:
         return None
+
+    def print_builtin(self, printer: Printer) -> None:
+        """Print the attribute."""
+        printer.print_attribute(self)
 
 
 class TypeAttribute(Attribute):
@@ -452,6 +456,15 @@ class Operation(_native.Operation, _IRNode):
     def _declare(cls) -> int:
         """Tell Rust about this kind of operation."""
         return _native.bare_kind(cls, cls.name, cls.verify_ is not Operation.verify_)
+
+    @classmethod
+    def parse(cls, parser: Parser) -> Self:
+        """Read what follows the name of the operation, in a syntax of the class's own."""
+        parser.raise_error(f"Operation {cls.name} does not have a custom format.")
+
+    def print(self, printer: Printer) -> None:
+        """Write what follows the name of the operation, in a syntax of the class's own."""
+        printer.print_op_with_default_format(self)
 
     @classmethod
     def create(

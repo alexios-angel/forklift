@@ -5,17 +5,17 @@
 //! The Rust crates have no global state.
 
 use std::cell::Cell;
+use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
 use forklift_ir::context::Context;
 use forklift_ir::data::{Attr, OpName, Type};
 use forklift_ir::dialect::{Dialect, OpDef, ParamDef};
-use forklift_ir::location::Diagnostic;
-use forklift_ir::text::PrintOptions;
-use pyo3::exceptions::PyValueError;
+use forklift_ir::location::{Diagnostic, Loc};
+use forklift_ir::text::{PrintOptions, token_end};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::PyType;
+use pyo3::types::{PyBytes, PyType};
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 use crate::gil::Gil;
@@ -149,50 +149,109 @@ impl FromPython {
 }
 
 thread_local! {
-    /// What Python code raised while Rust was reading a text.
-    static RAISED: Cell<Option<PyErr>> = const { Cell::new(None) };
+    /// What Python code raised while Rust was reading a text, and how long the part of the text is
+    /// that it is about, if it says so.
+    static RAISED: Cell<Option<(PyErr, Option<usize>)>> = const { Cell::new(None) };
+    /// Python's context for the text that is being read.
+    static READ_FOR: Cell<Option<Py<PyAny>>> = const { Cell::new(None) };
 }
 
-/// Keeps an exception until Rust has given up reading. Says what it is about, and the place in the
+/// Reads a text for a context of Python, which classes that read a part of it can ask for.
+pub fn reading_for<T>(ctx: Option<Py<PyAny>>, read: impl FnOnce() -> T) -> T {
+    let around = READ_FOR.replace(ctx);
+    let result = read();
+    READ_FOR.set(around);
+    result
+}
+/// Python's context for the text that is being read, if there is one.
+pub fn read_for(py: Python<'_>) -> Option<Py<PyAny>> {
+    let ctx = READ_FOR.take();
+    let found = ctx.as_ref().map(|ctx| ctx.clone_ref(py));
+    READ_FOR.set(ctx);
+    found
+}
+/// What Python code raised meanwhile, if it did.
+pub fn raised() -> Option<PyErr> {
+    RAISED.take().map(|raised| raised.0)
+}
+
+/// Keeps an exception until Rust is done with a text. Says what it is about, and the place in the
 /// text that Python was given, if it is known.
 pub fn keep_raised(py: Python<'_>, error: PyErr) -> (String, Option<usize>) {
     let value = error.value(py);
-    let about = |name| value.getattr(name).ok();
-    let problem = about("msg").and_then(|text| text.extract().ok());
-    let place = about("place").and_then(|place| place.extract().ok());
-    let problem = problem.unwrap_or_else(|| value.to_string());
-    RAISED.set(Some(error));
-    (problem, place)
+    let problem = value.getattr("msg").and_then(|text| text.extract::<String>());
+    let problem = problem.unwrap_or_else(|_| value.to_string());
+    let edge = |name| value.getattr("span")?.getattr(name)?.extract::<usize>();
+    let span = edge("start").and_then(|start| Ok(start..edge("end")?)).ok();
+    RAISED.set(Some((error, span.as_ref().map(Range::len))));
+    (problem, span.map(|span| span.start))
 }
-/// What is wrong with a text, as Python's exception for it.
+/// What is wrong with a text, as Python's exception for it. What Python code raised about something
+/// else than the text stays as it is, and gets a note that says where in the text that was.
 pub fn parse_error(py: Python<'_>, problems: &[Diagnostic]) -> PyErr {
-    let raised = RAISED.take();
-    let text = problems.iter().map(|one| one.render(cx())).collect::<String>();
-    let first = problems.first();
-    let problem = first.map_or("", |one| one.message.as_str());
-    let place = first.and_then(|one| one.loc.offset());
-    let made = PARSE_ERROR.get(py).and_then(|class| class.call1((text, problem, place)));
-    let is_about_text = |error: &PyErr| {
-        error.is_instance_of::<PyValueError>(py)
-            || PARSE_ERROR.get(py).is_ok_and(|class| error.is_instance(py, class))
-            || VERIFY_EXCEPTION.get(py).is_ok_and(|class| error.is_instance(py, class))
-    };
-    match (made, raised) {
-        (Err(error), _) => error,
-        (Ok(made), None) => PyErr::from_value(made),
-        (Ok(made), Some(cause)) if is_about_text(&cause) => {
-            let error = PyErr::from_value(made);
-            error.set_cause(py, Some(cause));
-            error
+    let is_about_text =
+        |error: &PyErr| PARSE_ERROR.get(py).is_ok_and(|class| error.is_instance(py, class));
+    let (cause, length) = match RAISED.take() {
+        None => (None, None),
+        Some((cause, length)) if is_about_text(&cause) => (Some(cause), length),
+        Some((other, _)) => {
+            // A syntax can be read in the middle of another one. The innermost place says the most.
+            if !other.value(py).hasattr("__notes__").unwrap_or(true) {
+                let place = problems.iter().map(|one| one.render(cx())).collect::<String>();
+                // An exception without the note is still the right one.
+                let _ = other.value(py).call_method1("add_note", (place,));
+            }
+            return other;
         }
-        // A mistake in the code that reads, and none in the text.
-        (Ok(_), Some(mistake)) => mistake,
+    };
+    let error = refusal(py, problems, length).map_or_else(|error| error, PyErr::from_value);
+    if cause.is_some() {
+        error.set_cause(py, cause);
     }
+    error
+}
+/// The exception for what is wrong with a text. The part of the text that it is about can have a
+/// length, or else it is the token there.
+pub fn refusal<'py>(
+    py: Python<'py>,
+    problems: &[Diagnostic],
+    length: Option<usize>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let text = problems.iter().map(|one| one.render(cx())).collect::<String>();
+    let first = problems.first().expect("a failure says what is wrong");
+    let notes = first.notes.iter().filter_map(|(loc, note)| Some((span(*loc, None)?, note)));
+    let about = (span(first.loc, length), &first.message, text, notes.collect::<Vec<_>>());
+    READ_ERROR.get(py)?.call1(about)
+}
+
+/// The number of a text, and where a part of it begins and ends.
+type Span = (u32, usize, usize);
+
+fn span(loc: Loc, length: Option<usize>) -> Option<Span> {
+    let (source, start) = loc.in_text()?;
+    let end = length.map_or_else(|| token_end(&cx().source(source).text, start), |it| start + it);
+    Some((source, start, end))
+}
+
+/// A text that was read, by its number: the name of its file, and how long it is.
+#[pyfunction]
+pub fn about_text(number: u32) -> (&'static str, usize) {
+    let source = cx().source(number);
+    (&source.name, source.text.len())
+}
+/// A part of a text that was read.
+#[pyfunction]
+pub fn part_of_text(py: Python<'_>, number: u32, start: usize, end: usize) -> Bound<'_, PyBytes> {
+    let text = cx().source(number).text.as_bytes();
+    let end = end.min(text.len());
+    PyBytes::new(py, &text[start.min(end)..end])
 }
 
 pub static VERIFY_EXCEPTION: FromPython =
     FromPython::new("forklift.utils.exceptions", "VerifyException");
-pub static PARSE_ERROR: FromPython = FromPython::new("forklift.utils.exceptions", "ParseError");
+static PARSE_ERROR: FromPython = FromPython::new("forklift.utils.exceptions", "ParseError");
+/// Makes a `ParseError`, or a `MultipleSpansParseError` if there are notes.
+static READ_ERROR: FromPython = FromPython::new("forklift.parser", "read_error");
 
 /// What is wrong with a module, as Python's exception for it.
 pub fn verify_error(py: Python<'_>, problem: &Diagnostic) -> PyErr {

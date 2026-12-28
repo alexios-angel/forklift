@@ -21,6 +21,7 @@ mod state;
 mod text;
 mod value;
 mod views;
+mod writer;
 
 create_exception!(
     forklift,
@@ -58,11 +59,13 @@ mod _native {
     #[pymodule_export]
     use super::region::Region;
     #[pymodule_export]
-    use super::state::Names;
+    use super::state::{Names, about_text, part_of_text};
     #[pymodule_export]
-    use super::text::{Style, read_attribute, read_text, read_type};
+    use super::text::Style;
     #[pymodule_export]
     use super::value::{BlockArgument, ErasedSSAValue, OpResult, SSAValue, Use, Uses};
     #[pymodule_export]
     use super::views::{AttributeMap, OpOperands, Siblings, Walk};
+    #[pymodule_export]
+    use super::writer::Writer;
 }

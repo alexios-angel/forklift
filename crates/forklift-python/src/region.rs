@@ -11,6 +11,8 @@ use crate::block::Block;
 use crate::copy::{Copying, open};
 use crate::operation::Operation;
 use crate::state::FromPython;
+use crate::text::Style;
+use crate::writer::write_part;
 
 static CLASS: FromPython = FromPython::new("forklift.ir", "Region");
 
@@ -55,6 +57,22 @@ impl Region {
 
 #[pymethods]
 impl Region {
+    /// Its text, with names from a function. The arguments of the first block, the name of an empty
+    /// one, and the last operation of the first block can be left out.
+    #[pyo3(name = "_text")]
+    fn text(
+        &self,
+        py: Python<'_>,
+        style: &Bound<'_, Style>,
+        names: Py<PyAny>,
+        entry_args: bool,
+        empty_block: bool,
+        terminators: bool,
+    ) -> PyResult<String> {
+        write_part(py, &self.home, &style.get().0, &names, |out, region| {
+            out.region(region, entry_args, terminators, empty_block);
+        })
+    }
     #[new]
     #[pyo3(signature = (*_args, **_kwargs))]
     fn new(_args: &Bound<'_, PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>) -> Self {

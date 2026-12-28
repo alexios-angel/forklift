@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use forklift_ir::body::{BlockId, Body, OpId, OpRef, OpState, Place, Shift, ValueId};
-use forklift_ir::location::Loc;
+use forklift_ir::location::{Diagnostic, Loc};
 use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
@@ -17,7 +17,9 @@ use crate::names;
 use crate::operation::{Operation, show_types};
 use crate::region::Region;
 use crate::state::{FromPython, cx};
+use crate::text::Style;
 use crate::value::{ERASED_KIND, SSAValue, Use, Uses};
+use crate::writer::{write_block, write_part};
 
 static CLASS: FromPython = FromPython::new("forklift.ir", "Block");
 
@@ -78,6 +80,32 @@ pub fn uses_erased(op: OpRef<'_>) -> bool {
         || inside.any(|op| {
             uses(op) || body.child(op).is_some_and(|child| uses_erased(child.op(child.root())))
         })
+}
+
+/// What is wrong if an operation in no block uses something inside this one. The other checks don't
+/// see it, because there is no such operation in MLIR.
+pub fn used_from_outside(op: OpRef<'_>) -> Option<Box<Diagnostic>> {
+    let body = op.body;
+    let ops: Vec<_> = op.regions().iter().flat_map(|&region| body.ops_inside(region)).collect();
+    let inside: FxHashSet<_> = ops.iter().copied().collect();
+    let user = |value| body.uses(value).map(|(user, _)| user).find(|user| !inside.contains(user));
+    let name = |op| cx().op_name(body.name(op));
+    let wrong =
+        |user, what: &str| Diagnostic::error(body.loc(user), format!("{} uses {what}", name(user)));
+    for &maker in &ops {
+        if let Some(user) = body.results(maker).find_map(user) {
+            let what =
+                format!("a result of {} but is not inside the region that defines it", name(maker));
+            return Some(wrong(user, &what));
+        }
+    }
+    let regions = ops.iter().chain([&op.id]).flat_map(|&op| body.regions(op));
+    let blocks = regions.flat_map(|&region| body.region_blocks(region));
+    if let Some(user) = blocks.flat_map(|block| body.args(block)).copied().find_map(user) {
+        return Some(wrong(user, "a block argument but is not inside the region of its block"));
+    }
+    ops.iter()
+        .find_map(|&op| body.child(op).and_then(|child| used_from_outside(child.op(child.root()))))
 }
 
 /// An error about a value that can't go because something uses it.
@@ -240,7 +268,7 @@ impl Block {
             let message = "Can't add an operation to a block contained in the operation.";
             return Err(PyValueError::new_err(message));
         }
-        let id = new.bring(py, &self.home)?;
+        let id = new.bring(py, &self.home.get(py)?.0)?;
         let (arena, block) = self.home.get(py)?;
         let place = match before {
             Some(next) => Place::Before(next.get().place(py)?.1),
@@ -290,6 +318,22 @@ impl Block {
     }
 
     // ---- Uses and names -------------------------------------------------------------------------
+
+    /// Its text on lines of its own, with names from a function. Its name with its arguments, and its
+    /// last operation, can be left out.
+    #[pyo3(name = "_text")]
+    fn text(
+        &self,
+        py: Python<'_>,
+        style: &Bound<'_, Style>,
+        names: Py<PyAny>,
+        head: bool,
+        terminator: bool,
+    ) -> PyResult<String> {
+        write_part(py, &self.home, &style.get().0, &names, |out, block| {
+            write_block(out, block, (head, terminator));
+        })
+    }
 
     /// The successors that it is, the newest first.
     #[getter]

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from types import FunctionType
 from typing import (
+    TYPE_CHECKING,
     Any,
     ClassVar,
     Generic,
@@ -25,7 +26,7 @@ from typing_extensions import TypeVar
 from forklift import _native, ir, traits
 from forklift.traits import OpTrait
 from forklift.utils.classvar import is_const_classvar
-from forklift.utils.exceptions import PyRDLOpDefinitionError, VerifyException
+from forklift.utils.exceptions import ParseError, PyRDLOpDefinitionError, VerifyException
 from forklift.utils.hints import (
     PropertyType,
     get_type_var_mapping_with_defaults,
@@ -46,6 +47,11 @@ from .constraints import (
     VerificationContext,
 )
 
+if TYPE_CHECKING:
+    from forklift.irdl.declarative_assembly_format import CustomDirective
+    from forklift.parser import Parser
+    from forklift.printer import Printer
+
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false
 
 
@@ -64,6 +70,7 @@ IRDLOperationContrT = TypeVar("IRDLOperationContrT", bound="IRDLOperation", cont
 @dataclass(init=False, repr=False)
 class IRDLOperation(ir.Operation):
     assembly_format: ClassVar[str | None] = None
+    custom_directives: ClassVar[tuple[type[CustomDirective], ...]] = ()
 
     def __init__(
         self: IRDLOperation,
@@ -137,8 +144,22 @@ class IRDLOperation(ir.Operation):
             if kind is not None:
                 return kind
         op_def = cls.get_irdl_definition()
+        defaults = [
+            (name, attr_def.default_value)
+            for name, attr_def in (op_def.properties | op_def.attributes).items()
+            if attr_def.default_value is not None and not isinstance(attr_def, OptionalDef)
+        ]
         traits = [_trait_name(trait) for trait in op_def.traits]
-        return _native.declare_operation(cls, cls.name, list(op_def.properties), traits, True)
+        reads, writes = _own_syntax(cls)
+        return _native.declare_operation(
+            cls,
+            cls.name,
+            list(op_def.properties),
+            defaults,
+            traits,
+            reads=reads,
+            writes=writes,
+        )
 
     @classmethod
     def build(
@@ -185,8 +206,11 @@ class IRDLOperation(ir.Operation):
         return id(self)
 
 
-def _has_own_syntax(cls: type[IRDLOperation]) -> bool:
-    return cls.assembly_format is not None or hasattr(cls, "parse") or hasattr(cls, "print")
+def _own_syntax(cls: type[ir.Operation]) -> tuple[bool, bool]:
+    """Tell whether a class reads what follows the operation's name, and whether it writes it."""
+    # Someone can write a `parse` that isn't a class method. That counts as one of its own too.
+    reads = getattr(cls.parse, "__func__", None) is not ir.Operation.parse.__func__
+    return reads, cls.print is not ir.Operation.print
 
 
 _TRAIT_NAMES: dict[type[OpTrait], str] = {
@@ -840,6 +864,8 @@ class OpDef:
     In some cases, the attribute name is not a valid Python identifier,
     or is already used by the operation, so we need to use a different name.
     """
+    assembly_format: str | None = field(default=None)
+    custom_directives: dict[str, type[CustomDirective]] = field(default_factory=dict)
 
     @staticmethod
     def from_pyrdl(pyrdl_def: type[IRDLOperationInvT]) -> OpDef:
@@ -903,7 +929,7 @@ class OpDef:
                     raise PyRDLOpDefinitionError(
                         f"{pyrdl_def.__name__}.{field_name} overrides a reserved field of Operation"
                     )
-                if field_name in ("name", "assembly_format"):
+                if field_name in ("name", "assembly_format", "custom_directives"):
                     continue
                 if field_name in _OPERATION_DICT_KEYS:
                     # Fields that are already in Operation (i.e. operands, results, ...)
@@ -1036,10 +1062,14 @@ class OpDef:
                 op_def.traits = ir.OpTraits(
                     lambda: tuple(trait for traits in traits_defs for trait in traits.gen_traits())
                 )
-        if _has_own_syntax(pyrdl_def):
+        op_def.assembly_format = pyrdl_def.assembly_format
+        op_def.custom_directives = {
+            directive.__name__: directive for directive in pyrdl_def.custom_directives
+        }
+        if op_def.assembly_format is not None and any(_own_syntax(pyrdl_def)):
             raise PyRDLOpDefinitionError(
-                f"{pyrdl_def.__name__}: a syntax of its own isn't supported yet for "
-                "operations declared in Python"
+                "Cannot define both an assembly format (with the assembly_format "
+                "variable) and the print and parse methods."
             )
 
         return op_def
@@ -2051,6 +2081,24 @@ def get_accessors_from_op_def(op_def: OpDef, custom_verify: Any | None) -> dict[
         return op_def
 
     new_attrs["get_irdl_definition"] = get_irdl_definition
+
+    if op_def.assembly_format is not None:
+        from forklift.irdl.declarative_assembly_format import FormatProgram
+
+        try:
+            assembly_program = FormatProgram.from_str(op_def.assembly_format, op_def)
+        except ParseError as e:
+            raise PyRDLOpDefinitionError(f"Error in the assembly format:\n{e}") from e
+
+        @classmethod
+        def parse_with_format(cls: type[IRDLOperationInvT], parser: Parser) -> IRDLOperationInvT:
+            return assembly_program.parse(parser, cls)
+
+        def print_with_format(self: IRDLOperation, printer: Printer) -> None:
+            assembly_program.print(printer, self)
+
+        new_attrs["parse"] = parse_with_format
+        new_attrs["print"] = print_with_format
 
     if custom_verify is not None:
 

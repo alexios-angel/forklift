@@ -951,10 +951,20 @@ _IntegerAttrTypeCovT = TypeVar(
 _IntegerAttrTypeInvT = TypeVar("_IntegerAttrTypeInvT", bound=IntegerType | IndexType)
 
 
+class _TypedAttribute(BuiltinAttribute, TypedAttribute, ABC):
+    """An attribute that Rust can read and write without its type too."""
+
+    @staticmethod
+    def parse_with_type(parser: AttrParser, type: Attribute) -> TypedAttribute:
+        return cast(TypedAttribute, parser.read_attribute(type))
+
+    def print_without_type(self, printer: Printer) -> None:
+        printer.print_attribute_without_type(self)
+
+
 @irdl_attr_definition
 class IntegerAttr(
-    BuiltinAttribute,
-    TypedAttribute,
+    _TypedAttribute,
     Generic[_IntegerAttrTypeCovT],
 ):
     name = "integer"
@@ -1712,7 +1722,7 @@ _FloatAttrTypeInvT = TypeVar("_FloatAttrTypeInvT", bound=AnyFloat)
 
 
 @irdl_attr_definition
-class FloatAttr(BuiltinAttribute, TypedAttribute, Generic[_FloatAttrTypeCovT]):
+class FloatAttr(_TypedAttribute, Generic[_FloatAttrTypeCovT]):
     name = "float"
 
     value: FloatData
@@ -2130,7 +2140,7 @@ class VectorBaseTypeAndRankConstraint(AttrConstraint):
 
 
 @irdl_attr_definition
-class DenseResourceAttr(BuiltinAttribute, TypedAttribute):
+class DenseResourceAttr(_TypedAttribute):
     name = "dense_resource"
 
     resource_handle: StringAttr
@@ -2828,8 +2838,7 @@ _DenseElementCovT = TypeVar(
 
 @irdl_attr_definition
 class DenseIntOrFPElementsAttr(
-    TypedAttribute,
-    BuiltinAttribute,
+    _TypedAttribute,
     ContainerType[_DenseElementCovT],
     Generic[_DenseElementCovT],
 ):

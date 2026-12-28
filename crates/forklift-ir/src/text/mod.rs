@@ -15,7 +15,7 @@ pub use format::FormatState;
 pub use lex::{Kind, Token};
 pub use lists::{Assignments, IndexList};
 pub use names::{GiveName, Named};
-pub use ops::{Argument, OpReader, Operand, ParsedOp, parse, parse_file};
+pub use ops::{Argument, Mark, OpReader, Operand, ParsedOp, parse, parse_file};
 pub(crate) use print::show_op;
 pub use print::{PrintOptions, Printer, TypeSuffix, print_op, print_part};
 pub use read::{Brackets, Reader, parse_attr, parse_type, token_end};
