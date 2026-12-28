@@ -1,0 +1,86 @@
+arith.mlir:2:8: error: 'arith.extui' op operand type 'i32' and result type 'i32' are cast incompatible
+  %0 = arith.extui %a : i32 to i32
+       ^
+arith.mlir:2:8: note: see current operation: %0 = "arith.extui"(%arg0) : (i32) -> i32
+arith.mlir:7:8: error: 'arith.convertf' op operand type 'f32' and result type 'f32' are cast incompatible
+  %0 = arith.convertf %a : f32 to f32
+       ^
+arith.mlir:7:8: note: see current operation: %0 = "arith.convertf"(%arg0) : (f32) -> f32
+arith.mlir:12:8: error: 'arith.convertf' op operand type 'f32' and result type 'f64' are cast incompatible
+  %0 = arith.convertf %a : f32 to f64
+       ^
+arith.mlir:12:8: note: see current operation: %0 = "arith.convertf"(%arg0) : (f32) -> f64
+arith.mlir:17:8: error: 'arith.scaling_truncf' op operand types 'f32', 'f64' and result type 'f32' are cast incompatible
+  %0 = arith.scaling_truncf %a, %b : f32, f64 to f32
+       ^
+arith.mlir:17:8: note: see current operation: %0 = "arith.scaling_truncf"(%arg0, %arg1) : (f32, f64) -> f32
+arith.mlir:22:8: error: 'arith.select' op failed to verify that condition is signless i1 or has matching shape
+  %0 = arith.select %a, %b, %b : vector<4xi1>, vector<3xi32>
+       ^
+arith.mlir:22:8: note: see current operation: %0 = "arith.select"(%arg0, %arg1, %arg1) : (vector<4xi1>, vector<3xi32>, vector<3xi32>) -> vector<3xi32>
+arith.mlir:33:8: error: 'arith.constant' op integer return type must be signless
+  %0 = arith.constant 4 : si32
+       ^
+arith.mlir:33:8: note: see current operation: %0 = "arith.constant"() <{value = 4 : si32}> : () -> si32
+arith.mlir:38:8: error: 'arith.constant' op initializing scalable vectors with elements attribute is not supported unless it's a vector splat
+  %0 = arith.constant dense<[1, 2]> : vector<[2]xi32>
+       ^
+arith.mlir:38:8: note: see current operation: %0 = "arith.constant"() <{value = dense<[1, 2]> : vector<[2]xi32>}> : () -> vector<[2]xi32>
+arith.mlir:43:8: error: 'arith.constant' op value must be an integer, float, or elements attribute
+  %0 = arith.constant "a" : i32
+       ^
+arith.mlir:43:8: note: see current operation: %0 = "arith.constant"() <{value = "a" : i32}> : () -> i32
+arith.mlir:62:8: error: 'arith.select' op if an operand is non-scalar, then there must be at least one non-scalar result
+  %0 = arith.select %a, %b, %b : tensor<4xi1>, memref<4xi32>
+       ^
+arith.mlir:62:8: note: see current operation: %0 = "arith.select"(%arg0, %arg1, %arg1) : (tensor<4xi1>, memref<4xi32>, memref<4xi32>) -> memref<4xi32>
+arith.mlir:67:8: error: 'arith.select' op failed to verify that condition is signless i1 or has matching shape
+  %0 = arith.select %a, %b, %b : tensor<3xi1>, i32
+       ^
+arith.mlir:67:8: note: see current operation: %0 = "arith.select"(%arg0, %arg1, %arg1) : (tensor<3xi1>, i32, i32) -> i32
+arith.mlir:72:8: error: 'arith.select' op all non-scalar operands/results must have the same shape and base type
+  %0 = arith.select %a, %b, %b : tensor<3xi1>, vector<3xi32>
+       ^
+arith.mlir:72:8: note: see current operation: %0 = "arith.select"(%arg0, %arg1, %arg1) : (tensor<3xi1>, vector<3xi32>, vector<3xi32>) -> vector<3xi32>
+arith.mlir:77:8: error: 'arith.select' op all non-scalar operands/results must have the same shape and base type
+  %0 = arith.select %a, %b, %b : vector<[4]xi1>, vector<4xi32>
+       ^
+arith.mlir:77:8: note: see current operation: %0 = "arith.select"(%arg0, %arg1, %arg1) : (vector<[4]xi1>, vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+arith.mlir:82:21: error: custom op 'arith.select' expected 3 operands
+  %0 = arith.select %a, %b : vector<4xi32>
+                    ^
+arith.mlir:87:21: error: unexpected delimiter
+  %0 = arith.select (%a, %b, %b) : vector<4xi32>
+                    ^
+arith.mlir:92:20: error: expected operand
+  %0 = arith.select : vector<4xi32>
+                   ^
+arith.mlir:97:21: error: custom op 'arith.select' expected 3 operands
+  %0 = arith.select %a, %b, %b, %b : vector<4xi32>
+                    ^
+arith.mlir:102:29: error: use of value '%a' expects different type than prior uses: 'vector<4xi32>' vs 'i1'
+  %0 = arith.select %a, %b, %a : vector<4xi32>
+                            ^
+arith.mlir:101:14: note: prior use here
+func.func @b(%a: i1, %b: vector<4xi32>) {
+             ^
+arith.mlir:107:39: error: expected ':'
+  %0 = arith.select %a, %b, %b {a = 1} vector<4xi32>
+                                      ^
+arith.mlir:129:35: error: custom op 'arith.addi' expected ::mlir::arith::IntegerOverflowFlags to be one of: none, nsw, nuw
+  %0 = arith.addi %a, %a overflow<nsw, nope> : i32
+                                  ^
+arith.mlir:129:44: error: custom op 'arith.addi' failed to parse Arith_IntegerOverflowAttr parameter 'value' which is to be a `::mlir::arith::IntegerOverflowFlags`
+  %0 = arith.addi %a, %a overflow<nsw, nope> : i32
+                                           ^
+arith.mlir:134:19: error: custom op 'arith.cmpi' expected string or keyword containing one of the following enum values for attribute 'predicate' [eq, ne, slt, sle, sgt, sge, ult, ule, ugt, uge]
+  %0 = arith.cmpi less, %a, %a : i32
+                  ^
+arith.mlir:139:8: error: 'arith.index_cast' op operand type 'index' and result type 'index' are cast incompatible
+  %0 = arith.index_cast %a : index to index
+       ^
+arith.mlir:139:8: note: see current operation: %0 = "arith.index_cast"(%arg0) : (index) -> index
+arith.mlir:144:8: error: 'arith.sitofp' op operand type 'tensor<4xi32, "a">' and result type 'tensor<4xf32, "b">' are cast incompatible
+  %0 = arith.sitofp %a : tensor<4xi32, "a"> to tensor<4xf32, "b">
+       ^
+arith.mlir:144:8: note: see current operation: %0 = "arith.sitofp"(%arg0) : (tensor<4xi32, "a">) -> tensor<4xf32, "b">

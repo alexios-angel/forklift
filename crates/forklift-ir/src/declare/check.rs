@@ -452,7 +452,8 @@ fn condition_fits(cx: &Context, op: OpRef<'_>) -> bool {
     else {
         return true;
     };
-    condition == Type::I1 || cx.with_element(result, Type::I1) == condition
+    let both_shaped = [condition, result].iter().all(|&ty| cx.element_type(ty).is_some());
+    condition == Type::I1 || both_shaped && cx.shape(condition) == cx.shape(result)
 }
 
 /// What is wrong by a trait that isn't about the structure.

@@ -8,6 +8,7 @@ from LLVM, or from another project, names the file and release it came from in i
 
 Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm-project):
 
+  crates/forklift-arith/src/lib.rs        mlir/lib/Dialect/Arith/IR/ArithOps.cpp
   crates/forklift-cf/src/lib.rs           mlir/lib/Dialect/ControlFlow/IR/ControlFlowOps.cpp
   crates/forklift-cli/src/expected.rs     mlir/lib/IR/Diagnostics.cpp
   crates/forklift-cli/src/opt.rs          mlir/lib/Support/ToolUtilities.cpp

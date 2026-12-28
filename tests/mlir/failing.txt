@@ -217,8 +217,6 @@ Dialect/Arith/expand-ops.mlir
 Dialect/Arith/int-range-analysis-convergence.mlir
 Dialect/Arith/int-range-loop-iter-args.mlir
 Dialect/Arith/int-range-opts-crash.mlir
-Dialect/Arith/invalid.mlir
-Dialect/Arith/ops.mlir
 Dialect/Arith/shard-partition.mlir
 Dialect/Arith/test-emulate-wide-int-pass.mlir
 Dialect/Arith/value-bounds-op-interface-impl.mlir
@@ -336,8 +334,6 @@ IR/dense-resource-elements-attr.mlir
 IR/diagnostic-handler-filter.mlir
 IR/diagnostic-handler-metadata.mlir
 IR/diagnostic-handler-verify-regex.mlir
-IR/diagnostic-handler.mlir
-IR/diagnostic-nosplit.mlir
 IR/distinct-attr.mlir
 IR/dynamic.mlir
 IR/elements-attr-interface.mlir
@@ -350,8 +346,6 @@ IR/generic-visitors-interrupt.mlir
 IR/generic-visitors.mlir
 IR/greedy-pattern-rewrite-driver-bottom-up.mlir
 IR/greedy-pattern-rewrite-driver-top-down.mlir
-IR/invalid-builtin-attributes.mlir
-IR/invalid-builtin-types.mlir
 IR/invalid-custom-print-parse.mlir
 IR/invalid-file-metadata.mlir
 IR/invalid-func-op.mlir
@@ -362,7 +356,6 @@ IR/op-stats-json.mlir
 IR/op-stats.mlir
 IR/operand.mlir
 IR/operation-equality.mlir
-IR/parse-literal.mlir
 IR/pretty-attributes.mlir
 IR/pretty-region-args.mlir
 IR/pretty-resources-print.mlir
@@ -381,7 +374,6 @@ IR/properties-bytecode-roundtrip.mlir
 IR/properties.mlir
 IR/recursive-type.mlir
 IR/region.mlir
-IR/repro_b120295301.mlir
 IR/result.mlir
 IR/test-branch-types-compatible.mlir
 IR/test-builtin-distinct-attrs.mlir

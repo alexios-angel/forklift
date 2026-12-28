@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+forklift-arith.workspace = true
 forklift-cf.workspace = true
 forklift-func.workspace = true
 forklift-ir.workspace = true

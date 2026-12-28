@@ -440,6 +440,21 @@ impl<'a> OpReader<'a> {
         }
         Ok(operands)
     }
+    /// Reads as many operands as there have to be, with commas between them.
+    pub fn operands_exactly(&mut self, count: usize) -> Checked<Vec<Operand<'a>>> {
+        let at = self.text.place();
+        if self.text.sees("(") || self.text.sees("[") {
+            return self.text.fail("unexpected delimiter");
+        }
+        if !self.sees_value() {
+            return self.text.wrong_token("expected operand");
+        }
+        let operands = self.operands()?;
+        if operands.len() == count {
+            return Ok(operands);
+        }
+        self.text.refuse_at(at, format!("expected {count} operands"))
+    }
     /// Finds the value that a name stands for. A value that is defined later gets a stand-in.
     pub fn resolve(&mut self, operand: Operand<'a>, ty: Type) -> Checked<ValueId> {
         let key = (operand.name, operand.number);

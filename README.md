@@ -331,12 +331,12 @@ never ignored.
 
 | | |
 |---|---|
-| ✅ | MLIR's text, read and written: the general form for everything, and the short form of `builtin`, `func`, `cf` and `ub` |
+| ✅ | MLIR's text, read and written: the general form for everything, and the short form of `builtin`, `func`, `arith`, `cf` and `ub` |
 | ✅ | the checks of those dialects, with MLIR's messages |
 | ✅ | dialects of your own, in Rust and in Python |
 | ✅ | xDSL's API for reading and changing code |
 | ✅ | LLVM's test tools: `lit`, `FileCheck`, `not` and `split-file` |
-| 🚧 | `arith` and `scf` |
+| 🚧 | `scf` |
 | ⏳ | patterns, passes, `memref`, `llvm`, lowering, LLVM IR as text, bytecode, a language server |
 | ❌ | dialects for graphics cards and single chips, and plug-ins in C++ |
 
@@ -348,7 +348,7 @@ it passes. Most of them test passes, which come next.
 
 ```text
                                       passed  failed  not covered
-IR                                        14      87           12
+IR                                        20      81           12
 Pass                                       0      30            0
 Transforms                                 0      75           17
 Analysis                                   0      20            4
@@ -363,12 +363,12 @@ mlir-pdll                                  0      21            0
 Dialect/Builtin                            3       4            0
 Dialect/Func                               0       3            1
 Dialect/ControlFlow                        1       4            2
-Dialect/Arith                              0      17           11
+Dialect/Arith                              2      15           11
 Dialect/SCF                                1      18           26
 Dialect/UB                                 1       2            0
 Dialect/MemRef                             0      20           12
 Dialect/LLVMIR                             0      51           23
-total                                     20     860          473
+total                                     28     852          473
 ```
 
 For each file that isn't covered, [not-covered.txt](tests/mlir/not-covered.txt) gives the reason.
@@ -386,7 +386,7 @@ flowchart LR
         printer
     end
     module --> printer --> same["the same text as mlir-opt"]
-    dialects["dialects: func, cf, ub, yours"] -. "say what operations look like" .-> core
+    dialects["dialects: func, arith, cf, ub, yours"] -. "say what operations look like" .-> core
     python["Python handles"] <--> module
 ```
 
@@ -463,7 +463,7 @@ Both tables are from one busy laptop, with the programs taking turns. Repeat the
 | Where | What | Start reading at |
 |---|---|---|
 | `crates/forklift-ir` | the core: storage, text, checks, declarations | [body.rs](crates/forklift-ir/src/body.rs), how a module is stored |
-| `crates/forklift-func`, `-cf`, `-ub` | the dialects | [cf.toml](crates/forklift-cf/src/cf.toml), then [lib.rs](crates/forklift-cf/src/lib.rs) |
+| `crates/forklift-func`, `-arith`, `-cf`, `-ub` | the dialects | [cf.toml](crates/forklift-cf/src/cf.toml), then [lib.rs](crates/forklift-cf/src/lib.rs) |
 | `crates/forklift-cli` | the command | [main.rs](crates/forklift-cli/src/main.rs) |
 | `crates/forklift-lit`, `-filecheck` | the test tools | [lit's lib.rs](crates/forklift-lit/src/lib.rs) |
 | `crates/forklift-declare` | makes the dialects' files from LLVM's. Only needed for a new release of LLVM | [main.rs](crates/forklift-declare/src/main.rs) |

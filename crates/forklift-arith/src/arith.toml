@@ -1,0 +1,612 @@
+# The `arith` dialect of MLIR 23.1.4. forklift-declare wrote this from its TableGen records, so don't
+# edit it: see crates/forklift-declare/import.sh.
+
+name = "arith"
+
+[type_constraint.AnyType]
+summary = "any non-token type"
+is = "!token"
+
+[type_constraint.Arith_SignlessIntegerOrIndexLike]
+summary = "signless-non-zero-bitwidth-integer-like"
+is = "signless & !width(0) | index | value_semantics & element(signless & !width(0) | index)"
+
+[type_constraint.BitcastTypeConstraint]
+summary = "non-zero-bitwidth-signless-integer-or-float-like or memref of non-zero-bitwidth signless integer or float"
+is = "signless & !width(0) | vector & element(signless & !width(0)) | tensor & element(signless & !width(0)) | float | value_semantics & element(float) | memref & element(signless & !width(0) | float)"
+
+[type_constraint.BoolLike]
+summary = "bool-like"
+is = "signless(1) | value_semantics & element(signless(1))"
+
+[type_constraint.FloatLike]
+summary = "floating-point-like"
+is = "float | value_semantics & element(float)"
+
+[type_constraint.IndexCastTypeConstraint]
+summary = "signless-non-zero-bitwidth-integer-like or memref of signless-integer"
+is = "signless & !width(0) | index | value_semantics & element(signless & !width(0) | index) | memref & element(signless & !width(0) | index)"
+
+[type_constraint.SignlessFixedWidthIntegerLike]
+summary = "signless-fixed-width-integer-like"
+is = "signless & !width(0) | vector & element(signless & !width(0)) | tensor & element(signless & !width(0))"
+
+[attr_constraint.Arith_FastMathAttr]
+summary = "Floating point fast math flags"
+is = "is(arith.fastmath)"
+
+[attr_constraint.Arith_IntegerOverflowAttr]
+summary = "Integer overflow arith flags"
+is = "is(arith.overflow)"
+
+[attr_constraint.TypedAttrInterface]
+summary = "TypedAttr instance"
+is = "typed"
+
+[attr_constraint.UnitAttr]
+summary = "unit attribute"
+is = "unit"
+type = "none"
+
+[enum.CmpFPredicate]
+summary = "allowed 64-bit signless integer cases: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
+cpp = "::mlir::arith::CmpFPredicate"
+width = 64
+cases = { false = 0, oeq = 1, ogt = 2, oge = 3, olt = 4, ole = 5, one = 6, ord = 7, ueq = 8, ugt = 9, uge = 10, ult = 11, ule = 12, une = 13, uno = 14, true = 15 }
+
+[enum.CmpIPredicate]
+summary = "allowed 64-bit signless integer cases: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9"
+cpp = "::mlir::arith::CmpIPredicate"
+width = 64
+cases = { eq = 0, ne = 1, slt = 2, sle = 3, sgt = 4, sge = 5, ult = 6, ule = 7, ugt = 8, uge = 9 }
+
+[enum.FastMathFlags]
+summary = "Floating point fast math flags"
+cpp = "::mlir::arith::FastMathFlags"
+width = 32
+cases = { none = 0, reassoc = 1, nnan = 2, ninf = 4, nsz = 8, arcp = 16, contract = 32, afn = 64, fast = 127 }
+separator = ","
+groups_first = true
+
+[enum.IntegerOverflowFlags]
+summary = "Integer overflow arith flags"
+cpp = "::mlir::arith::IntegerOverflowFlags"
+width = 32
+cases = { none = 0, nsw = 1, nuw = 2 }
+separator = ", "
+groups_first = true
+
+[enum.RoundingMode]
+summary = "Floating point rounding mode"
+cpp = "::mlir::arith::RoundingMode"
+width = 32
+cases = { to_nearest_even = 0, downward = 1, upward = 2, toward_zero = 3, to_nearest_away = 4 }
+
+[attr.fastmath]
+summary = "Floating point fast math flags"
+record = "Arith_FastMathAttr"
+params = { value = "enum FastMathFlags" }
+cpp = { value = "::mlir::arith::FastMathFlags" }
+format = "`<` $value `>`"
+
+[attr.overflow]
+summary = "Integer overflow arith flags"
+record = "Arith_IntegerOverflowAttr"
+params = { value = "enum IntegerOverflowFlags" }
+cpp = { value = "::mlir::arith::IntegerOverflowFlags" }
+format = "`<` $value `>`"
+
+[op.addf]
+summary = "floating point addition operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>", roundingmode = "RoundingMode?" }
+results = { result = "FloatLike" }
+traits = ["Pure", "Commutative", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "ArithRoundingModeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.addi]
+summary = "integer addition operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntDivisibilityOpInterface", "InferIntRangeInterface", "ArithIntegerOverflowFlagsInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs (`overflow` `` $overflowFlags^)? attr-dict `:` type($result)"
+
+[op.addui_extended]
+summary = "extended unsigned integer addition operation returning sum and overflow bit"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { sum = "Arith_SignlessIntegerOrIndexLike", overflow = "BoolLike" }
+traits = ["Pure", "Commutative", "AllTypesMatch(lhs, rhs, sum)", "Elementwise"]
+interfaces = ["VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs attr-dict `:` type($sum) `,` type($overflow)"
+
+[op.andi]
+summary = "integer binary and"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Commutative", "Idempotent", "Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.bitcast]
+summary = "bitcast between values of equal bit width"
+operands = { in = "BitcastTypeConstraint" }
+results = { out = "BitcastTypeConstraint" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$in attr-dict `:` type($in) `to` type($out)"
+
+[op.ceildivsi]
+summary = "signed ceil integer division operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
+interfaces = ["ConditionallySpeculatable", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.ceildivui]
+summary = "unsigned ceil integer division operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
+interfaces = ["ConditionallySpeculatable", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.cmpf]
+summary = "floating-point comparison operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { predicate = "CmpFPredicate", fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
+results = { result = "BoolLike" }
+traits = ["Pure", "SameTypeOperands", "TypesMatchWith(lhs, result, bool_like): result type has i1 element type and same shape as operands", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$predicate `,` $lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($lhs)"
+
+[op.cmpi]
+summary = "integer comparison operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+attributes = { predicate = "CmpIPredicate" }
+results = { result = "BoolLike" }
+traits = ["Pure", "SameTypeOperands", "TypesMatchWith(lhs, result, bool_like): result type has i1 element type and same shape as operands", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$predicate `,` $lhs `,` $rhs attr-dict `:` type($lhs)"
+
+[op.constant]
+summary = "integer or floating point constant"
+attributes = { value = "TypedAttrInterface" }
+results = { result = "AnyType" }
+traits = ["ConstantLike", "Pure", "AllTypesMatch(value, result)"]
+interfaces = ["OpAsmOpInterface", "InferIntDivisibilityOpInterface", "InferIntRangeInterface"]
+by_hand = ["verify", "fold"]
+format = "attr-dict $value"
+
+[op.convertf]
+summary = "cast between floating-point types of the same bitwidth"
+operands = { in = "FloatLike" }
+attributes = { roundingmode = "RoundingMode?", fastmath = "Arith_FastMathAttr?" }
+results = { out = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["ArithRoundingModeInterface", "ArithFastMathInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["verify", "fold"]
+format = "$in ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict `:` type($in) `to` type($out)"
+
+[op.divf]
+summary = "floating point division operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>", roundingmode = "RoundingMode?" }
+results = { result = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "ArithRoundingModeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.divsi]
+summary = "signed integer division operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+attributes = { isExact = "UnitAttr?" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
+interfaces = ["ConditionallySpeculatable", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`exact` $isExact^)? attr-dict `:` type($result)"
+
+[op.divui]
+summary = "unsigned integer division operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+attributes = { isExact = "UnitAttr?" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
+interfaces = ["ConditionallySpeculatable", "InferIntDivisibilityOpInterface", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`exact` $isExact^)? attr-dict `:` type($result)"
+
+[op.extf]
+summary = "cast from floating-point to wider floating-point"
+operands = { in = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr?" }
+results = { out = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["verify", "fold"]
+format = "$in (`fastmath` `` $fastmath^)? attr-dict `:` type($in) `to` type($out)"
+
+[op.extsi]
+summary = "integer sign extension operation"
+operands = { in = "SignlessFixedWidthIntegerLike" }
+results = { out = "SignlessFixedWidthIntegerLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["verify", "fold", "canonicalize"]
+format = "$in attr-dict `:` type($in) `to` type($out)"
+
+[op.extui]
+summary = "integer zero extension operation"
+operands = { in = "SignlessFixedWidthIntegerLike" }
+attributes = { nonNeg = "UnitAttr?" }
+results = { out = "SignlessFixedWidthIntegerLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["ArithNonNegFlagInterface", "InferIntRangeInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["verify", "fold"]
+format = "$in (`nneg` $nonNeg^)? attr-dict `:` type($in) `to` type($out)"
+
+[op.floordivsi]
+summary = "signed floor integer division operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.flush_denormals]
+summary = "flush denormal floating-point values to zero"
+operands = { operand = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
+results = { result = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$operand (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.fptosi]
+summary = "cast from floating-point type to integer type"
+operands = { in = "FloatLike" }
+results = { out = "SignlessFixedWidthIntegerLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$in attr-dict `:` type($in) `to` type($out)"
+
+[op.fptoui]
+summary = "cast from floating-point type to integer type"
+operands = { in = "FloatLike" }
+results = { out = "SignlessFixedWidthIntegerLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$in attr-dict `:` type($in) `to` type($out)"
+
+[op.index_cast]
+summary = "cast between index and integer types"
+operands = { in = "IndexCastTypeConstraint" }
+results = { out = "IndexCastTypeConstraint" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$in attr-dict `:` type($in) `to` type($out)"
+
+[op.index_castui]
+summary = "unsigned cast between index and integer types"
+operands = { in = "IndexCastTypeConstraint" }
+attributes = { nonNeg = "UnitAttr?" }
+results = { out = "IndexCastTypeConstraint" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "ArithNonNegFlagInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$in (`nneg` $nonNeg^)? attr-dict `:` type($in) `to` type($out)"
+
+[op.maximumf]
+summary = "floating-point maximum operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
+results = { result = "FloatLike" }
+traits = ["Pure", "Commutative", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.maxnumf]
+summary = "floating-point maximum operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
+results = { result = "FloatLike" }
+traits = ["Pure", "Commutative", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.maxsi]
+summary = "signed integer maximum operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntDivisibilityOpInterface", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.maxui]
+summary = "unsigned integer maximum operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntDivisibilityOpInterface", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.minimumf]
+summary = "floating-point minimum operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
+results = { result = "FloatLike" }
+traits = ["Pure", "Commutative", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.minnumf]
+summary = "floating-point minimum operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
+results = { result = "FloatLike" }
+traits = ["Pure", "Commutative", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.minsi]
+summary = "signed integer minimum operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntDivisibilityOpInterface", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.minui]
+summary = "unsigned integer minimum operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntDivisibilityOpInterface", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.mulf]
+summary = "floating point multiplication operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>", roundingmode = "RoundingMode?" }
+results = { result = "FloatLike" }
+traits = ["Pure", "Commutative", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "ArithRoundingModeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.muli]
+summary = "Integer multiplication operation."
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntDivisibilityOpInterface", "OpAsmOpInterface", "InferIntRangeInterface", "ArithIntegerOverflowFlagsInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs (`overflow` `` $overflowFlags^)? attr-dict `:` type($result)"
+
+[op.mulsi_extended]
+summary = "extended signed integer multiplication operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { low = "Arith_SignlessIntegerOrIndexLike", high = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Pure", "Commutative", "AllTypesMatch(lhs, rhs, low, high)", "Elementwise"]
+interfaces = ["VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs attr-dict `:` type($lhs)"
+
+[op.mului_extended]
+summary = "extended unsigned integer multiplication operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { low = "Arith_SignlessIntegerOrIndexLike", high = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Pure", "Commutative", "AllTypesMatch(lhs, rhs, low, high)", "Elementwise"]
+interfaces = ["VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs attr-dict `:` type($lhs)"
+
+[op.negf]
+summary = "floating point negation"
+operands = { operand = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
+results = { result = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$operand (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.ori]
+summary = "integer binary or"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Commutative", "Idempotent", "Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.remf]
+summary = "floating point division remainder operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
+results = { result = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.remsi]
+summary = "signed integer division remainder operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
+interfaces = ["ConditionallySpeculatable", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.remui]
+summary = "unsigned integer division remainder operation"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
+interfaces = ["ConditionallySpeculatable", "InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
+
+[op.scaling_extf]
+summary = "Upcasts input floats using provided scales values following OCP MXFP Spec"
+operands = { in = "FloatLike", scale = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr?" }
+results = { out = "FloatLike" }
+traits = ["Pure", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["verify"]
+format = "$in `,` $scale (`fastmath` `` $fastmath^)? attr-dict `:` type($in) `,` type($scale) `to` type($out)"
+
+[op.scaling_truncf]
+summary = "Downcasts input floating point values using provided scales values following OCP MXFP Spec"
+operands = { in = "FloatLike", scale = "FloatLike" }
+attributes = { roundingmode = "RoundingMode?", fastmath = "Arith_FastMathAttr?" }
+results = { out = "FloatLike" }
+traits = ["Pure", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["ArithRoundingModeInterface", "ArithFastMathInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["verify"]
+format = "$in `,` $scale ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict `:` type($in) `,` type($scale) `to` type($out)"
+
+[op.select]
+summary = "select operation"
+operands = { condition = "BoolLike", true_value = "AnyType", false_value = "AnyType" }
+results = { result = "AnyType" }
+traits = ["Pure", "AllTypesMatch(true_value, false_value, result)", "BooleanConditionOrMatchingShape", "Elementwise"]
+interfaces = ["InferIntDivisibilityOpInterface", "InferIntRangeInterface", "SelectLikeOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["verify", "syntax", "fold", "canonicalize"]
+
+[op.shli]
+summary = "integer left-shift"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "ArithIntegerOverflowFlagsInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`overflow` `` $overflowFlags^)? attr-dict `:` type($result)"
+
+[op.shrsi]
+summary = "signed integer right-shift"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+attributes = { isExact = "UnitAttr?" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`exact` $isExact^)? attr-dict `:` type($result)"
+
+[op.shrui]
+summary = "unsigned integer right-shift"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+attributes = { isExact = "UnitAttr?" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold"]
+format = "$lhs `,` $rhs (`exact` $isExact^)? attr-dict `:` type($result)"
+
+[op.sitofp]
+summary = "cast from integer type to floating-point"
+operands = { in = "SignlessFixedWidthIntegerLike" }
+results = { out = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$in attr-dict `:` type($in) `to` type($out)"
+
+[op.subf]
+summary = "floating point subtraction operation"
+operands = { lhs = "FloatLike", rhs = "FloatLike" }
+attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>", roundingmode = "RoundingMode?" }
+results = { result = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["ArithFastMathInterface", "ArithRoundingModeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
+
+[op.subi]
+summary = "Integer subtraction operation."
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntDivisibilityOpInterface", "InferIntRangeInterface", "ArithIntegerOverflowFlagsInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs (`overflow` `` $overflowFlags^)? attr-dict `:` type($result)"
+
+[op.subui_extended]
+summary = "extended unsigned integer subtraction operation returning difference and borrow bit"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { diff = "Arith_SignlessIntegerOrIndexLike", borrow = "BoolLike" }
+traits = ["Pure", "AllTypesMatch(lhs, rhs, diff)", "Elementwise"]
+interfaces = ["VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs attr-dict `:` type($diff) `,` type($borrow)"
+
+[op.truncf]
+summary = "cast from floating-point to narrower floating-point"
+operands = { in = "FloatLike" }
+attributes = { roundingmode = "RoundingMode?", fastmath = "Arith_FastMathAttr?" }
+results = { out = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["ArithRoundingModeInterface", "ArithFastMathInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["verify", "fold", "canonicalize"]
+format = "$in ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict `:` type($in) `to` type($out)"
+
+[op.trunci]
+summary = "integer truncation operation"
+operands = { in = "SignlessFixedWidthIntegerLike" }
+attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
+results = { out = "SignlessFixedWidthIntegerLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["CastOpInterface", "InferIntRangeInterface", "ArithIntegerOverflowFlagsInterface", "VectorUnrollOpInterface"]
+by_hand = ["verify", "fold", "canonicalize"]
+format = "$in (`overflow` `` $overflowFlags^)? attr-dict `:` type($in) `to` type($out)"
+
+[op.uitofp]
+summary = "cast from unsigned integer type to floating-point"
+operands = { in = "SignlessFixedWidthIntegerLike" }
+attributes = { nonNeg = "UnitAttr?" }
+results = { out = "FloatLike" }
+traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
+interfaces = ["ArithNonNegFlagInterface", "CastOpInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$in (`nneg` $nonNeg^)? attr-dict `:` type($in) `to` type($out)"
+
+[op.xori]
+summary = "integer binary xor"
+operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
+results = { result = "Arith_SignlessIntegerOrIndexLike" }
+traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
+interfaces = ["InferIntRangeInterface", "VectorUnrollOpInterface"]
+by_hand = ["fold", "canonicalize"]
+format = "$lhs `,` $rhs attr-dict `:` type($result)"
