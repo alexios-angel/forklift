@@ -273,6 +273,18 @@ impl Int {
         Some(Self::from_big(self.width, &rest))
     }
 
+    /// The bits of the signed product that [`Int::mul`] drops.
+    #[must_use]
+    pub fn mul_high_signed(&self, other: &Self) -> Self {
+        Self::from_big(self.width, &((self.signed() * other.signed()) >> self.width))
+    }
+    /// The bits of the product without signs that [`Int::mul`] drops.
+    #[must_use]
+    pub fn mul_high_unsigned(&self, other: &Self) -> Self {
+        let product = BigInt::from(self.unsigned() * other.unsigned());
+        Self::from_big(self.width, &(product >> self.width))
+    }
+
     /// How far to shift, when that is less than the width.
     fn distance(&self, by: &Self) -> Option<u32> {
         by.as_u64().and_then(|by| u32::try_from(by).ok()).filter(|&by| by < self.width)
@@ -364,6 +376,9 @@ mod tests {
         assert_eq!(Int::new(8, 1).shl(&Int::new(8, 8)), None);
         assert_eq!(Int::new(8, -2).shr_signed(&Int::new(8, 1)), Some(Int::new(8, -1)));
         assert_eq!(Int::new(100, -2).shr_signed(&Int::new(100, 1)), Some(Int::new(100, -1)));
+        let (a, b) = (Int::new(8, -2), Int::new(8, 3));
+        assert_eq!(a.mul_high_signed(&b), Int::new(8, -1));
+        assert_eq!(a.mul_high_unsigned(&b), Int::new(8, 2));
         assert!(Int::new(0, 0).is_zero() && !Int::new(0, 0).is_negative());
         assert!(Int::new(70, -1).is_all_ones() && Int::new(70, -1).is_negative());
     }

@@ -107,7 +107,53 @@ formats! {
     F128 "f128" 128;
 }
 
+impl FloatKind {
+    /// How many binary digits a number has, with the one that isn't kept.
+    #[must_use]
+    pub fn digits(self) -> u32 {
+        match self {
+            Self::F16 => 11,
+            Self::Bf16 => 8,
+            Self::F32 => 24,
+            Self::F64 => 53,
+            Self::F80 => 64,
+            Self::F128 => 113,
+            _ => self.small().map_or(0, |small| small.fraction + 1),
+        }
+    }
+    /// The least and the greatest exponent of numbers with all their digits.
+    #[must_use]
+    pub fn exponents(self) -> (i32, i32) {
+        let greatest = match self {
+            Self::F16 => 15,
+            Self::Bf16 | Self::F32 => 127,
+            Self::F64 => 1023,
+            Self::F80 | Self::F128 => 16383,
+            _ => return self.small().map_or((0, 0), |small| small.exponents()),
+        };
+        (1 - greatest, greatest)
+    }
+    /// Whether it has infinities. One that has also has NaNs with bits of their own.
+    #[must_use]
+    pub fn has_infinity(self) -> bool {
+        self.small().is_none_or(|small| small.special == Special::Ieee)
+    }
+    /// Whether another format has all numbers of this one.
+    #[must_use]
+    pub fn fits_in(self, other: Self) -> bool {
+        let ((least, greatest), (other_least, other_greatest)) =
+            (self.exponents(), other.exponents());
+        self.digits() <= other.digits() && least >= other_least && greatest <= other_greatest
+    }
+}
+
 impl Small {
+    fn exponents(&self) -> (i32, i32) {
+        // All bits set can stand for infinity and NaNs.
+        let is_taken = self.special == Special::Ieee || !self.has_sign();
+        let greatest = (1 << self.exponent) - 1 - i32::from(is_taken);
+        (i32::from(self.has_sign()) - self.bias, greatest - self.bias)
+    }
     fn has_sign(&self) -> bool {
         self.fraction != 0
     }
@@ -352,16 +398,20 @@ impl Float {
         (Self { kind: to, bits }, loses)
     }
 
-    /// Computes with two numbers of one format, rounding to the nearest.
+    /// Computes with two numbers of one format. `None` for a small format that isn't rounded to the
+    /// nearest.
     #[must_use]
-    pub fn compute(self, op: FloatOp, other: Self) -> Self {
+    pub fn compute(self, op: FloatOp, other: Self, round: Round) -> Option<Self> {
+        if self.kind.small().is_some() && round != Round::NearestTiesToEven && op != FloatOp::Rem {
+            return None;
+        }
         let bits = dispatch!(self.kind, T => {
             let (a, b) = (T::from_bits(self.bits), T::from_bits(other.bits));
             let result = match op {
-                FloatOp::Add => a + b,
-                FloatOp::Sub => a - b,
-                FloatOp::Mul => a * b,
-                FloatOp::Div => a / b,
+                FloatOp::Add => a.add_r(b, round),
+                FloatOp::Sub => a.sub_r(b, round),
+                FloatOp::Mul => a.mul_r(b, round),
+                FloatOp::Div => a.div_r(b, round),
                 FloatOp::Rem => a.c_fmod(b),
             };
             result.value.to_bits()
@@ -377,7 +427,71 @@ impl Float {
             };
             small.encode(result).into()
         });
-        Self { kind: self.kind, bits }
+        Some(Self { kind: self.kind, bits })
+    }
+    /// The smaller number, where -0 is less than 0. A NaN is only given if both are one.
+    #[must_use]
+    pub fn min_number(self, other: Self) -> Self {
+        self.number_of(other).unwrap_or_else(|| self.lesser(other, false))
+    }
+    /// The larger number, where -0 is less than 0. A NaN is only given if both are one.
+    #[must_use]
+    pub fn max_number(self, other: Self) -> Self {
+        self.number_of(other).unwrap_or_else(|| self.lesser(other, true))
+    }
+    /// The smaller number, where -0 is less than 0, or a NaN if one of them is.
+    #[must_use]
+    pub fn minimum(self, other: Self) -> Self {
+        self.nan_of(other).unwrap_or_else(|| self.lesser(other, false))
+    }
+    /// The larger number, where -0 is less than 0, or a NaN if one of them is.
+    #[must_use]
+    pub fn maximum(self, other: Self) -> Self {
+        self.nan_of(other).unwrap_or_else(|| self.lesser(other, true))
+    }
+    /// The smaller of two numbers, or the larger one.
+    fn lesser(self, other: Self, larger: bool) -> Self {
+        let order = match self.compare(other) {
+            Some(Ordering::Equal) => other.is_negative().cmp(&self.is_negative()),
+            order => order.unwrap_or(Ordering::Equal),
+        };
+        let is_other = if larger { order == Ordering::Less } else { order == Ordering::Greater };
+        if is_other { other } else { self }
+    }
+    fn nan_of(self, other: Self) -> Option<Self> {
+        [self, other].into_iter().find(|one| one.is_nan()).map(Self::quieted)
+    }
+    /// The one that is a number, unless both are. A signalling NaN counts more.
+    fn number_of(self, other: Self) -> Option<Self> {
+        let loud = [self, other].into_iter().find(|one| one.is_signaling()).map(Self::quieted);
+        loud.or(self.is_nan().then_some(other)).or(other.is_nan().then_some(self))
+    }
+    /// The bit that is set in a NaN unless it signals.
+    fn quiet_bit(self) -> Option<u128> {
+        self.kind.has_infinity().then(|| 1 << (self.kind.digits() - 2))
+    }
+    /// Whether this is a NaN that signals.
+    #[must_use]
+    pub fn is_signaling(self) -> bool {
+        self.is_nan() && self.quiet_bit().is_some_and(|quiet| self.bits & quiet == 0)
+    }
+    /// The NaN that doesn't signal.
+    fn quieted(self) -> Self {
+        Self { bits: self.bits | self.quiet_bit().unwrap_or(0), ..self }
+    }
+    /// The exponent of the highest digit, or `None` for zero, an infinity or no number.
+    #[must_use]
+    pub fn exponent(self) -> Option<i32> {
+        if self.is_zero() || self.is_nan() || self.is_infinite() {
+            return None;
+        }
+        let (wide, _) = self.convert(FloatKind::F128, Round::NearestTiesToEven);
+        Some(Quad::from_bits(wide.bits).ilogb())
+    }
+    /// Whether this is so small that it has fewer digits than others.
+    #[must_use]
+    pub fn is_denormal(self) -> bool {
+        self.exponent().is_some_and(|exponent| exponent < self.kind.exponents().0)
     }
     /// Which is larger. `None` when one is not a number.
     #[must_use]
@@ -484,6 +598,47 @@ mod tests {
     const SMALL: &str = include_str!("../tests/data/small_floats.txt");
 
     #[test]
+    fn formats_that_fit_in_others() {
+        use FloatKind::{Bf16, F8E4M3FN, F8E5M2, F8E8M0FNU, F16, F32, F64, F128};
+        for (kind, other, fits) in [
+            (F16, F32, true),
+            (F16, Bf16, false),
+            (Bf16, F16, false),
+            (F8E4M3FN, F16, true),
+            (F8E5M2, F8E4M3FN, false),
+            (F8E8M0FNU, F16, false),
+            // The least power of two there has fewer digits here.
+            (F8E8M0FNU, Bf16, false),
+            (F8E8M0FNU, F64, true),
+            (F64, F128, true),
+        ] {
+            assert_eq!(kind.fits_in(other), fits, "{} in {}", kind.name(), other.name());
+        }
+    }
+
+    #[test]
+    fn smaller_and_larger() {
+        let number = |value| Float::from_f64(FloatKind::F32, value);
+        let (one, two, nan) = (number(1.0), number(2.0), number(f64::NAN));
+        let (zero, minus) = (number(0.0), number(-0.0));
+        let loud = Float::from_bits(FloatKind::F32, 0x7f80_0001);
+        assert_eq!([one.min_number(two), one.max_number(two)], [one, two]);
+        assert_eq!([one.min_number(nan), nan.max_number(one)], [one, one]);
+        assert_eq!([one.minimum(nan), nan.maximum(one)], [nan, nan]);
+        assert_eq!([zero.minimum(minus), minus.min_number(zero)], [minus, minus]);
+        assert_eq!([zero.maximum(minus), minus.max_number(zero)], [zero, zero]);
+        assert!(loud.is_signaling() && !nan.is_signaling());
+        assert_eq!(one.min_number(loud).bits(), 0x7fc0_0001);
+        assert_eq!(
+            [two.exponent(), zero.exponent(), number(0.7).exponent()],
+            [Some(1), None, Some(-1)]
+        );
+        assert!(number(1e-40).is_denormal() && !number(1e-37).is_denormal());
+        let third = |round| one.compute(FloatOp::Div, number(3.0), round).unwrap().bits();
+        assert_eq!(third(Round::TowardZero) + 1, third(Round::NearestTiesToEven));
+    }
+
+    #[test]
     fn small_formats_print_and_read_as_in_mlir() {
         let mut count = 0;
         for line in SMALL.lines() {
@@ -545,7 +700,10 @@ mod tests {
     #[test]
     fn converts_and_computes() {
         let two = Float::from_f64(FloatKind::F32, 2.5);
-        assert_eq!(two.compute(FloatOp::Mul, two).to_f64(), 6.25);
+        assert_eq!(
+            two.compute(FloatOp::Mul, two, Round::NearestTiesToEven).unwrap().to_f64(),
+            6.25
+        );
         assert_eq!(two.to_int(8, true), Some(Int::new(8, 2)));
         assert_eq!(two.negated().to_int(8, false), None);
         assert!(!two.convert(FloatKind::F64, Round::NearestTiesToEven).1);
