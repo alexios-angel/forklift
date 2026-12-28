@@ -38,6 +38,17 @@ pub struct Dialect {
     pub view: Option<TypeId>,
 }
 
+/// The name of an operation without its dialect, a function that reads the operation's own syntax,
+/// and one that writes it.
+pub type OwnSyntax = (
+    &'static str,
+    for<'a> fn(&mut OpReader<'a>, &mut ParsedOp) -> Checked,
+    for<'a> fn(&mut Printer<'a>, OpRef<'a>),
+);
+
+/// The name of an operation without its dialect, and a function that checks the operation.
+pub type OwnCheck = (&'static str, fn(&Context, OpRef<'_>) -> Checked);
+
 impl Dialect {
     /// The declaration of an operation, to add what is written by hand.
     ///
@@ -63,6 +74,30 @@ impl Dialect {
     pub fn attr_mut(&mut self, name: &str) -> &mut ParamDef {
         let found = self.attrs.iter_mut().find(|attr| attr.name == name);
         found.unwrap_or_else(|| panic!("the dialect has no attribute '{name}'"))
+    }
+    /// Gives operations a syntax of their own.
+    ///
+    /// # Panics
+    /// If the dialect has no operation with one of the names.
+    pub fn add_syntax(&mut self, table: &[OwnSyntax]) {
+        for &(name, parse, print) in table {
+            let op = self.op_mut(name);
+            op.parse = Some(Arc::new(parse));
+            op.print = Some(Arc::new(print));
+        }
+    }
+    /// Gives operations checks: those in the first table come before the checks of the operations
+    /// inside, and those in the second after them.
+    ///
+    /// # Panics
+    /// If the dialect has no operation with one of the names.
+    pub fn add_checks(&mut self, before: &[OwnCheck], after: &[OwnCheck]) {
+        for &(name, check) in before {
+            self.op_mut(name).verify = Some(Arc::new(check));
+        }
+        for &(name, check) in after {
+            self.op_mut(name).verify_regions = Some(Arc::new(check));
+        }
     }
     /// The part of a format with this name.
     #[must_use]

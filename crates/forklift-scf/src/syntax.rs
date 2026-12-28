@@ -3,17 +3,17 @@
 use forklift_ir::body::{OpRef, RegionId, ValueId};
 use forklift_ir::data::{Attr, DYNAMIC, Type, TypeData};
 use forklift_ir::declare::format::Element;
-use forklift_ir::dialect::Directive;
+use forklift_ir::dialect::{Directive, OwnSyntax};
 use forklift_ir::location::Checked;
 use forklift_ir::text::{
     Argument, Assignments, Brackets, FormatState, IndexList, OpReader, ParsedOp, Printer,
 };
 
 use crate::flow::entry_args;
-use crate::{ExecuteRegionOp, ForOp, ForallOp, IndexSwitchOp, ParallelOp, Read, Write};
+use crate::{ExecuteRegionOp, ForOp, ForallOp, IndexSwitchOp, ParallelOp};
 
 /// The operations with a syntax of their own: how it is read, and how it is written.
-pub const OWN: [(&str, Read, Write); 7] = [
+pub const OWN: [OwnSyntax; 7] = [
     ("execute_region", read_execute_region, write_execute_region),
     ("for", read_for, write_for),
     ("forall", read_forall, write_forall),

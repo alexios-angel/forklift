@@ -3,14 +3,15 @@
 use forklift_ir::Context;
 use forklift_ir::body::OpRef;
 use forklift_ir::data::{Attr, Type};
+use forklift_ir::dialect::OwnCheck;
 use forklift_ir::interfaces::check_index_list;
 use forklift_ir::location::Checked;
 
 use crate::flow::{end, entry_args, rank};
-use crate::{Check, ForallOp, ParallelOp, YieldOp};
+use crate::{ForallOp, ParallelOp, YieldOp};
 
 /// Checks that come before those of the operations inside.
-pub const BEFORE_REGIONS: [(&str, Check); 9] = [
+pub const BEFORE_REGIONS: [OwnCheck; 9] = [
     ("execute_region", execute_region),
     ("for", for_loop),
     ("forall", forall),
@@ -23,7 +24,7 @@ pub const BEFORE_REGIONS: [(&str, Check); 9] = [
 ];
 
 /// Checks that come after them.
-pub const AFTER_REGIONS: [(&str, Check); 2] = [("for", for_body), ("reduce", reduce)];
+pub const AFTER_REGIONS: [OwnCheck; 2] = [("for", for_body), ("reduce", reduce)];
 
 /// An error about an operation, unless all is right.
 fn problem(cx: &Context, op: OpRef<'_>, message: Option<String>) -> Checked {
