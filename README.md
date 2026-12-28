@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/alexios-angel/forklift/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/alexios-angel/forklift/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Rust 1.88 or later" src="https://img.shields.io/badge/Rust-1.88%2B-b7410e?logo=rust">
   <img alt="Python 3.11 or later" src="https://img.shields.io/badge/Python-3.11%2B-3776ab?logo=python&logoColor=white">
   <img alt="Follows LLVM 23.1.4" src="https://img.shields.io/badge/follows-LLVM%2023.1.4-ffb020">
@@ -33,7 +34,7 @@ compilers are built on it. Forklift is MLIR remade in pure Rust, and you can dri
   error messages too.
 - **Strangers are welcome.** Code from a dialect that it has never heard of is read, kept and printed.
 - **Python that you may know already.** The API is [xDSL](https://xdsl.dev)'s. The work is done in
-  Rust, so reading a module is [about 100 times as fast](#-how-fast-is-it).
+  Rust, so reading a module is [about 90 times as fast](#-how-fast-is-it).
 
 | You are | Start here |
 |---|---|
@@ -183,7 +184,8 @@ module {
 
 ### ☕ Run a café
 
-A dialect of your own is a few classes. This one makes coffee, and its pot holds three cups:
+A dialect of your own is a few classes. This one makes coffee, and its pot holds three cups. The
+`assembly_format` of a class is how its operations are written:
 
 ```python
 from forklift import VerifyException
@@ -201,6 +203,7 @@ class Brew(IRDLOperation):
     name = "cafe.brew"
     cups = prop_def(IntegerAttr)
     pot = result_def(i32)
+    assembly_format = "$cups attr-dict"
 
     def verify_(self):
         if self.cups.value.data > 3:
@@ -213,6 +216,7 @@ class Drink(IRDLOperation):
 
     name = "cafe.drink"
     pot = operand_def(i32)
+    assembly_format = "$pot attr-dict"
 
 
 cafe = Context()
@@ -220,8 +224,8 @@ cafe.load_dialect(Builtin)
 cafe.load_dialect(Dialect("cafe", [Brew, Drink], []))
 
 monday = """
-%pot = "cafe.brew"() <{cups = 5 : i32}> : () -> i32
-"cafe.drink"(%pot) : (i32) -> ()
+%pot = cafe.brew 5 : i32
+cafe.drink %pot
 """
 module = Parser(cafe, monday, "monday.mlir").parse_module()
 try:
@@ -238,13 +242,13 @@ The mistake is found, with its place in the text. After the repair, the module i
 
 ```text
 monday.mlir:2:8: error: Operation does not verify: this pot holds 3 cups
-%pot = "cafe.brew"() <{cups = 5 : i32}> : () -> i32
+%pot = cafe.brew 5 : i32
        ^
 monday.mlir:2:8: note: see current operation: %pot = "cafe.brew"() <{cups = 5 : i32}> : () -> i32
 
 module {
-  %pot = "cafe.brew"() <{cups = 3 : i32}> : () -> i32
-  "cafe.drink"(%pot) : (i32) -> ()
+  %pot = cafe.brew 3 : i32
+  cafe.drink %pot
 }
 ```
 
@@ -256,8 +260,8 @@ module {
 - `Module.from_file` and `Module.from_text` read a module in one step.
 - A module can change while it is walked: the operation that the loop has can be moved, replaced or
   erased. Erasing the one that comes next raises `ErasedError`.
-- An operation declared in Python can't have a syntax of its own yet.
-- The dialects are `builtin` and `test` for now, and patterns and passes aren't there yet.
+- The dialects are `builtin`, `func`, `arith`, `cf`, `scf`, `ub` and `test` for now. Patterns and passes
+  aren't there yet.
 
 </details>
 
@@ -333,7 +337,7 @@ never ignored.
 |---|---|
 | ✅ | MLIR's text, read and written: the general form for everything, and the short form of `builtin`, `func`, `arith`, `cf`, `scf` and `ub` |
 | ✅ | the checks of those dialects, with MLIR's messages |
-| ✅ | dialects of your own, in Rust and in Python |
+| ✅ | dialects of your own, in Rust and in Python, with a syntax of their own |
 | ✅ | xDSL's API for reading and changing code |
 | ✅ | LLVM's test tools: `lit`, `FileCheck`, `not` and `split-file` |
 | ⏳ | patterns, passes, `memref`, `llvm`, lowering, LLVM IR as text, C++ and Rust source as output, bytecode, a language server |
@@ -421,13 +425,15 @@ two behind it:
 
 | For each of 20,000 operations | xDSL 0.79.0 | Forklift | Times as good |
 |---|---:|---:|---:|
-| read | 220,026 ns | 2,010 ns | 109.5 |
-| print | 18,510 ns | 775 ns | 23.9 |
-| copy a module, and change the copy | 11,338 ns | 17 ns | 682.0 |
-| walk, and look at each operand | 1,055 ns | 277 ns | 3.8 |
-| check | 15,475 ns | 13,791 ns | 1.1 |
-| walk | 191 ns | 49 ns | 3.9 |
-| memory | 1,717 bytes | 496 bytes | 3.5 |
+| read | 165,996 ns | 1,845 ns | 90.0 |
+| print | 17,976 ns | 1,004 ns | 17.9 |
+| copy a module, and change the copy | 10,439 ns | 15 ns | 712.0 |
+| walk, and look at each operand | 973 ns | 253 ns | 3.9 |
+| check | 14,733 ns | 11,682 ns | 1.3 |
+| walk | 181 ns | 48 ns | 3.8 |
+| make an operation | 14,612 ns | 1,267 ns | 11.5 |
+| ask for an operand by its name | 275 ns | 54 ns | 5.1 |
+| memory | 1,717 bytes | 498 bytes | 3.4 |
 
 Checking is work that is left: what a class in Python declares is still checked in Python.
 
