@@ -285,6 +285,10 @@ impl<'a> Printer<'a> {
         if !collector.open(cx, item, deferred) {
             return;
         }
+        // A declared one knows itself what it shows.
+        if let Some(((dialect, def), params)) = declared(cx, item) {
+            self.declared_params(dialect, def, params);
+        }
         let inside = match item {
             Item::Attr(attr) => inside_attr(cx, attr, suffix == TypeSuffix::Omit),
             Item::Type(ty) => inside_type(cx, ty),
@@ -367,11 +371,11 @@ impl<'a> Printer<'a> {
                 self.text(&text);
                 *ty == Type::F64 && !hex
             }
-            // Its type is one of the parameters.
             AttrData::Dialect { definition, params } => {
                 let (dialect, def) = cx.attr_def(*definition);
                 let text = self.apart(|p| p.declared(dialect, def, params));
-                return self.dialect_symbol('#', &dialect.name, &text);
+                self.dialect_symbol('#', &dialect.name, &text);
+                false
             }
             _ => {
                 self.attr_body(attr);
@@ -1179,6 +1183,20 @@ impl<'a> Printer<'a> {
 /// How many elements a type with a known shape has.
 pub(super) fn element_count(cx: &Context, ty: Type) -> usize {
     count(cx.shape(ty).unwrap_or(&[]))
+}
+
+/// The declaration of a type or attribute of a dialect, with what it holds.
+fn declared(cx: &Context, item: Item) -> Option<((&Dialect, &ParamDef), &Params)> {
+    match item {
+        Item::Attr(attr) => match cx.attr_data(attr) {
+            AttrData::Dialect { definition, params } => Some((cx.attr_def(*definition), params)),
+            _ => None,
+        },
+        Item::Type(ty) => match cx.type_data(ty) {
+            TypeData::Dialect { definition, params } => Some((cx.type_def(*definition), params)),
+            _ => None,
+        },
+    }
 }
 
 fn count(shape: &[i64]) -> usize {

@@ -7,6 +7,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::context::Context;
 use crate::data::{Attr, AttrData, Location, Type, TypeData};
+use crate::declare::Subject;
 
 /// What can have a short name.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -148,11 +149,26 @@ fn unique(
     }
 }
 
-/// The name that an item would like to have, if it is of a kind that gets one.
+/// The name that an item would like to have, if it is of a kind that gets one. What a dialect says
+/// comes before the usual names.
 fn natural_name(cx: &Context, item: Item) -> Option<String> {
+    let subject = match item {
+        Item::Attr(attr) => Subject::Attr(attr),
+        Item::Type(ty) => Subject::Type(ty),
+    };
+    let given = cx.dialects().find_map(|dialect| dialect.short_name?(cx, subject));
+    let name = given.or_else(|| usual_name(cx, item))?;
+    Some(super::sanitized(&name, "$_-"))
+}
+
+fn usual_name(cx: &Context, item: Item) -> Option<String> {
     let name = match item {
         Item::Type(ty) => match cx.type_data(ty) {
             TypeData::Tuple(items) if items.len() > 16 => "tuple",
+            TypeData::Dialect { definition, .. } => {
+                let def = cx.type_def(*definition).1;
+                return def.alias.then(|| def.name.clone());
+            }
             _ => return None,
         },
         Item::Attr(attr) => match cx.attr_data(attr) {
@@ -160,10 +176,14 @@ fn natural_name(cx: &Context, item: Item) -> Option<String> {
             AttrData::Set(_) => "set",
             AttrData::Location(_) => "loc",
             AttrData::Distinct { value, .. } if *value != Attr::UNIT => "distinct",
+            AttrData::Dialect { definition, .. } => {
+                let def = cx.attr_def(*definition).1;
+                return def.alias.then(|| def.name.clone());
+            }
             _ => return None,
         },
     };
-    Some(super::sanitized(name, "$_-"))
+    Some(name.to_owned())
 }
 
 /// The attributes and types that are written inside a builtin attribute, in order. The type of a

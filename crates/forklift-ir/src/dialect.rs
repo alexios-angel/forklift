@@ -8,7 +8,7 @@ use crate::context::Context;
 use crate::data::{Attr, Params, Type};
 use crate::declare::format::{Element, Format};
 use crate::declare::property::Convert;
-use crate::declare::{ByHand, Cases, ParamSlot, Shape};
+use crate::declare::{ByHand, Cases, ParamSlot, Shape, Subject};
 use crate::interfaces::Interfaces;
 use crate::location::Checked;
 use crate::text::{FormatState, OpReader, ParsedOp, Printer, Reader};
@@ -32,6 +32,8 @@ pub struct Dialect {
     pub directives: Vec<Directive>,
     /// What makes the values of properties that are kept in a way of their own, by name.
     pub conversions: Vec<(&'static str, Convert)>,
+    /// The short name that the dialect gives a type or an attribute, which can be a builtin one.
+    pub short_name: Option<fn(&Context, Subject) -> Option<String>>,
     /// The Rust enum of its operations, if it has one.
     pub view: Option<TypeId>,
 }
@@ -250,6 +252,8 @@ pub struct ParamDef {
     pub params: Vec<ParamSlot>,
     /// Which parameter is the type of an attribute's value, if one is.
     pub typed_by: Option<usize>,
+    /// Whether each gets its name as a short name: `#mode = #toy.mode<fast>`.
+    pub alias: bool,
     /// How the parameters are written.
     pub format: Option<Vec<Element>>,
     /// Reads them, if there is no format.

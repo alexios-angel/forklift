@@ -78,6 +78,8 @@ struct ParamText {
     cpp: FxHashMap<String, String>,
     typed_by: Option<String>,
     #[serde(default)]
+    alias: bool,
+    #[serde(default)]
     interfaces: Vec<String>,
     #[serde(default)]
     by_hand: Vec<String>,
@@ -209,6 +211,7 @@ fn param_def(name: &str, value: Value) -> Result<ParamDef, String> {
         record: text.record,
         interfaces: text.interfaces,
         by_hand: text.by_hand.iter().map(|text| by_hand(text)).collect::<Result<_, _>>()?,
+        alias: text.alias,
         ..ParamDef::default()
     })
 }

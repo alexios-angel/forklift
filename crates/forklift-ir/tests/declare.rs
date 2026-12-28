@@ -3,7 +3,7 @@
 
 use forklift_ir::Context;
 use forklift_ir::body::Body;
-use forklift_ir::declare::load;
+use forklift_ir::declare::{Subject, load};
 use forklift_ir::location::Diagnostic;
 use forklift_ir::text::{PrintOptions, parse, print_op};
 use forklift_ir::verify::verify;
@@ -248,4 +248,44 @@ fn contexts_that_share_what_is_stored_keep_their_own_names() {
     assert_ne!(first.name("pair.make"), second.name("pair.make"));
     assert_ne!(first.attr_number("pair", "unit"), second.attr_number("pair", "unit"));
     assert_eq!(first.str("a"), second.str("a"));
+}
+
+const NAMED: &str = r#"
+name = "named"
+[type.long]
+params = { inner = "type" }
+format = "`<` $inner `>`"
+alias = true
+[attr.typed]
+params = { value = "int(64)", type = "type = none" }
+typed_by = "type"
+format = "`<` $value `>`"
+[attr.pair]
+params = { a = "attr", b = "type" }
+format = "`<` $a `,` $b `>`"
+"#;
+
+/// A dialect can name what it declares, and what others do. What is inside a declared attribute
+/// gets its name too, and comes before what uses it.
+#[test]
+fn dialects_give_short_names() {
+    let mut dialect = load(NAMED).unwrap();
+    dialect.short_name = Some(|cx, subject| match subject {
+        Subject::Attr(attr) => cx.as_str(attr)?.strip_prefix("call me ").map(str::to_owned),
+        Subject::Type(_) => None,
+    });
+    let cx = Context::new(vec![dialect]).with_unregistered(true);
+    // Of two that are equally deep, the type comes first, as in MLIR.
+    let text = "\
+!long = !named.long<i32>
+#map = affine_map<(d0) -> (d0)>
+#me = \"call me me\"
+module {
+  \"x\"() {a = #me, b = #named.typed<1>, c = #named.typed<2> : i8} : () -> ()
+  %0 = \"x\"() {d = #named.pair<#map, !long>} : () -> !long
+}
+";
+    let source = cx.add_source("t", text);
+    let body = parse(&cx, source, 0..text.len()).unwrap();
+    assert_eq!(print_op(&cx, body.op(body.root()), &PrintOptions::default()), text);
 }

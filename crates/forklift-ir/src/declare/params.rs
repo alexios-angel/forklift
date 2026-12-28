@@ -132,7 +132,8 @@ impl Reader<'_> {
         let mut reading = Reading::new(dialect, def);
         if let Some(typed) = def.typed_by {
             reading.values[typed] = ty.map(|ty| self.context().type_attr(ty));
-            if ty.is_none() && !def.params[typed].optional {
+            let slot = &def.params[typed];
+            if ty.is_none() && !slot.optional && slot.default.is_none() {
                 return self.refuse_at(at, "expected a trailing type");
             }
         }
