@@ -249,7 +249,8 @@ impl Driver<'_> {
     fn round(&mut self, region: RegionId) -> bool {
         self.queue.worklist.clear();
         self.fill(region);
-        let mut changed = regions::erase_unreachable(self.cx, self.body, &mut self.queue, region);
+        let mut changed =
+            regions::erase_unreachable(self.cx, self.body, &mut self.queue, region, true);
         changed |= self.work();
         if self.config.tidy != Tidy::Nothing {
             let merge = self.config.tidy == Tidy::AndMerge;

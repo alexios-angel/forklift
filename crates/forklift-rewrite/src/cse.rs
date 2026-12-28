@@ -32,19 +32,16 @@ impl Gone {
 
 /// Works on all that is in an operation, and in the bodies inside it.
 pub fn run(cx: &Context, body: &mut Body, op: OpId) -> Gone {
-    let mut listener = Silent;
-    let mut driver = Driver::new(cx, body, &mut listener, op);
-    for region in driver.body.regions(op).to_vec() {
-        driver.region(region);
-    }
-    let mut gone = driver.gone;
-    for stub in body.stubs().filter(|&stub| body.encloses(op, stub)).collect::<Vec<_>>() {
-        if let Some(child) = body.child_mut(stub) {
-            let more = run(cx, child, child.root());
-            gone.same += more.same;
-            gone.dead += more.dead;
+    let mut gone = Gone::default();
+    body.each_body(op, &mut |body, op| {
+        let mut listener = Silent;
+        let mut driver = Driver::new(cx, body, &mut listener, op);
+        for region in driver.body.regions(op).to_vec() {
+            driver.region(region);
         }
-    }
+        gone.same += driver.gone.same;
+        gone.dead += driver.gone.dead;
+    });
     gone
 }
 

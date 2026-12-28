@@ -23,7 +23,7 @@ pub fn simplify(
     region: RegionId,
     merge: bool,
 ) -> bool {
-    let mut changed = erase_unreachable(cx, body, listener, region);
+    let mut changed = erase_unreachable(cx, body, listener, region, true);
     changed |= remove_dead(cx, body, listener, region);
     if merge {
         changed |= merge_same_blocks(cx, body, listener, region);
@@ -38,12 +38,14 @@ fn regions_in(body: &Body, blocks: impl IntoIterator<Item = BlockId>) -> Vec<Reg
     ops.flat_map(|op| body.regions(op).iter().copied()).collect()
 }
 
-/// Erases the blocks that the start of their region doesn't lead to, also in the regions inside.
+/// Erases the blocks that the start of their region doesn't lead to, if asked also in the regions
+/// inside.
 pub fn erase_unreachable(
     cx: &Context,
     body: &mut Body,
     listener: &mut dyn Listener,
     region: RegionId,
+    deep: bool,
 ) -> bool {
     let mut open = vec![region];
     let mut changed = false;
@@ -53,7 +55,9 @@ pub fn erase_unreachable(
             Rewriter::new(cx, body, listener, Place::End(block)).erase_block(block);
             changed = true;
         }
-        open.extend(regions_in(body, body.region_blocks(region)));
+        if deep {
+            open.extend(regions_in(body, body.region_blocks(region)));
+        }
     }
     changed
 }
