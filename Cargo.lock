@@ -155,9 +155,12 @@ dependencies = [
 name = "forklift-cli"
 version = "0.1.0"
 dependencies = [
+ "forklift-cf",
  "forklift-filecheck",
+ "forklift-func",
  "forklift-ir",
  "forklift-lit",
+ "forklift-ub",
  "regex",
 ]
 

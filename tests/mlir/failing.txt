@@ -226,10 +226,7 @@ Dialect/Builtin/Bytecode/attrs.mlir
 Dialect/Builtin/Bytecode/builtin_fixed.mlir
 Dialect/Builtin/Bytecode/types.mlir
 Dialect/Builtin/canonicalize.mlir
-Dialect/Builtin/invalid.mlir
-Dialect/Builtin/types.mlir
 Dialect/ControlFlow/canonicalize.mlir
-Dialect/ControlFlow/invalid.mlir
 Dialect/ControlFlow/one-shot-bufferize-invalid.mlir
 Dialect/ControlFlow/ops.mlir
 Dialect/ControlFlow/value-bounds-op-interface-impl.mlir
@@ -327,8 +324,6 @@ Dialect/SCF/while-op-builder.mlir
 Dialect/SCF/wrap-while-loop-in-zero-trip-check.mlir
 Dialect/UB/canonicalize.mlir
 Dialect/UB/inlining.mlir
-Dialect/UB/ops.mlir
-IR/affine-map.mlir
 IR/affine-walk.mlir
 IR/array-of-attr.mlir
 IR/attribute.mlir
@@ -358,10 +353,8 @@ IR/greedy-pattern-rewrite-driver-top-down.mlir
 IR/invalid-builtin-attributes.mlir
 IR/invalid-builtin-types.mlir
 IR/invalid-custom-print-parse.mlir
-IR/invalid-dense-array-attr.mlir
 IR/invalid-file-metadata.mlir
 IR/invalid-func-op.mlir
-IR/invalid-locations.mlir
 IR/invalid-module-op.mlir
 IR/invalid-properties.mlir
 IR/op-asm-interface.mlir
@@ -370,8 +363,6 @@ IR/op-stats.mlir
 IR/operand.mlir
 IR/operation-equality.mlir
 IR/parse-literal.mlir
-IR/parser-string-literal-comment.mlir
-IR/parser-string-literal-url.mlir
 IR/pretty-attributes.mlir
 IR/pretty-region-args.mlir
 IR/pretty-resources-print.mlir
@@ -383,7 +374,6 @@ IR/print-ir-invalid.mlir
 IR/print-ir-nesting.mlir
 IR/print-op-custom-or-generic.mlir
 IR/print-op-on-diagnostic.mlir
-IR/print-skip-regions.mlir
 IR/print-unique-ssa-ids.mlir
 IR/print-unsafe-null-operand.mlir
 IR/print-value-users.mlir
@@ -419,10 +409,8 @@ IR/test-verifiers-op.mlir
 IR/test-verifiers-type.mlir
 IR/test-walk-pattern-rewrite-driver.mlir
 IR/token-type.mlir
-IR/top-level.mlir
 IR/traits.mlir
 IR/wrapping_op.mlir
-IR/zero_whitespace.mlir
 Interfaces/DataLayoutInterfaces/module.mlir
 Interfaces/DataLayoutInterfaces/query.mlir
 Interfaces/DataLayoutInterfaces/types.mlir

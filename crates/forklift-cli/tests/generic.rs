@@ -38,19 +38,30 @@ fn prints_what_mlir_prints() {
     assert_eq!(different, LATER.map(str::to_owned).into());
 }
 
+/// Runs `forklift opt` in the folder of the recordings. Gives what it prints and what it says.
+fn opt(folder: &Path, args: &[&str]) -> [String; 2] {
+    let output = Command::new(env!("CARGO_BIN_EXE_forklift"))
+        .args(["opt", "--split-input-file", "--allow-unregistered-dialect"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    [output.stdout, output.stderr].map(|text| String::from_utf8_lossy(&text).into_owned())
+}
+
+/// Each file in `tests/messages` stands beside what the real tool prints and says about it.
 #[test]
 fn says_what_mlir_says() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/messages");
-    for name in ["edges", "types"] {
-        let output = Command::new(env!("CARGO_BIN_EXE_forklift"))
-            .args(["opt", "--split-input-file", "--allow-unregistered-dialect"])
-            .args(["--mlir-print-op-generic", &format!("{name}.mlir")])
-            .current_dir(&folder)
-            .output()
-            .unwrap();
-        let recorded =
-            |end| std::fs::read_to_string(folder.join(name).with_extension(end)).unwrap();
-        assert_eq!(String::from_utf8_lossy(&output.stderr), recorded("errors"));
-        assert_eq!(String::from_utf8_lossy(&output.stdout), recorded("printed"));
+    let files = std::fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().path());
+    let files: Vec<_> = files.filter(|file| file.extension().unwrap() == "mlir").collect();
+    assert!(!files.is_empty());
+    for file in files {
+        let name = file.file_name().unwrap().to_str().unwrap();
+        let read = |end| std::fs::read_to_string(file.with_extension(end)).unwrap();
+        let [custom, errors] = opt(&folder, &[name]);
+        assert_eq!(errors, read("errors"));
+        assert_eq!(custom, read("custom"));
+        assert_eq!(opt(&folder, &[name, "--mlir-print-op-generic"])[0], read("generic"));
     }
 }

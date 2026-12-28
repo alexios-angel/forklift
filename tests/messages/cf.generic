@@ -1,0 +1,92 @@
+"builtin.module"() ({
+  "func.func"() <{function_type = (i1, i32, f32) -> (), sym_name = "f"}> ({
+  ^bb0(%arg0: i1, %arg1: i32, %arg2: f32):
+    "cf.br"(%arg1, %arg2)[^bb1] : (i32, f32) -> ()
+  ^bb1(%0: i32, %1: f32):  // pred: ^bb0
+    "cf.cond_br"(%arg0)[^bb2, ^bb3] <{operandSegmentSizes = array<i32: 1, 0, 0>}> {x.y} : (i1) -> ()
+  ^bb2:  // 3 preds: ^bb1, ^bb3, ^bb3
+    "cf.cond_br"(%arg0, %arg1, %0)[^bb4, ^bb4] <{branch_weights = array<i32: 1, 2>, operandSegmentSizes = array<i32: 1, 1, 1>}> : (i1, i32, i32) -> ()
+  ^bb3:  // pred: ^bb1
+    "cf.switch"(%arg1, %arg1)[^bb2, ^bb4, ^bb2, ^bb5] <{case_operand_segments = array<i32: 1, 0, 0>, case_values = dense<[1, -1, 1]> : vector<3xi32>, operandSegmentSizes = array<i32: 1, 0, 1>}> {x.y} : (i32, i32) -> ()
+  ^bb4(%2: i32):  // 4 preds: ^bb2, ^bb2, ^bb3, ^bb4
+    "cf.assert"(%arg0) <{msg = "a \22b\22"}> {x.y} : (i1) -> ()
+    "cf.switch"(%arg1, %2)[^bb4] <{case_operand_segments = array<i32>, operandSegmentSizes = array<i32: 1, 1, 0>}> : (i32, i32) -> ()
+  ^bb5:  // pred: ^bb3
+    %3 = "ub.poison"() <{value = #ub.poison}> : () -> i32
+    %4 = "ub.poison"() <{value = #ub.poison}> {x.y} : () -> vector<2xi32>
+    "ub.unreachable"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+"builtin.module"() ({
+  "func.func"() <{function_type = (i8) -> (), sym_name = "f"}> ({
+  ^bb0(%arg0: i8):
+    "cf.switch"(%arg0)[^bb1, ^bb1, ^bb1] <{case_operand_segments = array<i32: 0, 0>, case_values = dense<1> : vector<2xi8>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i8) -> ()
+  ^bb1:  // 3 preds: ^bb0, ^bb0, ^bb0
+    "func.return"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+"builtin.module"() ({
+  "func.func"() <{function_type = (i1) -> (), sym_name = "f"}> ({
+  ^bb0(%arg0: i1):
+    "cf.cond_br"(%arg0)[^bb1, ^bb1] <{branch_weights = array<i32>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i1) -> ()
+  ^bb1:  // 2 preds: ^bb0, ^bb0
+    "func.return"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+"builtin.module"() ({
+  "func.func"() <{function_type = () -> (), sym_name = "f"}> ({
+    %0 = "ub.poison"() <{value = #ub.poison}> : () -> i8
+    %1 = "ub.poison"() <{value = #ub.poison}> : () -> i8
+    "func.return"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+// -----
+"builtin.module"() ({
+  "func.func"() <{function_type = (i1) -> (), sym_name = "f"}> ({
+  ^bb0(%arg0: i1):
+    "cf.assert"(%arg0) <{msg = "y"}> : (i1) -> ()
+    "func.return"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----

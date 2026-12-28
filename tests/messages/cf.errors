@@ -1,0 +1,125 @@
+cf.mlir:27:1: error: invalid block name in region with named arguments
+^a:
+^
+cf.mlir:40:5: error: custom op 'cf.switch' integer value too large
+    18446744073709551616: ^b
+    ^
+cf.mlir:49:6: error: expected integer value
+    - : ^b
+     ^
+cf.mlir:57:12: error: expected ':'
+    default ^b
+           ^
+cf.mlir:65:13: error: expected block name
+    default: b
+            ^
+cf.mlir:73:19: error: expected ':'
+    default: ^b(%a)
+                  ^
+cf.mlir:81:5: error: custom op 'cf.switch' number of operands and types do not match: got 1 operands and 2 types
+    default: ^b(%a : i8, i8)
+    ^
+cf.mlir:88:3: error: branch has 1 operands for successor #0, but target block has 0
+  cf.switch %a : i8, [
+  ^
+cf.mlir:88:3: note: see current operation: "cf.switch"(%arg0, %arg0)[^bb1] <{case_operand_segments = array<i32>, operandSegmentSizes = array<i32: 1, 1, 0>}> : (i8, i8) -> ()
+cf.mlir:96:3: error: type mismatch for bb argument #0 of successor #1
+  cf.switch %a : i8, [
+  ^
+cf.mlir:96:3: note: see current operation: "cf.switch"(%arg0, %arg0)[^bb1, ^bb2] <{case_operand_segments = array<i32: 1>, case_values = dense<1> : vector<1xi8>, operandSegmentSizes = array<i32: 1, 0, 1>}> : (i8, i8) -> ()
+cf.mlir:107:3: error: 'cf.switch' op 'flag' type ('i8') should match case value type ('i32')
+  "cf.switch"(%a)[^b, ^b] {case_operand_segments = array<i32: 0>, case_values = dense<1> : vector<1xi32>, operandSegmentSizes = array<i32: 1, 0, 0>} : (i8) -> ()
+  ^
+cf.mlir:107:3: note: see current operation: "cf.switch"(%arg0)[^bb1, ^bb1] <{case_operand_segments = array<i32: 0>, case_values = dense<1> : vector<1xi32>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i8) -> ()
+cf.mlir:113:3: error: 'cf.switch' op number of case values (2) should match number of case destinations (1)
+  "cf.switch"(%a)[^b, ^b] {case_operand_segments = array<i32: 0>, case_values = dense<1> : vector<2xi8>, operandSegmentSizes = array<i32: 1, 0, 0>} : (i8) -> ()
+  ^
+cf.mlir:113:3: note: see current operation: "cf.switch"(%arg0)[^bb1, ^bb1] <{case_operand_segments = array<i32: 0>, case_values = dense<1> : vector<2xi8>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i8) -> ()
+cf.mlir:119:3: error: 'cf.switch' op caseOperands count (0) does not match with the total size (1) specified in attribute 'case_operand_segments'
+  "cf.switch"(%a)[^b, ^b] {case_operand_segments = array<i32: 1>, case_values = dense<1> : vector<1xi8>, operandSegmentSizes = array<i32: 1, 0, 0>} : (i8) -> ()
+  ^
+cf.mlir:119:3: note: see current operation: "cf.switch"(%arg0)[^bb1, ^bb1] <{case_operand_segments = array<i32: 1>, case_values = dense<1> : vector<1xi8>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i8) -> ()
+cf.mlir:131:3: error: branch has 0 operands for successor #0, but target block has 1
+  cf.br ^b
+  ^
+cf.mlir:131:3: note: see current operation: "cf.br"()[^bb1] : () -> ()
+cf.mlir:137:3: error: branch has 1 operands for successor #0, but target block has 0
+  cf.br ^b(%a : i8)
+  ^
+cf.mlir:137:3: note: see current operation: "cf.br"(%arg0)[^bb1] : (i8) -> ()
+cf.mlir:143:3: error: type mismatch for bb argument #0 of successor #0
+  cf.br ^b(%a : i8)
+  ^
+cf.mlir:143:3: note: see current operation: "cf.br"(%arg0)[^bb1] : (i8) -> ()
+cf.mlir:149:14: error: use of value '%a' expects different type than prior uses: 'i1' vs 'i8'
+  cf.cond_br %a, ^b, ^b
+             ^
+cf.mlir:148:14: note: prior use here
+func.func @f(%a: i8) {
+             ^
+cf.mlir:155:3: error: branch has 1 operands for successor #1, but target block has 0
+  cf.cond_br %a, ^b, ^c(%a : i1)
+  ^
+cf.mlir:155:3: note: see current operation: "cf.cond_br"(%arg0, %arg0)[^bb1, ^bb2] <{operandSegmentSizes = array<i32: 1, 0, 1>}> : (i1, i1) -> ()
+cf.mlir:163:3: error: expects number of branch weights to match number of successors: 1 vs 2
+  cf.cond_br %a weights([1]), ^b, ^b
+  ^
+cf.mlir:163:3: note: see current operation: "cf.cond_br"(%arg0)[^bb1, ^bb1] <{branch_weights = array<i32: 1>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i1) -> ()
+cf.mlir:169:3: error: branch weights cannot all be zero
+  cf.cond_br %a weights([0, 0]), ^b, ^b
+  ^
+cf.mlir:169:3: note: see current operation: "cf.cond_br"(%arg0)[^bb1, ^bb1] <{branch_weights = array<i32: 0, 0>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i1) -> ()
+cf.mlir:181:25: error: expected '['
+  cf.cond_br %a weights(1), ^b, ^b
+                        ^
+cf.mlir:187:3: error: 'cf.cond_br' op requires 2 successors but found 1
+  "cf.cond_br"(%a)[^b] {operandSegmentSizes = array<i32: 1, 0, 0>} : (i1) -> ()
+  ^
+cf.mlir:187:3: note: see current operation: "cf.cond_br"(%arg0)[^bb1] <{operandSegmentSizes = array<i32: 1, 0, 0>}> : (i1) -> ()
+cf.mlir:193:17: error: integer literal not valid for specified type
+  cf.assert %a, 7
+                ^
+cf.mlir:198:13: error: use of value '%a' expects different type than prior uses: 'i1' vs 'i8'
+  cf.assert %a, "x"
+            ^
+cf.mlir:197:14: note: prior use here
+func.func @f(%a: i8) {
+             ^
+cf.mlir:203:12: error: expected SSA operand
+  cf.assert "x"
+           ^
+cf.mlir:208:19: error: custom op 'ub.poison' invalid kind of attribute specified
+  %0 = ub.poison <7> : i8
+                  ^
+cf.mlir:213:8: error: 'ub.poison' op attribute 'value' failed to satisfy constraint: PoisonAttrInterface instance
+  %0 = "ub.poison"() {value = 7} : () -> i8
+       ^
+cf.mlir:224:3: error: 'ub.unreachable' op must be the last operation in the parent block
+  ub.unreachable
+  ^
+cf.mlir:224:3: note: see current operation: "ub.unreachable"() : () -> ()
+cf.mlir:234:21: error: custom op 'cf.assert' 'cf.assert' op attribute 'msg' failed to satisfy constraint: string attribute
+  cf.assert %a, "x" {msg = 1}
+                    ^
+cf.mlir:239:25: error: custom op 'cf.cond_br' invalid kind of attribute specified
+  cf.cond_br %a weights(#x.y), ^b, ^b
+                        ^
+cf.mlir:245:3: error: expects number of branch weights to match number of successors: 3 vs 2
+  cf.cond_br %a weights([1, 2, 3]), ^b, ^b
+  ^
+cf.mlir:245:3: note: see current operation: "cf.cond_br"(%arg0)[^bb1, ^bb1] <{branch_weights = array<i32: 1, 2, 3>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i1) -> ()
+cf.mlir:251:26: error: custom op 'cf.cond_br' expected integer value
+  cf.cond_br %a weights([a]), ^b, ^b
+                         ^
+cf.mlir:251:26: error: expected ']'
+  cf.cond_br %a weights([a]), ^b, ^b
+                         ^
+cf.mlir:257:17: error: custom op 'cf.assert' invalid kind of attribute specified
+  cf.assert %a, @x
+                ^
+cf.mlir:262:17: error: custom op 'cf.assert' invalid kind of attribute specified
+  cf.assert %a, ["a"]
+                ^
+cf.mlir:267:16: error: expected attribute value
+  cf.assert %a, x
+               ^

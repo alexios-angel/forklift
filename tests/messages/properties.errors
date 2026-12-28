@@ -1,0 +1,106 @@
+properties.mlir:3:1: error: invalid properties {msg = 1 : i64} for op cf.assert: Invalid attribute `msg` in property conversion: 1 : i64
+"cf.assert"(%a) <{msg = 1}> : (i1) -> ()
+^
+properties.mlir:23:1: error: 'cf.assert' op attribute 'msg' failed to satisfy constraint: string attribute
+"cf.assert"(%a) {msg = 1} : (i1) -> ()
+^
+properties.mlir:28:1: error: invalid properties 1 : i64 for op cf.assert: expected DictionaryAttr to set properties
+"cf.assert"(%a) <1> : (i1) -> ()
+^
+properties.mlir:33:1: error: 'cf.assert' op requires attribute 'msg'
+"cf.assert"(%a) <{}> : (i1) -> ()
+^
+properties.mlir:33:1: note: see current operation: "cf.assert"(%arg0) : (i1) -> ()
+properties.mlir:38:1: error: invalid properties {msg} for op cf.assert: Invalid attribute `msg` in property conversion: unit
+"cf.assert"(%a) <{msg}> : (i1) -> ()
+^
+properties.mlir:58:1: error: invalid properties {branch_weights = 1 : i64, operandSegmentSizes = array<i32: 1, 0, 0>} for op cf.cond_br: Invalid attribute `branch_weights` in property conversion: 1 : i64
+"cf.cond_br"(%a)[^b, ^b] <{operandSegmentSizes = array<i32: 1, 0, 0>, branch_weights = 1}> : (i1) -> ()
+^
+properties.mlir:64:1: error: invalid properties {branch_weights = array<i64: 1, 2>, operandSegmentSizes = array<i32: 1, 0, 0>} for op cf.cond_br: Invalid attribute `branch_weights` in property conversion: array<i64: 1, 2>
+"cf.cond_br"(%a)[^b, ^b] <{operandSegmentSizes = array<i32: 1, 0, 0>, branch_weights = array<i64: 1, 2>}> : (i1) -> ()
+^
+properties.mlir:70:1: error: 'cf.cond_br' op attribute 'branch_weights' failed to satisfy constraint: i32 dense array attribute
+"cf.cond_br"(%a)[^b, ^b] {operandSegmentSizes = array<i32: 1, 0, 0>, branch_weights = array<i64: 1, 2>} : (i1) -> ()
+^
+properties.mlir:76:1: error: invalid properties {operandSegmentSizes = array<i32: 1, 0>} for op cf.cond_br: for `operandSegmentSizes`: size mismatch in attribute conversion: 2 vs 3
+"cf.cond_br"(%a)[^b, ^b] <{operandSegmentSizes = array<i32: 1, 0>}> : (i1) -> ()
+^
+properties.mlir:82:1: error: invalid properties {operandSegmentSizes = array<i64: 1, 0, 0>} for op cf.cond_br: for `operandSegmentSizes`: expected DenseI32ArrayAttr
+"cf.cond_br"(%a)[^b, ^b] <{operandSegmentSizes = array<i64: 1, 0, 0>}> : (i1) -> ()
+^
+properties.mlir:88:1: error: invalid properties {operandSegmentSizes = 1 : i64} for op cf.cond_br: for `operandSegmentSizes`: expected DenseI32ArrayAttr
+"cf.cond_br"(%a)[^b, ^b] <{operandSegmentSizes = 1}> : (i1) -> ()
+^
+properties.mlir:94:1: error: invalid properties {operandSegmentSizes = dense<[1, 0, 0]> : vector<3xi32>} for op cf.cond_br: for `operandSegmentSizes`: expected DenseI32ArrayAttr
+"cf.cond_br"(%a)[^b, ^b] <{operandSegmentSizes = dense<[1, 0, 0]> : vector<3xi32>}> : (i1) -> ()
+^
+properties.mlir:106:1: error: 'cf.cond_br' op operand count (1) does not match with the total size (0) specified in attribute 'operandSegmentSizes'
+"cf.cond_br"(%a)[^b, ^b] {operandSegmentSizes = array<i32: 1, 0>} : (i1) -> ()
+^
+properties.mlir:106:1: note: see current operation: "cf.cond_br"(%arg0)[^bb1, ^bb1] <{operandSegmentSizes = array<i32: 0, 0, 0>}> : (i1) -> ()
+properties.mlir:112:1: error: 'cf.cond_br' op operand count (1) does not match with the total size (2) specified in attribute 'operandSegmentSizes'
+"cf.cond_br"(%a)[^b, ^b] {operandSegmentSizes = array<i32: 1, 1, 0>} : (i1) -> ()
+^
+properties.mlir:112:1: note: see current operation: "cf.cond_br"(%arg0)[^bb1, ^bb1] <{operandSegmentSizes = array<i32: 1, 1, 0>}> : (i1) -> ()
+properties.mlir:118:1: error: 'cf.cond_br' op 'operandSegmentSizes' attribute cannot have negative elements
+"cf.cond_br"(%a)[^b, ^b] {operandSegmentSizes = array<i32: 1, -1, 0>} : (i1) -> ()
+^
+properties.mlir:118:1: note: see current operation: "cf.cond_br"(%arg0)[^bb1, ^bb1] <{operandSegmentSizes = array<i32: 1, -1, 0>}> : (i1) -> ()
+properties.mlir:124:1: error: branch has 1 operands for successor #0, but target block has 0
+"cf.cond_br"(%a)[^b, ^b] {operandSegmentSizes = array<i32: 0, 1, 0>} : (i1) -> ()
+^
+properties.mlir:124:1: note: see current operation: "cf.cond_br"(%arg0)[^bb1, ^bb1] <{operandSegmentSizes = array<i32: 0, 1, 0>}> : (i1) -> ()
+properties.mlir:130:1: error: 'cf.cond_br' op operand count (1) does not match with the total size (0) specified in attribute 'operandSegmentSizes'
+"cf.cond_br"(%a)[^b, ^b] : (i1) -> ()
+^
+properties.mlir:130:1: note: see current operation: "cf.cond_br"(%arg0)[^bb1, ^bb1] <{operandSegmentSizes = array<i32: 0, 0, 0>}> : (i1) -> ()
+properties.mlir:136:1: error: 'cf.cond_br' op requires 2 successors but found 1
+"cf.cond_br"(%a)[^b] {operandSegmentSizes = array<i32: 1, 0, 0>} : (i1) -> ()
+^
+properties.mlir:136:1: note: see current operation: "cf.cond_br"(%arg0)[^bb1] <{operandSegmentSizes = array<i32: 1, 0, 0>}> : (i1) -> ()
+properties.mlir:148:1: error: invalid properties {a = 1 : i64} for op cf.br: this operation has empty properties
+"cf.br"(%a)[^b] <{a = 1}> : (i1) -> ()
+^
+properties.mlir:154:1: error: invalid properties 1 : i64 for op cf.br: this operation has empty properties
+"cf.br"(%a)[^b] <1> : (i1) -> ()
+^
+properties.mlir:160:1: error: invalid properties {} for op cf.br: this operation has empty properties
+"cf.br"(%a)[^b] <{}> {a = 1} : (i1) -> ()
+^
+properties.mlir:166:28: error: expected function type
+"cf.cond_br"(%a)[^b, ^b] : i32
+                           ^
+properties.mlir:172:14: error: use of value '%a' expects different type than prior uses: 'i32' vs 'i1'
+"cf.cond_br"(%a)[^b, ^b] : (i32) -> ()
+             ^
+properties.mlir:171:14: note: prior use here
+func.func @f(%a: i1) {
+             ^
+properties.mlir:178:106: error: duplicate key 'branch_weights' in dictionary attribute
+"cf.cond_br"(%a)[^b, ^b] <{operandSegmentSizes = array<i32: 1, 0, 0>, branch_weights = array<i32: 1, 2>, branch_weights = array<i32: 1, 2>}> : (i1) -> ()
+                                                                                                         ^
+properties.mlir:184:27: error: custom op 'cf.cond_br' integer value too large
+cf.cond_br %a weights([1, 2147483648]), ^b, ^b
+                          ^
+properties.mlir:196:27: error: custom op 'cf.cond_br' integer value too large
+cf.cond_br %a weights([1, -2147483649]), ^b, ^b
+                          ^
+properties.mlir:214:28: error: expected ']'
+cf.cond_br %a weights([1, 2 3]), ^b, ^b
+                           ^
+properties.mlir:220:27: error: custom op 'cf.cond_br' expected integer value
+cf.cond_br %a weights([1, 2.0]), ^b, ^b
+                          ^
+properties.mlir:220:26: error: expected ']'
+cf.cond_br %a weights([1, 2.0]), ^b, ^b
+                         ^
+properties.mlir:226:28: error: expected integer value
+cf.cond_br %a weights([1, -a]), ^b, ^b
+                           ^
+properties.mlir:226:28: error: expected ']'
+cf.cond_br %a weights([1, -a]), ^b, ^b
+                           ^
+properties.mlir:238:28: error: expected ']'
+cf.cond_br %a weights([1, 2
+                           ^

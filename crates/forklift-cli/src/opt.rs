@@ -5,7 +5,8 @@ use std::ops::Range;
 
 use forklift_ir::Context;
 use forklift_ir::body::{Body, OpRef};
-use forklift_ir::location::{Diagnostic, Severity};
+use forklift_ir::dialect::Dialect;
+use forklift_ir::location::{Diagnostic, Loc, Severity};
 use forklift_ir::text::{PrintOptions, bytes_to_text, parse, parse_file, print_op, text_to_bytes};
 use forklift_ir::verify::verify;
 
@@ -123,11 +124,16 @@ fn only_expected(given: &Given) -> Result<bool, String> {
     }
 }
 
+/// The dialects that the tool knows.
+fn dialects() -> Vec<Dialect> {
+    vec![forklift_cf::dialect(), forklift_func::dialect(), forklift_ub::dialect()]
+}
+
 /// Runs the tool. The result says whether all went well.
 pub fn run(args: impl IntoIterator<Item = String>) -> Result<bool, String> {
     let config = read_options(args)?;
     if config.show_dialects {
-        let cx = Context::new(Vec::new());
+        let cx = Context::new(dialects());
         let mut names: Vec<_> = cx.dialects().iter().map(|d| d.name.as_str()).collect();
         names.sort_unstable();
         println!("Available Dialects: {}", names.join(","));
@@ -204,7 +210,7 @@ impl Tool<'_> {
     /// Does all there is to do for one module of the file.
     fn part(&self, at: Range<usize>, out: &mut String, expected: Option<&mut Expected>) -> bool {
         let show_ops = expected.is_none() && !self.config.hide_ops_in_errors;
-        let cx = Context::new(Vec::new())
+        let cx = Context::new(dialects())
             .with_unregistered(self.config.allow_unregistered)
             .with_ops_in_errors(show_ops, self.config.print.clone());
         match self.module(&cx, at) {
@@ -231,8 +237,9 @@ impl Tool<'_> {
         let source = cx.add_source(self.name, &self.text);
         let body;
         let root = if config.explicit_module {
+            let start = part.start;
             body = parse_file(cx, source, part)?;
-            only_op(&body)?
+            only_op(&body, Loc::place(source, start))?
         } else {
             body = parse(cx, source, part)?;
             body.op(body.root())
@@ -248,7 +255,7 @@ impl Tool<'_> {
 }
 
 /// Without the module that the reader puts around a file, there has to be one operation.
-fn only_op<'a>(file: &'a Body) -> Result<OpRef<'a>, Vec<Diagnostic>> {
+fn only_op(file: &Body, start: Loc) -> Result<OpRef<'_>, Vec<Diagnostic>> {
     let root = file.op(file.root());
     let block = file.single_block(root.regions()[0]);
     let ops: Vec<_> = block.iter().flat_map(|&block| file.block_ops(block)).collect();
@@ -257,7 +264,7 @@ fn only_op<'a>(file: &'a Body) -> Result<OpRef<'a>, Vec<Diagnostic>> {
     }
     let count = ops.len();
     let message = format!("source must contain a single top-level operation, found: {count}");
-    Err(vec![*Diagnostic::error(root.loc(), message)])
+    Err(vec![*Diagnostic::error(start, message)])
 }
 
 /// Prints a module, reads it back, and compares the two.

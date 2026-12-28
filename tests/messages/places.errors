@@ -1,0 +1,61 @@
+<unknown>:0: error: 'cf.br' op requires 1 successor but found 0
+<unknown>:0: note: see current operation: "cf.br"(%arg0) : (i32) -> ()
+<unknown>:0: error: loc("named"): 'cf.br' op requires 1 successor but found 0
+<unknown>:0: note: loc("named"): see current operation: "cf.br"(%arg0) : (i32) -> ()
+bar.mlir:3:4: error: 'cf.br' op requires 1 successor but found 0
+bar.mlir:3:4: note: called from
+bar.mlir:3:4: note: see current operation: "cf.br"(%arg0) : (i32) -> ()
+places.mlir:3:1: error: 'cf.br' op requires 1 successor but found 0
+        "cf.br"(%x) : (i32) -> () loc(unknown)
+^^^^^^^^
+places.mlir:1:1: note: called from
+// Where a message points: places without a file, inlined code, tabs and letters of several bytes.
+^
+places.mlir:3:2: note: called from
+        "cf.br"(%x) : (i32) -> () loc(unknown)
+        ^
+places.mlir:3:1: note: see current operation: "cf.br"(%arg0) : (i32) -> ()
+        "cf.br"(%x) : (i32) -> () loc(unknown)
+^^^^^^^^
+places.mlir:2:3: error: 'cf.br' op requires 1 successor but found 0
+func.func @a(%x: i32) {
+  ^
+places.mlir:2:4: note: called from
+func.func @a(%x: i32) {
+   ^
+places.mlir:2:3: note: see current operation: "cf.br"(%arg0) : (i32) -> ()
+func.func @a(%x: i32) {
+  ^
+places.mlir:2:0: error: 'cf.br' op requires 1 successor but found 0
+places.mlir:2:0: note: see current operation: "cf.br"(%arg0) : (i32) -> ()
+places.mlir:4:2: error: 'cf.br' op requires 1 successor but found 0
+}
+ ^
+places.mlir:4:2: note: see current operation: "cf.br"(%arg0) : (i32) -> ()
+places.mlir:4:3: error: 'cf.br' op requires 1 successor but found 0
+places.mlir:4:3: note: see current operation: "cf.br"(%arg0) : (i32) -> ()
+places.mlir:4000:1: error: 'cf.br' op requires 1 successor but found 0
+places.mlir:4000:1: note: see current operation: "cf.br"(%arg0) : (i32) -> ()
+places.mlir:3:1: error: 'cf.br' op requires 1 successor but found 0
+        "cf.br"(%x) : (i32) -> () loc(unknown)
+^^^^^^^^
+places.mlir:3:1: note: see current operation: "cf.br"(%arg0) : (i32) -> ()
+places.mlir:43:14: error: use of value '%x' expects different type than prior uses: 'i64' vs 'i32'
+                cf.br   ^bb1(%x : i64)
+                             ^
+places.mlir:42:14: note: prior use here
+func.func @a(%x: i32) {
+             ^
+places.mlir:47:20: error: use of value '%x' expects different type than prior uses: 'i64' vs 'i32'
+          cf.br                 ^bb1(%x :       i64)
+                                     ^
+places.mlir:46:14: note: prior use here
+func.func @a(%x: i32) {
+             ^
+places.mlir:51:13: error: use of value '%x' expects different type than prior uses: 'i64' vs 'i32'
+ cf.br ^bb1(%x : i64) //        é
+places.mlir:50:14: note: prior use here
+func.func @a(%x: i32) { // café
+places.mlir:55:20: error: expected non-function type
+  "x.y"() : () -> (
+                   ^

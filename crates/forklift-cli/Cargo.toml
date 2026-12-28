@@ -12,9 +12,12 @@ name = "forklift"
 path = "src/main.rs"
 
 [dependencies]
+forklift-cf.workspace = true
 forklift-filecheck.workspace = true
+forklift-func.workspace = true
 forklift-ir.workspace = true
 forklift-lit.workspace = true
+forklift-ub.workspace = true
 regex.workspace = true
 
 [lints]

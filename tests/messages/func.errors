@@ -1,0 +1,293 @@
+func.mlir:8:8: error: operand #1 does not dominate this use
+  %0 = func.call @g(%arg0, %1) : (i32, f32) -> i32
+       ^
+func.mlir:8:8: note: see current operation: %0 = "func.call"(%arg0, %1) <{callee = @g}> : (i32, f32) -> i32
+func.mlir:9:8: note: operand defined here (op in the same block)
+  %1 = "a.b"() : () -> f32
+       ^
+func.mlir:17:23: error: custom op 'func.func' expected SSA identifier
+func.func @f(%a: i32, i32) {
+                      ^
+func.mlir:21:19: error: custom op 'func.func' expected type instead of SSA identifier
+func.func @f(i32, %a: i32) {
+                  ^
+func.mlir:25:22: error: expected non-function type
+func.func private @f(...)
+                     ^
+func.mlir:27:26: error: expected non-function type
+func.func private @f(i32, ...)
+                         ^
+func.mlir:29:16: error: result number not allowed in argument list
+func.func @f(%a#0: i32)
+               ^
+func.mlir:31:16: error: expected ':'
+func.func @f(%a i32)
+               ^
+func.mlir:33:17: error: expected non-function type
+func.func @f(%a: 7)
+                ^
+func.mlir:37:1: error: custom op 'return' is unknown (tried 'builtin.return' as well)
+return
+^
+func.mlir:39:22: error: custom op 'func.func' expected SSA identifier
+func.func @f(%a: i32,)
+                     ^
+func.mlir:41:11: error: custom op 'func.func' expected valid '@'-identifier for symbol name
+func.func f()
+          ^
+func.mlir:44:3: error: custom op 'func.func' expected valid '@'-identifier for symbol name
+  "f"()
+  ^
+func.mlir:46:13: error: expected '('
+func.func @f
+            ^
+func.mlir:48:18: error: expected non-function type
+func.func @f() ->
+                 ^
+func.mlir:50:23: error: expected ')'
+func.func @f() -> (i32
+                      ^
+func.mlir:55:32: error: expected operation name in quotes
+func.func private @h() -> (i32) -> i32
+                               ^
+func.mlir:57:24: error: custom op 'func.func' 'sym_name' is an inferred attribute and should not be specified in the explicit attribute dictionary
+func.func private @f() attributes {sym_name = "g"}
+                       ^
+func.mlir:59:24: error: custom op 'func.func' 'sym_visibility' is an inferred attribute and should not be specified in the explicit attribute dictionary
+func.func private @f() attributes {sym_visibility = "public"}
+                       ^
+func.mlir:61:24: error: custom op 'func.func' 'function_type' is an inferred attribute and should not be specified in the explicit attribute dictionary
+func.func private @f() attributes {function_type = () -> ()}
+                       ^
+func.mlir:65:1: error: 'func.func' op expects argument attribute array to have the same number of elements as the number of function arguments, got 1, but expected 0
+func.func private @f() attributes {arg_attrs = [{}]}
+^
+func.mlir:65:1: note: see current operation: 
+"func.func"() <{arg_attrs = [{}], function_type = () -> (), sym_name = "f", sym_visibility = "private"}> ({
+}) : () -> ()
+func.mlir:67:1: error: 'func.func' op attribute 'arg_attrs' failed to satisfy constraint: Array of dictionary attributes
+func.func private @f(i32) attributes {arg_attrs = [1]}
+^
+func.mlir:67:1: note: see current operation: 
+"func.func"() <{arg_attrs = [1], function_type = (i32) -> (), sym_name = "f", sym_visibility = "private"}> ({
+}) : () -> ()
+func.mlir:69:1: error: 'func.func' op arguments may only have dialect attributes
+func.func private @f(i32 {a})
+^
+func.mlir:69:1: note: see current operation: 
+"func.func"() <{arg_attrs = [{a}], function_type = (i32) -> (), sym_name = "f", sym_visibility = "private"}> ({
+}) : () -> ()
+func.mlir:71:1: error: 'func.func' op results may only have dialect attributes
+func.func private @f() -> (i32 {a})
+^
+func.mlir:71:1: note: see current operation: 
+"func.func"() <{function_type = () -> i32, res_attrs = [{a}], sym_name = "f", sym_visibility = "private"}> ({
+}) : () -> ()
+func.mlir:75:16: error: custom op 'func.func' expected non-empty function body
+func.func @f() {
+               ^
+func.mlir:78:16: error: custom op 'func.func' expected non-empty function body
+func.func @f() {}
+               ^
+func.mlir:80:41: error: custom op 'func.func' expected non-empty function body
+func.func private @f() attributes {x.y} {}
+                                        ^
+func.mlir:83:1: error: invalid block name in region with named arguments
+^b:
+^
+func.mlir:87:23: error: region entry argument '%a' is already in use
+func.func @f(%a: i32, %a: f32) {
+                      ^
+func.mlir:87:14: note: previously referenced here
+func.func @f(%a: i32, %a: f32) {
+             ^
+func.mlir:91:1: error: 'func.func' op entry block must have 0 arguments to match function signature
+func.func @f() {
+^
+func.mlir:91:1: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "f"}> ({
+^bb0(%arg0: i32):
+  "func.return"() : () -> ()
+}) : () -> ()
+func.mlir:98:6: error: redefinition of SSA value '%a'
+  ^b(%a: i32):
+     ^
+func.mlir:96:14: note: previously defined here
+func.func @f(%a: i32) {
+             ^
+func.mlir:103:1: error: 'func.func' op symbol declaration cannot have public visibility
+func.func @f()
+^
+func.mlir:103:1: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "f"}> ({
+}) : () -> ()
+func.mlir:108:1: error: redefinition of symbol named 'f'
+func.func private @f()
+^
+func.mlir:108:1: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "f", sym_visibility = "private"}> ({
+}) : () -> ()
+func.mlir:105:1: note: see existing symbol definition here
+func.func private @f() {
+^
+func.mlir:111:3: error: 'func.func' op symbol's parent must have the SymbolTable trait
+  func.func private @g()
+  ^
+func.mlir:111:3: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "g", sym_visibility = "private"}> ({
+}) : () -> ()
+func.mlir:120:1: error: 'func.func' op requires attribute 'sym_name'
+"func.func"() ({}) {function_type = () -> ()} : () -> ()
+^
+func.mlir:120:1: note: see current operation: 
+"func.func"() <{function_type = () -> ()}> ({
+}) : () -> ()
+func.mlir:122:1: error: 'func.func' op attribute 'function_type' failed to satisfy constraint: type attribute of function type
+"func.func"() ({}) {function_type = i32, sym_name = "f"} : () -> ()
+^
+func.mlir:124:1: error: 'func.func' op attribute 'sym_name' failed to satisfy constraint: string attribute
+"func.func"() ({}) {function_type = () -> (), sym_name = 1} : () -> ()
+^
+func.mlir:126:1: error: 'func.func' op attribute 'sym_visibility' failed to satisfy constraint: string attribute
+"func.func"() ({}) {function_type = () -> (), sym_name = "f", sym_visibility = 1} : () -> ()
+^
+func.mlir:128:1: error: 'func.func' op visibility expected to be one of ["public", "private", "nested"], but got "open"
+"func.func"() ({}) {function_type = () -> (), sym_name = "f", sym_visibility = "open"} : () -> ()
+^
+func.mlir:128:1: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "f", sym_visibility = "open"}> ({
+}) : () -> ()
+func.mlir:130:1: error: 'func.func' op entry block must have 0 arguments to match function signature
+"func.func"() ({
+^
+func.mlir:130:1: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "f"}> ({
+^bb0(%arg0: i32):
+  "func.return"() : () -> ()
+}) : () -> ()
+func.mlir:135:1: error: 'func.func' op type of entry block argument #0('i32') must match the type of the corresponding argument in function signature('f32')
+"func.func"() ({
+^
+func.mlir:135:1: note: see current operation: 
+"func.func"() <{function_type = (f32) -> (), sym_name = "f"}> ({
+^bb0(%arg0: i32):
+  "func.return"() : () -> ()
+}) : () -> ()
+func.mlir:140:1: error: 'func.func' op requires one region
+"func.func"() {function_type = () -> (), sym_name = "f"} : () -> ()
+^
+func.mlir:140:1: note: see current operation: "func.func"() <{function_type = () -> (), sym_name = "f"}> : () -> ()
+func.mlir:142:1: error: 'func.func' op requires one region
+"func.func"() ({}, {}) {function_type = () -> (), sym_name = "f"} : () -> ()
+^
+func.mlir:142:1: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "f"}> ({
+}, {
+}) : () -> ()
+func.mlir:145:3: error: 'func.return' op has 0 operands, but enclosing function (@f) returns 1
+  return
+  ^
+func.mlir:145:3: note: see current operation: "func.return"() : () -> ()
+func.mlir:151:3: error: 'func.return' op has 1 operands, but enclosing function (@f) returns 0
+  return %a : i32
+  ^
+func.mlir:151:3: note: see current operation: "func.return"(%arg0) : (i32) -> ()
+func.mlir:157:3: error: type of return operand 0 ('i32') doesn't match function result type ('f32') in function @f
+  return %a : i32
+  ^
+func.mlir:157:3: note: see current operation: "func.return"(%arg0) : (i32) -> ()
+func.mlir:161:10: error: use of value '%a' expects different type than prior uses: 'f32' vs 'i32'
+  return %a : f32
+         ^
+func.mlir:160:14: note: prior use here
+func.func @f(%a: i32) -> i32 {
+             ^
+func.mlir:166:5: error: 'func.return' op expects parent op 'func.func'
+    func.return %a : i32
+    ^
+func.mlir:166:5: note: see current operation: "func.return"(%arg0) : (i32) -> ()
+func.mlir:171:1: error: 'func.return' op expects parent op 'func.func'
+func.return
+^
+func.mlir:171:1: note: see current operation: "func.return"() : () -> ()
+func.mlir:174:3: error: 'func.call' op 'g' does not reference a valid function
+  call @g() : () -> ()
+  ^
+func.mlir:174:3: note: see current operation: "func.call"() <{callee = @g}> : () -> ()
+func.mlir:180:3: error: 'func.call' op 'g' does not reference a valid function
+  call @g() : () -> ()
+  ^
+func.mlir:180:3: note: see current operation: "func.call"() <{callee = @g}> : () -> ()
+func.mlir:186:3: error: 'func.call' op incorrect number of operands for callee
+  call @g(%a) : (i32) -> ()
+  ^
+func.mlir:186:3: note: see current operation: "func.call"(%arg0) <{callee = @g}> : (i32) -> ()
+func.mlir:192:3: error: 'func.call' op operand type mismatch: expected operand type 'f32', but provided 'i32' for operand number 1
+  call @g(%a, %a) : (i32, i32) -> ()
+  ^
+func.mlir:192:3: note: see current operation: "func.call"(%arg0, %arg0) <{callee = @g}> : (i32, i32) -> ()
+func.mlir:198:3: error: 'func.call' op incorrect number of results for callee
+  call @g(%a, %b) : (i32, f32) -> ()
+  ^
+func.mlir:198:3: note: see current operation: "func.call"(%arg0, %arg1) <{callee = @g}> : (i32, f32) -> ()
+func.mlir:204:3: error: 'func.call' op result type mismatch at index 1
+  call @g(%a, %b) : (i32, f32) -> (i32, i32)
+  ^
+func.mlir:204:3: note: see current operation: %0:2 = "func.call"(%arg0, %arg1) <{callee = @g}> : (i32, f32) -> (i32, i32)
+func.mlir:204:3: note:       op result types: 'i32', 'i32'
+func.mlir:204:3: note: function result types: 'i32', 'f32'
+func.mlir:209:8: error: custom op 'func.call' invalid kind of attribute specified
+  call @g::@h() : () -> ()
+       ^
+func.mlir:214:8: error: 'func.constant' op reference to undefined function 'g'
+  %0 = func.constant @g : () -> ()
+       ^
+func.mlir:214:8: note: see current operation: %0 = "func.constant"() <{value = @g}> : () -> (() -> ())
+func.mlir:219:8: error: 'func.constant' op reference to function with mismatched type
+  %0 = func.constant @f : (i32) -> ()
+       ^
+func.mlir:219:8: note: see current operation: %0 = "func.constant"() <{value = @f}> : () -> ((i32) -> ())
+func.mlir:224:8: error: 'func.constant' op reference to function with mismatched type
+  %0 = constant @f : i32
+       ^
+func.mlir:224:8: note: see current operation: %0 = "func.constant"() <{value = @f}> : () -> i32
+func.mlir:229:3: error: operation defines 1 results but was provided 2 to bind
+  %f, %g = func.constant @f : () -> ()
+  ^
+func.mlir:234:20: error: custom op 'func.call_indirect' number of operands and types do not match: got 1 operands and 0 types
+  call_indirect %a(%a) : () -> ()
+                   ^
+func.mlir:239:24: error: custom op 'func.call_indirect' invalid kind of type specified: expected builtin.function, but found 'i32'
+  call_indirect %a() : i32
+                       ^
+func.mlir:244:3: error: 'func.call_indirect' op failed to verify that callee input types match argument types
+  "func.call_indirect"(%a, %b) : ((i32) -> i32, f32) -> i32
+  ^
+func.mlir:244:3: note: see current operation: %0 = "func.call_indirect"(%arg0, %arg1) : ((i32) -> i32, f32) -> i32
+func.mlir:249:3: error: 'func.call_indirect' op failed to verify that callee result types match result types
+  "func.call_indirect"(%a, %b) : ((i32) -> i32, i32) -> f32
+  ^
+func.mlir:249:3: note: see current operation: %0 = "func.call_indirect"(%arg0, %arg1) : ((i32) -> i32, i32) -> f32
+func.mlir:257:7: error: 'func.call' op 'g' does not reference a valid function
+      call @g() : () -> ()
+      ^
+func.mlir:257:7: note: see current operation: "func.call"() <{callee = @g}> : () -> ()
+func.mlir:265:1: error: redefinition of symbol named 'a'
+module @a {
+^
+func.mlir:265:1: note: see current operation: 
+"builtin.module"() <{sym_name = "a"}> ({
+^bb0:
+}) : () -> ()
+func.mlir:263:1: note: see existing symbol definition here
+module @a attributes {x.y} {
+^
+func.mlir:271:8: error: custom op 'builtin.module' 'builtin.module' op attribute 'sym_visibility' failed to satisfy constraint: string attribute
+module attributes {sym_visibility = 7} {
+       ^
+func.mlir:274:11: error: custom op 'builtin.module' 'builtin.module' op attribute 'sym_visibility' failed to satisfy constraint: string attribute
+module @a attributes {sym_visibility = 7} {
+          ^
+func.mlir:289:3: error: custom op 'module' is unknown (tried 'func.module' as well)
+  module @a {
+  ^
