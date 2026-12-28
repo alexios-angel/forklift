@@ -803,7 +803,7 @@ impl<'a> OpReader<'a> {
     /// out inside some operations.
     fn custom_name(&mut self) -> Checked<(OpName, &'a OpDef)> {
         let (cx, at, spelled) = (self.cx(), self.text.place(), self.text.spelling());
-        let name = self.op_name();
+        let name = self.op_name()?;
         if let Some(def) = cx.op_def(name) {
             return Ok((name, def));
         }
@@ -817,15 +817,18 @@ impl<'a> OpReader<'a> {
     }
     /// Reads the name of an operation that isn't in quotes. The dialect's name can be left out
     /// inside some operations.
-    pub fn op_name(&mut self) -> OpName {
+    pub fn op_name(&mut self) -> Checked<OpName> {
         let (cx, spelled) = (self.cx(), self.text.spelling());
+        if !matches!(self.text.kind(), Kind::Word | Kind::Keyword) {
+            return self.text.refuse("expected bare identifier or keyword");
+        }
         self.text.advance();
         let name = cx.name(spelled);
         if cx.op_def(name).is_some() || spelled.contains('.') {
-            return name;
+            return Ok(name);
         }
         let dialect = self.default_dialects.last().copied().unwrap_or("");
-        cx.name(&format!("{dialect}.{spelled}"))
+        Ok(cx.name(&format!("{dialect}.{spelled}")))
     }
     fn unknown_dialect(&self, at: usize, full: &str, what: String) -> Box<Diagnostic> {
         let dialect = full.split('.').next().unwrap_or("");

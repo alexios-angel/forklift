@@ -226,7 +226,8 @@ impl<'a> Reader<'a> {
         self.fail_at(at, self.with_op(message.into()))
     }
     /// Adds what the reader of a larger part has to say about the failure of a smaller one.
-    pub(crate) fn also_refuse(
+    #[must_use]
+    pub fn also_refuse(
         &self,
         mut error: Box<Diagnostic>,
         at: usize,
