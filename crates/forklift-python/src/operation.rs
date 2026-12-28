@@ -1,7 +1,7 @@
 //! Operations.
 
 use forklift_ir::body::{BlockId, Body, OpId, OpState, Shift, ValueId};
-use forklift_ir::data::{Attr, OpName, Type};
+use forklift_ir::data::{Attr, OpName, Str, Type};
 use forklift_ir::dialect::{Make, OpDef, Print, Trait};
 use forklift_ir::ids::Id as _;
 use forklift_ir::location::Loc;
@@ -287,6 +287,10 @@ fn read_types(types: &Bound<'_, PyAny>) -> PyResult<SmallVec<[Type; 2]>> {
 
 /// A dictionary attribute from a mapping of names to attributes.
 pub fn read_dict(given: &Bound<'_, PyAny>) -> PyResult<Attr> {
+    Ok(cx().dict(read_entries(given)?))
+}
+
+fn read_entries(given: &Bound<'_, PyAny>) -> PyResult<Vec<(Str, Attr)>> {
     let mut entries = Vec::new();
     if let Ok(dict) = given.cast::<PyDict>() {
         for (name, value) in dict {
@@ -298,7 +302,7 @@ pub fn read_dict(given: &Bound<'_, PyAny>) -> PyResult<Attr> {
             entries.push((cx().str(&name), read_attr(&value)?));
         }
     }
-    Ok(cx().dict(entries))
+    Ok(entries)
 }
 
 fn read_loc(given: Option<&Bound<'_, PyAny>>) -> PyResult<Loc> {
@@ -338,13 +342,15 @@ impl Operation {
     ) -> PyResult<()> {
         let py = slf.py();
         let operands = operands.iter().map(read_value).collect::<PyResult<Vec<_>>>()?;
-        let mut state = OpState::new(
-            cx().op_numbered(kind).ok_or_else(state::unknown_number)?,
-            read_loc(location)?,
-        );
+        let kind = cx().op_numbered(kind).ok_or_else(state::unknown_number)?;
+        let (mut properties, mut attributes) =
+            (read_entries(properties)?, read_entries(attributes)?);
+        // What it lacks stands for the same as in a text.
+        cx().add_defaults(kind, &mut properties, &mut attributes);
+        let mut state = OpState::new(kind, read_loc(location)?);
         state.results = read_types(result_types)?;
-        state.properties = Some(read_dict(properties)?).filter(|&all| all != Attr::EMPTY);
-        state.attrs = Some(read_dict(attributes)?);
+        state.properties = Some(cx().dict(properties)).filter(|&all| all != Attr::EMPTY);
+        state.attrs = Some(cx().dict(attributes));
         let mut together = Together(None);
         for value in &operands {
             together.add(py, &value.get().home)?;
