@@ -8,9 +8,13 @@ from pathlib import Path
 
 TESTS = Path(__file__).parent
 OURS = {"lit.toml", "not-covered.txt", "failing.txt"}
-# What a file may need for it not to be covered: MLIR's dialects for tensors come later, and those
-# for GPUs and other hardware never.
-LATER = {"affine", "linalg", "tensor", "vector"}
+# What a file may need for it not to be covered: these dialects of MLIR come later, and those for
+# GPUs and other hardware never.
+LATER = {
+    *("acc", "affine", "async", "bufferization", "complex", "dlti", "emitc", "index", "linalg"),
+    *("math", "mpi", "omp", "ptr", "quant", "shape", "shard", "tensor", "tosa", "transform"),
+    *("vector", "wasmssa"),
+}
 NEVER = {
     *("amdgpu", "amx", "arm_neon", "arm_sme", "arm_sve", "gpu", "nvgpu", "nvvm"),
     *("rocdl", "spirv", "vcix", "x86", "x86vector", "xegpu", "xevm"),
