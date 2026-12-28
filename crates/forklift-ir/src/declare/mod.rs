@@ -137,6 +137,8 @@ pub enum Rule {
 pub struct Shape {
     /// One line about it.
     pub summary: String,
+    /// The name of its type in Rust. For MLIR's operations it is that of the C++ class.
+    pub class: String,
     /// The operands.
     pub operands: Vec<Slot>,
     /// The results.

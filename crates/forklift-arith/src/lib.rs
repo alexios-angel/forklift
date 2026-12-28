@@ -2,16 +2,21 @@
 //!
 //! What a declaration can't hold follows `mlir/lib/Dialect/Arith/IR/ArithOps.cpp` of LLVM 23.1.4.
 
+#[rustfmt::skip]
+mod ops;
+
 use std::sync::Arc;
 
 use forklift_ir::Context;
 use forklift_ir::body::OpRef;
 use forklift_ir::data::{AttrData, Sign, Type, TypeData};
-use forklift_ir::declare::{load, shape_fits};
+use forklift_ir::declare::shape_fits;
 use forklift_ir::dialect::Dialect;
 use forklift_ir::interfaces::{FitsCast, SetName};
 use forklift_ir::location::Checked;
 use forklift_ir::text::{OpReader, ParsedOp, Printer};
+
+pub use ops::*;
 
 /// The dialect.
 ///
@@ -19,7 +24,7 @@ use forklift_ir::text::{OpReader, ParsedOp, Printer};
 /// Never: the declarations are part of the program, and tests read them.
 #[must_use]
 pub fn dialect() -> Dialect {
-    let mut dialect = load(include_str!("arith.toml")).expect("right declarations");
+    let mut dialect = ops::declarations();
     let constant = dialect.op_mut("constant");
     constant.verify = Some(Arc::new(verify_constant));
     constant.interfaces.result_names = Some(name_constant);

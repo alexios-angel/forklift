@@ -1,6 +1,6 @@
 #!/bin/sh
-# Writes the declarations of MLIR's dialects again, for a new release: the difference shows what
-# changed. It needs `llvm-tblgen` of the same release, and the `mlir` folder of its source:
+# Writes the declarations of MLIR's dialects again, for a new release, and the Rust code that comes
+# from them: the difference shows what changed. It needs `llvm-tblgen` of the same release, and the `mlir` folder of its source:
 #     crates/forklift-declare/import.sh ~/llvm-project/mlir
 set -eu
 mlir=$1
@@ -13,8 +13,13 @@ while read -r dialect file crate; do
     [ -d "crates/$crate" ] || continue
     llvm-tblgen --dump-json -I "$mlir/include" "$mlir/include/mlir/$file" -o "$records"
     out=crates/$crate/src/$dialect.toml
-    target/debug/forklift-declare "$dialect" "$records" > "$out.new"
+    target/debug/forklift-declare import "$dialect" "$records" > "$out.new"
     mv "$out.new" "$out"
+    # The core has few operations, and names them itself.
+    [ "$crate" = forklift-ir ] && continue
+    code=crates/$crate/src/ops.rs
+    target/debug/forklift-declare rust "$out" > "$code.new"
+    mv "$code.new" "$code"
 done <<'LIST'
 builtin IR/BuiltinOps.td forklift-ir
 func Dialect/Func/IR/FuncOps.td forklift-func

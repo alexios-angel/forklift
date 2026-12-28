@@ -2,16 +2,20 @@
 //!
 //! What a declaration can't hold follows `mlir/lib/Dialect/Func/IR/FuncOps.cpp` of LLVM 23.1.4.
 
+#[rustfmt::skip]
+mod ops;
+
 use std::sync::Arc;
 
 use forklift_ir::Context;
 use forklift_ir::body::OpRef;
 use forklift_ir::data::{Signature, Type, TypeData};
-use forklift_ir::declare::load;
 use forklift_ir::dialect::{Dialect, Trait};
 use forklift_ir::interfaces::Next;
 use forklift_ir::location::Checked;
 use forklift_ir::symbol::{SymbolTable, symbol_name};
+
+pub use ops::*;
 
 /// The dialect.
 ///
@@ -19,7 +23,7 @@ use forklift_ir::symbol::{SymbolTable, symbol_name};
 /// Never: the declarations are part of the program, and tests read them.
 #[must_use]
 pub fn dialect() -> Dialect {
-    let mut dialect = load(include_str!("func.toml")).expect("right declarations");
+    let mut dialect = ops::declarations();
     let func = dialect.op_mut("func");
     func.traits.push(Trait::DefaultDialect);
     func.interfaces.function = Some(signature);

@@ -1,26 +1,58 @@
-//! `forklift-declare`: writes the declarations of MLIR's dialects. It is a tool for developers; a
-//! build of Forklift doesn't need it, because what it writes is committed.
+//! `forklift-declare`: writes the declarations of MLIR's dialects, and the Rust code that comes from
+//! declarations. It is a tool for developers; a build of Forklift doesn't need it, because what it
+//! writes is committed.
 
 mod condition;
+mod generate;
 mod import;
 mod records;
 
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: forklift-declare DIALECT RECORDS.json
-Writes the declarations of a dialect to standard output. The records come from
-`llvm-tblgen --dump-json` on the .td file of the dialect's operations.";
+use clap::{Parser, Subcommand};
 
-fn run(args: &[String]) -> Result<String, String> {
-    let [dialect, path] = args else { return Err(USAGE.to_owned()) };
-    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let records = records::Records::read(&text).map_err(|error| format!("{path}: {error}"))?;
-    import::import(&records, dialect)
+/// Writes the declarations of a dialect, or the Rust code that comes from them, to standard output.
+#[derive(Parser)]
+struct Options {
+    #[command(subcommand)]
+    task: Task,
+}
+
+#[derive(Subcommand)]
+enum Task {
+    /// Writes the declarations of one of MLIR's dialects.
+    Import {
+        /// The name of the dialect.
+        dialect: String,
+        /// What `llvm-tblgen --dump-json` writes for the .td file of the dialect's operations.
+        records: PathBuf,
+    },
+    /// Writes an enum of a dialect's operations, with a type for each that gives its parts by name.
+    Rust {
+        /// The declarations of the dialect.
+        declarations: PathBuf,
+    },
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn run(task: Task) -> Result<String, String> {
+    match task {
+        Task::Import { dialect, records } => {
+            let found = records::Records::read(&read(&records)?);
+            let found = found.map_err(|error| format!("{}: {error}", records.display()))?;
+            import::import(&found, &dialect)
+        }
+        Task::Rust { declarations } => generate::generate(&read(&declarations)?)
+            .map_err(|error| format!("{}: {error}", declarations.display())),
+    }
 }
 
 fn main() -> ExitCode {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    match run(&args) {
+    match run(Options::parse().task) {
         Ok(text) => {
             print!("{text}");
             ExitCode::SUCCESS

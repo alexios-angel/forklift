@@ -19,6 +19,7 @@ interfaces = ["PoisonAttrInterface"]
 
 [op.poison]
 summary = "Poisoned constant operation."
+class = "PoisonOp"
 attributes = { value = "PoisonAttrInterface = #ub.poison" }
 results = { result = "AnyType" }
 traits = ["ConstantLike", "Pure"]
@@ -27,5 +28,6 @@ format = "attr-dict (`<` $value^ `>`)? `:` type($result)"
 
 [op.unreachable]
 summary = "Unreachable operation."
+class = "UnreachableOp"
 traits = ["Terminator"]
 format = "attr-dict"

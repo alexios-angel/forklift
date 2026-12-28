@@ -1,7 +1,11 @@
 //! The `ub` dialect: poison, and places that can't be reached.
 
-use forklift_ir::declare::load;
+#[rustfmt::skip]
+mod ops;
+
 use forklift_ir::dialect::Dialect;
+
+pub use ops::*;
 
 /// The dialect.
 ///
@@ -9,5 +13,5 @@ use forklift_ir::dialect::Dialect;
 /// Never: the declarations are part of the program, and tests read them.
 #[must_use]
 pub fn dialect() -> Dialect {
-    load(include_str!("ub.toml")).expect("right declarations")
+    ops::declarations()
 }

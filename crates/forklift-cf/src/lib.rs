@@ -3,18 +3,22 @@
 //! What a declaration can't hold follows `mlir/lib/Dialect/ControlFlow/IR/ControlFlowOps.cpp` of
 //! LLVM 23.1.4.
 
+#[rustfmt::skip]
+mod ops;
+
 use std::sync::Arc;
 
 use forklift_ir::Context;
 use forklift_ir::body::OpRef;
 use forklift_ir::data::{Attr, TypeData};
 use forklift_ir::declare::format::Element;
-use forklift_ir::declare::load;
 use forklift_ir::dialect::{Dialect, Directive};
 use forklift_ir::int::Int;
 use forklift_ir::interfaces::Passed;
 use forklift_ir::location::Checked;
 use forklift_ir::text::{FormatState, OpReader, ParsedOp, Printer};
+
+pub use ops::*;
 
 /// The dialect.
 ///
@@ -22,7 +26,7 @@ use forklift_ir::text::{FormatState, OpReader, ParsedOp, Printer};
 /// Never: the declarations are part of the program, and tests read them.
 #[must_use]
 pub fn dialect() -> Dialect {
-    let mut dialect = load(include_str!("cf.toml")).expect("right declarations");
+    let mut dialect = ops::declarations();
     dialect.op_mut("br").interfaces.branch = Some(|_, op, _| (0..op.operands().len()).into());
     dialect.op_mut("cond_br").interfaces.branch = Some(|cx, op, number| {
         op.operand_range(cx, ["trueDestOperands", "falseDestOperands"][number]).into()

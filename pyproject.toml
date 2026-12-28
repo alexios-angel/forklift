@@ -35,8 +35,9 @@ select = ["ANN", "ARG", "B", "C90", "D1", "E", "F", "I", "PTH", "RUF", "SIM", "U
 "python/forklift/{irdl,utils,ir/affine}/*.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
 
 [tool.kernel-style-hooks]
-# Ported from xDSL, as above.
+# Written by forklift-declare, and below what is ported from xDSL, as above.
 exclude = [
+    "crates/*/src/ops.rs",
     "python/forklift/builder.py",
     "python/forklift/context.py",
     "python/forklift/rewriter.py",

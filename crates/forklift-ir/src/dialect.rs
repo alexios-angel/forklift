@@ -1,5 +1,6 @@
 //! What a dialect declares: its operations, types and attributes, and what is known about them.
 
+use std::any::TypeId;
 use std::sync::Arc;
 
 use crate::body::OpRef;
@@ -28,6 +29,8 @@ pub struct Dialect {
     pub enums: Vec<Cases>,
     /// The parts of formats that are written by hand.
     pub directives: Vec<Directive>,
+    /// The Rust enum of its operations, if it has one.
+    pub view: Option<TypeId>,
 }
 
 impl Dialect {

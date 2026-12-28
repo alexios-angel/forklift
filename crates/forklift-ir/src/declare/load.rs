@@ -77,6 +77,7 @@ struct ParamText {
 struct OpText {
     #[serde(default)]
     summary: String,
+    class: Option<String>,
     #[serde(default)]
     operands: Table,
     #[serde(default)]
@@ -116,7 +117,8 @@ pub fn load(text: &str) -> Result<Dialect, String> {
     }
     let mut ops = Vec::new();
     for (name, value) in file.op {
-        let shape = op(value, &types, &attrs).map_err(|error| format!("op {name}: {error}"))?;
+        let shape =
+            op(&name, value, &types, &attrs).map_err(|error| format!("op {name}: {error}"))?;
         let def = definition(format!("{}.{name}", file.name), shape);
         ops.push(def.map_err(|error| format!("op {name}: {error}"))?);
     }
@@ -144,8 +146,7 @@ fn definition(name: String, shape: Shape) -> Result<OpDef, String> {
     if shape.results.is_empty() {
         traits.push(Trait::ZeroResults);
     }
-    let is_symbol = |name: &String| ["SymbolOpInterface", "FunctionOpInterface"].contains(&&**name);
-    if shape.interfaces.iter().any(is_symbol) {
+    if shape.has_interface("SymbolOpInterface") || shape.has_interface("FunctionOpInterface") {
         traits.push(Trait::Symbol);
     }
     let mut properties: Vec<_> = shape.attrs.iter().map(|attr| attr.name.clone()).collect();
@@ -262,10 +263,11 @@ fn cases(name: &str, value: Value) -> Result<(Cases, Constraint), String> {
     Ok((cases, constraint))
 }
 
-fn op(value: Value, types: &Constraints, attrs: &Constraints) -> Result<Shape, String> {
+fn op(name: &str, value: Value, types: &Constraints, attrs: &Constraints) -> Result<Shape, String> {
     let text: OpText = part(value)?;
     Ok(Shape {
         summary: text.summary,
+        class: text.class.unwrap_or_else(|| camel_case(name) + "Op"),
         operands: each(text.operands, |name, text| slot(name, text, types))?,
         results: each(text.results, |name, text| slot(name, text, types))?,
         attrs: each(text.attributes, |name, text| attr_slot(name, text, attrs))?,
@@ -277,6 +279,16 @@ fn op(value: Value, types: &Constraints, attrs: &Constraints) -> Result<Shape, S
         effects: text.effects.iter().map(|text| effect(text)).collect::<Result<_, _>>()?,
         by_hand: text.by_hand.iter().map(|text| by_hand(text)).collect::<Result<_, _>>()?,
     })
+}
+
+/// `cond_br` as `CondBr`.
+fn camel_case(name: &str) -> String {
+    let words = name.split(|c: char| !c.is_ascii_alphanumeric());
+    let with_capital = |word: &str| match word.split_at_checked(1) {
+        Some((first, rest)) => first.to_ascii_uppercase() + rest,
+        None => String::new(),
+    };
+    words.map(with_capital).collect()
 }
 
 /// Reads each `name = "text"` of a table.
@@ -441,7 +453,7 @@ traits = ["Terminator", "AllTypesMatch(from, to)"]
         let dialect = load(FILE).expect("a right file");
         let def = &dialect.ops[0];
         let shape = def.shape.as_ref().expect("a declared operation");
-        assert_eq!(def.name, "t.go");
+        assert_eq!((&*def.name, &*shape.class), ("t.go", "GoOp"));
         assert_eq!(def.properties, ["way", "name"]);
         assert!(def.has(Trait::Terminator) && !def.has(Trait::ZeroOperands));
         let names: Vec<_> = shape.operands.iter().map(|slot| (&*slot.name, &slot.count)).collect();

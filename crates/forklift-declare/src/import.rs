@@ -66,6 +66,7 @@ pub fn import(records: &Records, dialect: &str) -> Result<String, String> {
     );
     let mut write = |kind: &str, table: &Table| {
         for (name, text) in table {
+            let name = if name.contains('.') { quoted(name) } else { name.clone() };
             let _ = write!(out, "\n[{kind}.{name}]\n{text}");
         }
     };
@@ -476,20 +477,24 @@ impl Importer<'_> {
     fn op_of_class(&self, class: &str) -> Option<String> {
         let class = class.trim().rsplit("::").next()?;
         let is_class = |op: &Record<'_>| {
-            // The part before `_` is a prefix that the C++ class doesn't have.
-            let name = op.name();
-            belongs(*op, "opDialect", self.dialect)
-                && name.split_once('_').map_or(name, |(_, rest)| rest) == class
+            belongs(*op, "opDialect", self.dialect) && class_name(op.name()) == class
         };
         let op = self.records.of_class("Op").find(is_class)?;
         Some(format!("{}.{}", self.dialect, op.text("opName")?))
     }
 }
 
+/// The name of an operation's C++ class. The part of the record's name before `_` is a prefix that
+/// the class doesn't have.
+fn class_name(record: &str) -> &str {
+    record.split_once('_').map_or(record, |(_, class)| class)
+}
+
 impl OpText {
     fn write(self, op: Record<'_>) -> Result<String, String> {
         let summary = one_line(op.text("summary").unwrap_or_default());
-        let mut text = format!("summary = {}\n", quoted(&summary));
+        let class = class_name(op.name());
+        let mut text = format!("summary = {}\nclass = {}\n", quoted(&summary), quoted(class));
         inline(&mut text, "operands", &self.operands);
         inline(&mut text, "attributes", &self.attrs);
         inline(&mut text, "results", &self.results);

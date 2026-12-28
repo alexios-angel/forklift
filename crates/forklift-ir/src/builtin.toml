@@ -19,6 +19,7 @@ type = "none"
 
 [op.module]
 summary = "A top level container operation"
+class = "ModuleOp"
 attributes = { sym_name = "SymbolNameAttr?", sym_visibility = "StrAttr?" }
 regions = { bodyRegion = "1" }
 traits = ["AffineScope", "IsolatedFromAbove", "NoRegionArguments", "SymbolTable", "NoTerminator", "SingleBlock", "GraphRegion"]
@@ -28,6 +29,7 @@ format = "($sym_name^)? attr-dict-with-keyword $bodyRegion"
 
 [op.unrealized_conversion_cast]
 summary = "An unrealized conversion from one set of types to another"
+class = "UnrealizedConversionCastOp"
 operands = { inputs = "AnyType*" }
 results = { outputs = "AnyType*" }
 traits = ["Pure"]

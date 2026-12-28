@@ -32,6 +32,7 @@ type = "none"
 
 [op.assert]
 summary = "Assert operation with message attribute"
+class = "AssertOp"
 operands = { arg = "I1" }
 attributes = { msg = "StrAttr" }
 interfaces = ["MemoryEffectOpInterface"]
@@ -40,6 +41,7 @@ format = "$arg `,` $msg attr-dict"
 
 [op.br]
 summary = "Branch operation"
+class = "BranchOp"
 operands = { destOperands = "AnyType*" }
 successors = { dest = "any" }
 traits = ["Pure", "Terminator"]
@@ -49,6 +51,7 @@ format = "$dest (`(` $destOperands^ `:` type($destOperands) `)`)? attr-dict"
 
 [op.cond_br]
 summary = "Conditional branch operation"
+class = "CondBranchOp"
 operands = { condition = "I1", trueDestOperands = "AnyType*", falseDestOperands = "AnyType*" }
 attributes = { branch_weights = "DenseI32ArrayAttr?" }
 successors = { trueDest = "any", falseDest = "any" }
@@ -59,6 +62,7 @@ format = "$condition (`weights` `(` $branch_weights^ `)` )? `,` $trueDest (`(` $
 
 [op.switch]
 summary = "Switch operation"
+class = "SwitchOp"
 operands = { flag = "AnyInteger", defaultOperands = "AnyType*", caseOperands = "AnyType**(case_operand_segments)" }
 attributes = { case_values = "AnyIntElementsAttr?", case_operand_segments = "DenseI32ArrayAttr" }
 successors = { defaultDestination = "any", caseDestinations = "any*" }

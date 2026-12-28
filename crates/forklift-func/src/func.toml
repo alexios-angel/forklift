@@ -45,6 +45,7 @@ type = "none"
 
 [op.call]
 summary = "call operation"
+class = "CallOp"
 operands = { operands = "AnyType*" }
 attributes = { callee = "FlatSymbolRefAttr", arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?", no_inline = "UnitAttr?" }
 results = { unnamed_0 = "AnyType*" }
@@ -53,6 +54,7 @@ format = "$callee `(` $operands `)` attr-dict `:` functional-type($operands, res
 
 [op.call_indirect]
 summary = "indirect call operation"
+class = "CallIndirectOp"
 operands = { callee = "FunctionType", callee_operands = "AnyType*" }
 attributes = { arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?" }
 results = { results = "AnyType*" }
@@ -63,6 +65,7 @@ format = "$callee `(` $callee_operands `)` attr-dict `:` type($callee)"
 
 [op.constant]
 summary = "constant"
+class = "ConstantOp"
 attributes = { value = "FlatSymbolRefAttr" }
 results = { unnamed_0 = "AnyType" }
 traits = ["ConstantLike", "Pure"]
@@ -72,6 +75,7 @@ format = "attr-dict $value `:` type(results)"
 
 [op.func]
 summary = "An operation with a name containing a single `SSACFG` region"
+class = "FuncOp"
 attributes = { sym_name = "SymbolNameAttr", function_type = "type_attribute_of_function_type", sym_visibility = "StrAttr?", arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?", no_inline = "UnitAttr?" }
 regions = { body = "any" }
 traits = ["AffineScope", "AutomaticAllocationScope", "IsolatedFromAbove"]
@@ -80,6 +84,7 @@ by_hand = ["verify_regions", "syntax"]
 
 [op.return]
 summary = "Function return operation"
+class = "ReturnOp"
 operands = { operands = "AnyType*" }
 traits = ["Pure", "HasParent(func.func)", "ReturnLike", "Terminator"]
 interfaces = ["RegionBranchTerminatorOpInterface"]

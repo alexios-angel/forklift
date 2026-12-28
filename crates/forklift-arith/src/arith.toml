@@ -98,6 +98,7 @@ format = "`<` $value `>`"
 
 [op.addf]
 summary = "floating point addition operation"
+class = "AddFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>", roundingmode = "RoundingMode?" }
 results = { result = "FloatLike" }
@@ -108,6 +109,7 @@ format = "$lhs `,` $rhs ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict 
 
 [op.addi]
 summary = "integer addition operation"
+class = "AddIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
@@ -118,6 +120,7 @@ format = "$lhs `,` $rhs (`overflow` `` $overflowFlags^)? attr-dict `:` type($res
 
 [op.addui_extended]
 summary = "extended unsigned integer addition operation returning sum and overflow bit"
+class = "AddUIExtendedOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { sum = "Arith_SignlessIntegerOrIndexLike", overflow = "BoolLike" }
 traits = ["Pure", "Commutative", "AllTypesMatch(lhs, rhs, sum)", "Elementwise"]
@@ -127,6 +130,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($sum) `,` type($overflow)"
 
 [op.andi]
 summary = "integer binary and"
+class = "AndIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Commutative", "Idempotent", "Pure", "SameOperandsAndResultType", "Elementwise"]
@@ -136,6 +140,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.bitcast]
 summary = "bitcast between values of equal bit width"
+class = "BitcastOp"
 operands = { in = "BitcastTypeConstraint" }
 results = { out = "BitcastTypeConstraint" }
 traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
@@ -145,6 +150,7 @@ format = "$in attr-dict `:` type($in) `to` type($out)"
 
 [op.ceildivsi]
 summary = "signed ceil integer division operation"
+class = "CeilDivSIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
@@ -154,6 +160,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.ceildivui]
 summary = "unsigned ceil integer division operation"
+class = "CeilDivUIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
@@ -163,6 +170,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.cmpf]
 summary = "floating-point comparison operation"
+class = "CmpFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { predicate = "CmpFPredicate", fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
 results = { result = "BoolLike" }
@@ -173,6 +181,7 @@ format = "$predicate `,` $lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:`
 
 [op.cmpi]
 summary = "integer comparison operation"
+class = "CmpIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 attributes = { predicate = "CmpIPredicate" }
 results = { result = "BoolLike" }
@@ -183,6 +192,7 @@ format = "$predicate `,` $lhs `,` $rhs attr-dict `:` type($lhs)"
 
 [op.constant]
 summary = "integer or floating point constant"
+class = "ConstantOp"
 attributes = { value = "TypedAttrInterface" }
 results = { result = "AnyType" }
 traits = ["ConstantLike", "Pure", "AllTypesMatch(value, result)"]
@@ -192,6 +202,7 @@ format = "attr-dict $value"
 
 [op.convertf]
 summary = "cast between floating-point types of the same bitwidth"
+class = "ConvertFOp"
 operands = { in = "FloatLike" }
 attributes = { roundingmode = "RoundingMode?", fastmath = "Arith_FastMathAttr?" }
 results = { out = "FloatLike" }
@@ -202,6 +213,7 @@ format = "$in ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict `:` type($
 
 [op.divf]
 summary = "floating point division operation"
+class = "DivFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>", roundingmode = "RoundingMode?" }
 results = { result = "FloatLike" }
@@ -212,6 +224,7 @@ format = "$lhs `,` $rhs ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict 
 
 [op.divsi]
 summary = "signed integer division operation"
+class = "DivSIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 attributes = { isExact = "UnitAttr?" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
@@ -222,6 +235,7 @@ format = "$lhs `,` $rhs (`exact` $isExact^)? attr-dict `:` type($result)"
 
 [op.divui]
 summary = "unsigned integer division operation"
+class = "DivUIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 attributes = { isExact = "UnitAttr?" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
@@ -232,6 +246,7 @@ format = "$lhs `,` $rhs (`exact` $isExact^)? attr-dict `:` type($result)"
 
 [op.extf]
 summary = "cast from floating-point to wider floating-point"
+class = "ExtFOp"
 operands = { in = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr?" }
 results = { out = "FloatLike" }
@@ -242,6 +257,7 @@ format = "$in (`fastmath` `` $fastmath^)? attr-dict `:` type($in) `to` type($out
 
 [op.extsi]
 summary = "integer sign extension operation"
+class = "ExtSIOp"
 operands = { in = "SignlessFixedWidthIntegerLike" }
 results = { out = "SignlessFixedWidthIntegerLike" }
 traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
@@ -251,6 +267,7 @@ format = "$in attr-dict `:` type($in) `to` type($out)"
 
 [op.extui]
 summary = "integer zero extension operation"
+class = "ExtUIOp"
 operands = { in = "SignlessFixedWidthIntegerLike" }
 attributes = { nonNeg = "UnitAttr?" }
 results = { out = "SignlessFixedWidthIntegerLike" }
@@ -261,6 +278,7 @@ format = "$in (`nneg` $nonNeg^)? attr-dict `:` type($in) `to` type($out)"
 
 [op.floordivsi]
 summary = "signed floor integer division operation"
+class = "FloorDivSIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Pure", "SameOperandsAndResultType", "Elementwise"]
@@ -270,6 +288,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.flush_denormals]
 summary = "flush denormal floating-point values to zero"
+class = "FlushDenormalsOp"
 operands = { operand = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
 results = { result = "FloatLike" }
@@ -280,6 +299,7 @@ format = "$operand (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
 
 [op.fptosi]
 summary = "cast from floating-point type to integer type"
+class = "FPToSIOp"
 operands = { in = "FloatLike" }
 results = { out = "SignlessFixedWidthIntegerLike" }
 traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
@@ -289,6 +309,7 @@ format = "$in attr-dict `:` type($in) `to` type($out)"
 
 [op.fptoui]
 summary = "cast from floating-point type to integer type"
+class = "FPToUIOp"
 operands = { in = "FloatLike" }
 results = { out = "SignlessFixedWidthIntegerLike" }
 traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
@@ -298,6 +319,7 @@ format = "$in attr-dict `:` type($in) `to` type($out)"
 
 [op.index_cast]
 summary = "cast between index and integer types"
+class = "IndexCastOp"
 operands = { in = "IndexCastTypeConstraint" }
 results = { out = "IndexCastTypeConstraint" }
 traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
@@ -307,6 +329,7 @@ format = "$in attr-dict `:` type($in) `to` type($out)"
 
 [op.index_castui]
 summary = "unsigned cast between index and integer types"
+class = "IndexCastUIOp"
 operands = { in = "IndexCastTypeConstraint" }
 attributes = { nonNeg = "UnitAttr?" }
 results = { out = "IndexCastTypeConstraint" }
@@ -317,6 +340,7 @@ format = "$in (`nneg` $nonNeg^)? attr-dict `:` type($in) `to` type($out)"
 
 [op.maximumf]
 summary = "floating-point maximum operation"
+class = "MaximumFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
 results = { result = "FloatLike" }
@@ -327,6 +351,7 @@ format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
 
 [op.maxnumf]
 summary = "floating-point maximum operation"
+class = "MaxNumFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
 results = { result = "FloatLike" }
@@ -337,6 +362,7 @@ format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
 
 [op.maxsi]
 summary = "signed integer maximum operation"
+class = "MaxSIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
@@ -346,6 +372,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.maxui]
 summary = "unsigned integer maximum operation"
+class = "MaxUIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
@@ -355,6 +382,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.minimumf]
 summary = "floating-point minimum operation"
+class = "MinimumFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
 results = { result = "FloatLike" }
@@ -365,6 +393,7 @@ format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
 
 [op.minnumf]
 summary = "floating-point minimum operation"
+class = "MinNumFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
 results = { result = "FloatLike" }
@@ -375,6 +404,7 @@ format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
 
 [op.minsi]
 summary = "signed integer minimum operation"
+class = "MinSIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
@@ -384,6 +414,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.minui]
 summary = "unsigned integer minimum operation"
+class = "MinUIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]
@@ -393,6 +424,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.mulf]
 summary = "floating point multiplication operation"
+class = "MulFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>", roundingmode = "RoundingMode?" }
 results = { result = "FloatLike" }
@@ -403,6 +435,7 @@ format = "$lhs `,` $rhs ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict 
 
 [op.muli]
 summary = "Integer multiplication operation."
+class = "MulIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
@@ -413,6 +446,7 @@ format = "$lhs `,` $rhs (`overflow` `` $overflowFlags^)? attr-dict `:` type($res
 
 [op.mulsi_extended]
 summary = "extended signed integer multiplication operation"
+class = "MulSIExtendedOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { low = "Arith_SignlessIntegerOrIndexLike", high = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Pure", "Commutative", "AllTypesMatch(lhs, rhs, low, high)", "Elementwise"]
@@ -422,6 +456,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($lhs)"
 
 [op.mului_extended]
 summary = "extended unsigned integer multiplication operation"
+class = "MulUIExtendedOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { low = "Arith_SignlessIntegerOrIndexLike", high = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Pure", "Commutative", "AllTypesMatch(lhs, rhs, low, high)", "Elementwise"]
@@ -431,6 +466,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($lhs)"
 
 [op.negf]
 summary = "floating point negation"
+class = "NegFOp"
 operands = { operand = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
 results = { result = "FloatLike" }
@@ -441,6 +477,7 @@ format = "$operand (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
 
 [op.ori]
 summary = "integer binary or"
+class = "OrIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Commutative", "Idempotent", "Pure", "SameOperandsAndResultType", "Elementwise"]
@@ -450,6 +487,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.remf]
 summary = "floating point division remainder operation"
+class = "RemFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>" }
 results = { result = "FloatLike" }
@@ -460,6 +498,7 @@ format = "$lhs `,` $rhs (`fastmath` `` $fastmath^)? attr-dict `:` type($result)"
 
 [op.remsi]
 summary = "signed integer division remainder operation"
+class = "RemSIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
@@ -469,6 +508,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.remui]
 summary = "unsigned integer division remainder operation"
+class = "RemUIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["SameOperandsAndResultType", "NoMemoryEffect", "Elementwise"]
@@ -478,6 +518,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($result)"
 
 [op.scaling_extf]
 summary = "Upcasts input floats using provided scales values following OCP MXFP Spec"
+class = "ScalingExtFOp"
 operands = { in = "FloatLike", scale = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr?" }
 results = { out = "FloatLike" }
@@ -488,6 +529,7 @@ format = "$in `,` $scale (`fastmath` `` $fastmath^)? attr-dict `:` type($in) `,`
 
 [op.scaling_truncf]
 summary = "Downcasts input floating point values using provided scales values following OCP MXFP Spec"
+class = "ScalingTruncFOp"
 operands = { in = "FloatLike", scale = "FloatLike" }
 attributes = { roundingmode = "RoundingMode?", fastmath = "Arith_FastMathAttr?" }
 results = { out = "FloatLike" }
@@ -498,6 +540,7 @@ format = "$in `,` $scale ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict
 
 [op.select]
 summary = "select operation"
+class = "SelectOp"
 operands = { condition = "BoolLike", true_value = "AnyType", false_value = "AnyType" }
 results = { result = "AnyType" }
 traits = ["Pure", "AllTypesMatch(true_value, false_value, result)", "BooleanConditionOrMatchingShape", "Elementwise"]
@@ -506,6 +549,7 @@ by_hand = ["verify", "syntax", "fold", "canonicalize"]
 
 [op.shli]
 summary = "integer left-shift"
+class = "ShLIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
@@ -516,6 +560,7 @@ format = "$lhs `,` $rhs (`overflow` `` $overflowFlags^)? attr-dict `:` type($res
 
 [op.shrsi]
 summary = "signed integer right-shift"
+class = "ShRSIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 attributes = { isExact = "UnitAttr?" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
@@ -526,6 +571,7 @@ format = "$lhs `,` $rhs (`exact` $isExact^)? attr-dict `:` type($result)"
 
 [op.shrui]
 summary = "unsigned integer right-shift"
+class = "ShRUIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 attributes = { isExact = "UnitAttr?" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
@@ -536,6 +582,7 @@ format = "$lhs `,` $rhs (`exact` $isExact^)? attr-dict `:` type($result)"
 
 [op.sitofp]
 summary = "cast from integer type to floating-point"
+class = "SIToFPOp"
 operands = { in = "SignlessFixedWidthIntegerLike" }
 results = { out = "FloatLike" }
 traits = ["Pure", "SameOperandsAndResultShape", "SameInputOutputTensorDims", "Elementwise"]
@@ -545,6 +592,7 @@ format = "$in attr-dict `:` type($in) `to` type($out)"
 
 [op.subf]
 summary = "floating point subtraction operation"
+class = "SubFOp"
 operands = { lhs = "FloatLike", rhs = "FloatLike" }
 attributes = { fastmath = "Arith_FastMathAttr = #arith.fastmath<none>", roundingmode = "RoundingMode?" }
 results = { result = "FloatLike" }
@@ -555,6 +603,7 @@ format = "$lhs `,` $rhs ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict 
 
 [op.subi]
 summary = "Integer subtraction operation."
+class = "SubIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
@@ -565,6 +614,7 @@ format = "$lhs `,` $rhs (`overflow` `` $overflowFlags^)? attr-dict `:` type($res
 
 [op.subui_extended]
 summary = "extended unsigned integer subtraction operation returning difference and borrow bit"
+class = "SubUIExtendedOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { diff = "Arith_SignlessIntegerOrIndexLike", borrow = "BoolLike" }
 traits = ["Pure", "AllTypesMatch(lhs, rhs, diff)", "Elementwise"]
@@ -574,6 +624,7 @@ format = "$lhs `,` $rhs attr-dict `:` type($diff) `,` type($borrow)"
 
 [op.truncf]
 summary = "cast from floating-point to narrower floating-point"
+class = "TruncFOp"
 operands = { in = "FloatLike" }
 attributes = { roundingmode = "RoundingMode?", fastmath = "Arith_FastMathAttr?" }
 results = { out = "FloatLike" }
@@ -584,6 +635,7 @@ format = "$in ($roundingmode^)? (`fastmath` `` $fastmath^)? attr-dict `:` type($
 
 [op.trunci]
 summary = "integer truncation operation"
+class = "TruncIOp"
 operands = { in = "SignlessFixedWidthIntegerLike" }
 attributes = { overflowFlags = "Arith_IntegerOverflowAttr = #arith.overflow<none>" }
 results = { out = "SignlessFixedWidthIntegerLike" }
@@ -594,6 +646,7 @@ format = "$in (`overflow` `` $overflowFlags^)? attr-dict `:` type($in) `to` type
 
 [op.uitofp]
 summary = "cast from unsigned integer type to floating-point"
+class = "UIToFPOp"
 operands = { in = "SignlessFixedWidthIntegerLike" }
 attributes = { nonNeg = "UnitAttr?" }
 results = { out = "FloatLike" }
@@ -604,6 +657,7 @@ format = "$in (`nneg` $nonNeg^)? attr-dict `:` type($in) `to` type($out)"
 
 [op.xori]
 summary = "integer binary xor"
+class = "XOrIOp"
 operands = { lhs = "Arith_SignlessIntegerOrIndexLike", rhs = "Arith_SignlessIntegerOrIndexLike" }
 results = { result = "Arith_SignlessIntegerOrIndexLike" }
 traits = ["Commutative", "Pure", "SameOperandsAndResultType", "Elementwise"]

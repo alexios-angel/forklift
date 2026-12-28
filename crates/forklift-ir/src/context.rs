@@ -1,5 +1,6 @@
 //! The context: the dialects in use, and everything that is kept once.
 
+use std::any::TypeId;
 use std::hash::{BuildHasher, BuildHasherDefault};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
@@ -222,6 +223,12 @@ impl Context {
     pub fn op_def(&self, name: OpName) -> Option<&OpDef> {
         let (dialect, place) = self.stores.names.get(name.row()).declared?;
         Some(&self.stores.dialects.get(dialect).ops[place as usize])
+    }
+    /// The place of an operation in its dialect, if this type is the enum of the dialect's operations.
+    #[must_use]
+    pub fn place_in(&self, view: TypeId, name: OpName) -> Option<u32> {
+        let (dialect, place) = self.stores.names.get(name.row()).declared?;
+        (self.stores.dialects.get(dialect).view == Some(view)).then_some(place)
     }
     /// The dialect that declares an operation, or the one that its name begins with, if it is known.
     #[must_use]
