@@ -267,3 +267,11 @@ func.func @f(%a: i1) {
   cf.assert %a, x
   return
 }
+// -----
+func.func @a(%flag : i32, %x : i64) {
+  "cf.switch"(%flag, %x)[^bb1, ^bb2] <{case_values = dense<42> : vector<1xi64>, case_operand_segments = array<i32: 0>, operandSegmentSizes = array<i32: 1, 1, 0>}> : (i32, i64) -> ()
+^bb1:
+  return
+^bb2:
+  return
+}

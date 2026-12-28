@@ -123,3 +123,7 @@ cf.mlir:262:17: error: custom op 'cf.assert' invalid kind of attribute specified
 cf.mlir:267:16: error: expected attribute value
   cf.assert %a, x
                ^
+cf.mlir:272:3: error: branch has 1 operands for successor #0, but target block has 0
+  "cf.switch"(%flag, %x)[^bb1, ^bb2] <{case_values = dense<42> : vector<1xi64>, case_operand_segments = array<i32: 0>, operandSegmentSizes = array<i32: 1, 1, 0>}> : (i32, i64) -> ()
+  ^
+cf.mlir:272:3: note: see current operation: "cf.switch"(%arg0, %arg1)[^bb1, ^bb2] <{case_operand_segments = array<i32: 0>, case_values = dense<42> : vector<1xi64>, operandSegmentSizes = array<i32: 1, 1, 0>}> : (i32, i64) -> ()

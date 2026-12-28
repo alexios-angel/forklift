@@ -73,7 +73,7 @@ impl Shape {
         }
         self.region_sizes(cx, op)
     }
-    /// Checks what only holds for the whole operation, after the check written by hand.
+    /// Checks what holds for the operation as a whole.
     pub(crate) fn check_rest(&self, cx: &Context, op: OpRef<'_>) -> Checked {
         for rule in &self.rules {
             if let Rule::Trait(what) = rule

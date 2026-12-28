@@ -6,7 +6,7 @@ use crate::body::OpRef;
 use crate::context::Context;
 use crate::declare::load;
 use crate::dialect::{Dialect, Trait};
-use crate::location::{Checked, Diagnostic};
+use crate::location::Checked;
 
 /// The dialect, which every context has.
 ///
@@ -23,31 +23,19 @@ pub fn dialect() -> Dialect {
 }
 
 fn verify_module(cx: &Context, op: OpRef<'_>) -> Checked {
-    let &[region] = op.regions() else {
-        return Err(op.op_error(cx, "requires one region"));
-    };
-    if op.body.single_block(region).is_none() {
-        let message = "region #0 ('bodyRegion') failed to verify constraint: region with 1 blocks";
-        return Err(op.op_error(cx, message));
-    }
     let entries = cx.entries(op.body.attrs(op.id)).iter();
     match entries.map(|entry| cx.text(entry.0)).find(|name| !name.contains('.')) {
         None => Ok(()),
-        Some(name) => Err(Diagnostic::error(
-            op.loc(),
-            format!(
-                "'builtin.module' op can only contain attributes with dialect-prefixed names, \
-                 found: '{name}'"
-            ),
-        )),
+        Some(name) => {
+            let message = "can only contain attributes with dialect-prefixed names, found: ";
+            Err(op.op_error(cx, &format!("{message}'{name}'")))
+        }
     }
 }
 
-fn verify_cast(_: &Context, op: OpRef<'_>) -> Checked {
+fn verify_cast(cx: &Context, op: OpRef<'_>) -> Checked {
     if op.results().len() == 0 {
-        let message = "'builtin.unrealized_conversion_cast' op expected at least one result for \
-                       cast operation";
-        return Err(Diagnostic::error(op.loc(), message));
+        return Err(op.op_error(cx, "expected at least one result for cast operation"));
     }
     Ok(())
 }

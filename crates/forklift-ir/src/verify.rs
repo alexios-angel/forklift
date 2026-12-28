@@ -89,15 +89,11 @@ impl<'a> Verifier<'a> {
         let Some(def) = here.def(cx) else { return Ok(()) };
         if let Some(shape) = &def.shape {
             shape.check(cx, here, around)?;
-        }
-        if let Some(verify) = &def.verify {
-            verify(cx, here)?;
-        }
-        if let Some(shape) = &def.shape {
             shape.check_rest(cx, here)?;
         }
+        symbol::check_symbol(cx, here, around)?;
         interfaces::check(cx, here)?;
-        symbol::check_symbol(cx, here, around)
+        def.verify.as_ref().map_or(Ok(()), |verify| verify(cx, here))
     }
     /// Checks what can only be known once all inside is right.
     fn op_whole(&self, op: OpId) -> Checked {
