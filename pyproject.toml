@@ -30,9 +30,9 @@ select = ["ANN", "ARG", "B", "C90", "D1", "E", "F", "I", "PTH", "RUF", "SIM", "U
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["ANN", "ARG", "D"]
 # Ported from xDSL and kept close to it, so that its changes are easy to take over.
-"python/forklift/{builder,rewriter,traits}.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
-"python/forklift/dialects/{builtin,test}.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
-"python/forklift/{irdl,utils,ir/affine}/*.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
+"python/forklift/{builder,interfaces,rewriter,traits}.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
+"python/forklift/dialects/[a-z]*.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
+"python/forklift/{dialects/utils,dialect_interfaces,irdl,utils,ir/affine}/*.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
 
 [tool.kernel-style-hooks]
 # Written by forklift-declare, and below what is ported from xDSL, as above.
@@ -40,10 +40,11 @@ exclude = [
     "crates/*/src/ops.rs",
     "python/forklift/builder.py",
     "python/forklift/context.py",
+    "python/forklift/interfaces.py",
     "python/forklift/rewriter.py",
     "python/forklift/traits.py",
-    "python/forklift/dialects/builtin.py",
-    "python/forklift/dialects/test.py",
+    "python/forklift/dialect_interfaces/*",
+    "python/forklift/dialects/[a-z]*",
     "python/forklift/ir/affine/*",
     "python/forklift/irdl/*",
     "python/forklift/utils/*",
@@ -63,7 +64,7 @@ missing-union-attribute = "ignore"
 include = [
     "python/forklift/builder.py",
     "python/forklift/rewriter.py",
-    "python/forklift/dialects/builtin.py",
+    "python/forklift/dialects/",
     "python/forklift/irdl/",
     "python/forklift/utils/",
 ]

@@ -47,7 +47,11 @@ Files that come from xDSL, commit 849fa62 of 2026-12-25 (https://github.com/xdsl
 is under the same licence. They were changed to fit handles into Rust:
 
   python/forklift/{builder,context,rewriter,traits}.py  xdsl/{builder,context,rewriter,traits}.py
-  python/forklift/dialects/{builtin,test}.py            xdsl/dialects/{builtin,test}.py
+  python/forklift/interfaces.py                         xdsl/interfaces.py
+  python/forklift/dialect_interfaces/*.py               xdsl/dialect_interfaces/*.py
+  python/forklift/dialects/*.py                         xdsl/dialects/*.py, except for the classes that
+                                                        forklift-declare wrote
+  python/forklift/dialects/utils/*.py                   xdsl/dialects/utils/*.py
   python/forklift/ir/affine/*.py                        xdsl/ir/affine/*.py
   python/forklift/irdl/*.py                             xdsl/irdl/*.py
   python/forklift/utils/*.py                            xdsl/utils/*.py
