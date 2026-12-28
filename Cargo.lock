@@ -145,6 +145,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "forklift-all"
+version = "0.1.0"
+dependencies = [
+ "forklift-cf",
+ "forklift-func",
+ "forklift-ir",
+ "forklift-ub",
+]
+
+[[package]]
 name = "forklift-cf"
 version = "0.1.0"
 dependencies = [
@@ -155,12 +165,10 @@ dependencies = [
 name = "forklift-cli"
 version = "0.1.0"
 dependencies = [
- "forklift-cf",
+ "forklift-all",
  "forklift-filecheck",
- "forklift-func",
  "forklift-ir",
  "forklift-lit",
- "forklift-ub",
  "regex",
 ]
 
@@ -218,6 +226,7 @@ dependencies = [
 name = "forklift-python"
 version = "0.1.0"
 dependencies = [
+ "forklift-all",
  "forklift-ir",
  "num-bigint",
  "pyo3",

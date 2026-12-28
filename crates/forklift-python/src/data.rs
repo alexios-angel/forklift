@@ -31,7 +31,7 @@ impl Context {
     #[new]
     #[pyo3(signature = (*, allow_unregistered = false))]
     pub fn new(allow_unregistered: bool) -> Self {
-        let cx = context::Context::new(Vec::new());
+        let cx = context::Context::new(forklift_all::dialects());
         Self(Arc::new(cx.with_unregistered(allow_unregistered)))
     }
     /// Reads a type, such as `i32`.

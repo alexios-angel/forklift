@@ -16,6 +16,7 @@ doctest = false
 
 [dependencies]
 pyo3.workspace = true
+forklift-all.workspace = true
 forklift-ir.workspace = true
 num-bigint.workspace = true
 rustc-hash.workspace = true

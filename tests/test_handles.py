@@ -200,7 +200,10 @@ def test_copying(module):
     assert copy.operands == (value.result,)
     assert copy.regions[0].block.first_op.operands == (value.result, value.result)
     module.body.block.insert_copy(add)
-    module.body.block.insert_copy(inner)
+    twin = module.body.block.insert_copy(inner)
+    with pytest.raises(ForkliftError, match="redefinition of symbol named 'inner'"):
+        module.verify()
+    twin.set_attr("sym_name", "twin")
     module.verify()
     other = Module(context=module.context)
     other.body.block.insert_copy(module.op)

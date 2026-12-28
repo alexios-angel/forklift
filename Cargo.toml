@@ -10,6 +10,7 @@ license = "Apache-2.0 WITH LLVM-exception"
 publish = false
 
 [workspace.dependencies]
+forklift-all = { path = "crates/forklift-all" }
 forklift-cf = { path = "crates/forklift-cf" }
 forklift-filecheck = { path = "crates/forklift-filecheck" }
 forklift-func = { path = "crates/forklift-func" }

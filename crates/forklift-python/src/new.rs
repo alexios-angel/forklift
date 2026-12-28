@@ -1,14 +1,13 @@
 //! Descriptions of operations that don't exist yet.
 
 use forklift_ir::body::{Body, OpId, OpState};
-use forklift_ir::data::{Attr, Str};
+use forklift_ir::data::Attr;
 use forklift_ir::dialect::OpDef;
 use forklift_ir::location::Loc;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::block::{Block, values_in};
-use crate::data::Context;
 use crate::module::Spot;
 
 /// What a new operation is to be made from. It becomes one when it is put into a block.
@@ -87,18 +86,8 @@ impl Op {
         for block in &self.successors {
             state.successors.push(block.get().in_body(spot)?);
         }
-        self.sort_attributes(cx.read_dict(self.attributes.bind(py))?, cx, &mut state);
+        let attrs = cx.0.split_attrs(state.name, cx.read_dict(self.attributes.bind(py))?);
+        (state.properties, state.attrs) = (attrs.0, Some(attrs.1));
         Ok(state)
-    }
-    /// Attributes that the declaration names are properties.
-    fn sort_attributes(&self, given: Attr, cx: &Context, state: &mut OpState) {
-        let definition = cx.0.op_def(state.name);
-        let is_named = |entry: &(Str, Attr)| {
-            let name = cx.0.text(entry.0);
-            definition.is_some_and(|definition| definition.properties.iter().any(|one| one == name))
-        };
-        let (named, others) = cx.0.entries(given).iter().partition(|entry| is_named(entry));
-        state.properties = definition.map(|_| cx.0.dict(named));
-        state.attrs = Some(cx.0.dict(others));
     }
 }

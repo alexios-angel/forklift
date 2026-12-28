@@ -3,9 +3,9 @@
 use std::io::{Read as _, Write as _};
 use std::ops::Range;
 
+use forklift_all::dialects;
 use forklift_ir::Context;
 use forklift_ir::body::{Body, OpRef};
-use forklift_ir::dialect::Dialect;
 use forklift_ir::location::{Diagnostic, Loc, Severity};
 use forklift_ir::text::{PrintOptions, bytes_to_text, parse, parse_file, print_op, text_to_bytes};
 use forklift_ir::verify::verify;
@@ -122,11 +122,6 @@ fn only_expected(given: &Given) -> Result<bool, String> {
             "{TOOL}: for the --verify-diagnostics option: Cannot find option named '{value}'!"
         )),
     }
-}
-
-/// The dialects that the tool knows.
-fn dialects() -> Vec<Dialect> {
-    vec![forklift_cf::dialect(), forklift_func::dialect(), forklift_ub::dialect()]
 }
 
 /// Runs the tool. The result says whether all went well.

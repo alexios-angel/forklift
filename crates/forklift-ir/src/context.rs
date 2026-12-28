@@ -110,6 +110,19 @@ impl Context {
             }
         }
     }
+    /// Sorts attributes into the properties of an operation, among them what missing ones stand for,
+    /// and all others.
+    #[must_use]
+    pub fn split_attrs(&self, op: OpName, given: Attr) -> (Option<Attr>, Attr) {
+        let Some(def) = self.op_def(op) else { return (None, given) };
+        let is_property =
+            |&(name, _): &(Str, Attr)| def.properties.iter().any(|p| p == self.text(name));
+        let (mut properties, others): (Vec<_>, _) =
+            self.entries(given).iter().partition(|entry| is_property(entry));
+        self.add_defaults(op, &mut properties);
+        let properties = Some(self.dict(properties)).filter(|&all| all != Attr::EMPTY);
+        (properties, self.dict(others))
+    }
     /// Says whether operations, types and attributes of unknown dialects are let in.
     #[must_use]
     pub fn with_unregistered(mut self, allow: bool) -> Self {
