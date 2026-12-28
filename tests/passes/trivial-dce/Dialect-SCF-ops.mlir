@@ -1,0 +1,109 @@
+module {
+  func.func @std_for(%arg0: index, %arg1: index, %arg2: index) {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @std_for_i32(%arg0: i32, %arg1: i32, %arg2: i32) {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @scf_for_i64_iter(%arg0: i64, %arg1: i64) {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @std_if(%arg0: i1, %arg1: f32) {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @std_if_else(%arg0: i1, %arg1: f32) {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @std_parallel_loop(%arg0: index, %arg1: index, %arg2: index, %arg3: index, %arg4: index) {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @parallel_explicit_yield(%arg0: index, %arg1: index, %arg2: index) {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @std_if_yield(%arg0: i1, %arg1: f32) {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @std_for_yield(%arg0: index, %arg1: index, %arg2: index) {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @std_for_yield_multi(%arg0: index, %arg1: index, %arg2: index) {
+    return
+  }
+}
+
+// -----
+// the same
+// -----
+module {
+  func.func @infinite_while() {
+    return
+  }
+}
+
+// -----
+module {
+  func.func @execute_region() -> i64 {
+    %0 = scf.execute_region -> i64 {
+      %c1_i64 = arith.constant 1 : i64
+      scf.yield %c1_i64 : i64
+    }
+    return %0 : i64
+  }
+}
+
+// -----
+module {
+  func.func @switch(%arg0: index) -> i32 {
+    %0 = scf.index_switch %arg0 -> i32 
+    case 2 {
+      %c10_i32 = arith.constant 10 : i32
+      scf.yield %c10_i32 : i32
+    }
+    case 5 {
+      %c20_i32 = arith.constant 20 : i32
+      scf.yield %c20_i32 : i32
+    }
+    default {
+      %c30_i32 = arith.constant 30 : i32
+      scf.yield %c30_i32 : i32
+    }
+    return %0 : i32
+  }
+}
+

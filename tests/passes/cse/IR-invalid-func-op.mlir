@@ -1,13 +1,3 @@
-module {
-  func.func @f(%arg0: i64 {test.invalid_attr}) {
-    return
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @f(%arg0: i64) -> (i64 {test.invalid_attr}) {
-    return %arg0 : i64
-  }
-}
-
+// the same

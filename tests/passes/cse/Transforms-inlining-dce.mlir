@@ -1,13 +1,3 @@
-module {
-  func.func @dead_function_b() {
-    return
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @live_function_b() {
-    return
-  }
-}
-
+// the same

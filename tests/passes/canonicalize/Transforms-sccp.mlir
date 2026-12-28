@@ -40,19 +40,7 @@ module {
 }
 
 // -----
-module {
-  func.func private @ext_cond_fn() -> i1
-  func.func private @ext_cond_and_value_fn() -> (i1, i32)
-  func.func @unknown_terminator(%arg0: i32, %arg1: i1) -> i32 {
-    %c1_i32 = arith.constant 1 : i32
-    "foo.cond_br"()[^bb1, ^bb2] : () -> ()
-  ^bb1:  // pred: ^bb0
-    cf.br ^bb2(%c1_i32 : i32)
-  ^bb2(%0: i32):  // 2 preds: ^bb0, ^bb1
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func private @ext_cond_fn() -> i1
@@ -115,19 +103,7 @@ module {
 }
 
 // -----
-module {
-  func.func private @ext_cond_fn() -> i1
-  func.func private @ext_cond_and_value_fn() -> (i1, i32)
-  func.func @simple_produced_operand() -> (i32, i32) {
-    %c1_i32 = arith.constant 1 : i32
-    "test.internal_br"(%c1_i32)[^bb1, ^bb2] {operandSegmentSizes = array<i32: 0, 1>} : (i32) -> ()
-  ^bb1:  // pred: ^bb0
-    cf.br ^bb2(%c1_i32, %c1_i32 : i32, i32)
-  ^bb2(%0: i32, %1: i32):  // 2 preds: ^bb0, ^bb1
-    return %0, %1 : i32, i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func private @ext_cond_fn() -> i1

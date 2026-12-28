@@ -41,13 +41,7 @@ module {
 }
 
 // -----
-module {
-  func.func @potentially_side_effecting_op() {
-    "test.print"() : () -> ()
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @miss_nested_operand_of_erased_op(%arg0: i16, %arg1: i1) {

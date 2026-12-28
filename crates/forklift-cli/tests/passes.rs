@@ -1,12 +1,14 @@
 //! Compares passes with what the real mlir-opt makes of the same functions. The script
 //! `tests/record/passes.py` records it: `tests/passes` has a folder with the functions, and one with
-//! the results of each pass, which has the name of the pass.
+//! the results of each pass, which has the name of the pass. A function that a pass didn't change has
+//! a mark there instead.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const MARK: &str = "// -----\n";
+const SAME: &str = "// the same\n";
 
 /// Functions that come out differently, because MLIR changes what they do. Each has the pass and the
 /// file.
@@ -47,10 +49,12 @@ fn different(pass: &str, input: &Path, expected: &str) -> Vec<String> {
         .unwrap();
     let printed = String::from_utf8(output.stdout).unwrap();
     let said = String::from_utf8_lossy(&output.stderr);
-    let (printed, expected): (Vec<_>, Vec<_>) =
-        (printed.split(MARK).collect(), expected.split(MARK).collect());
-    assert_eq!(printed.len(), expected.len(), "{}: {said}", input.display());
-    let pairs = printed.into_iter().zip(expected);
+    let given = std::fs::read_to_string(input).unwrap();
+    let [given, printed, expected] =
+        [&given, &printed, expected].map(|text| text.split(MARK).collect::<Vec<_>>());
+    assert_eq!([printed.len(), expected.len()], [given.len(); 2], "{}: {said}", input.display());
+    let wanted = given.iter().zip(expected).map(|(&old, new)| if new == SAME { old } else { new });
+    let pairs = printed.into_iter().zip(wanted);
     pairs.filter(|(one, other)| one != other).map(|(_, other)| name(other)).collect()
 }
 
@@ -72,7 +76,7 @@ fn passes_give_what_they_give_in_mlir() {
             found.extend(functions.into_iter().map(|each| format!("{pass} {name} {each}")));
         }
     }
-    assert!(count > 3000, "only {count} functions");
+    assert!(count > 9000, "only {count} functions");
     let known = DIFFERENT.map(|(pass, file, function)| format!("{pass} {file} {function}"));
     assert_eq!(found, known.into());
 }

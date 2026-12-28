@@ -64,37 +64,11 @@ module {
 }
 
 // -----
-module {
-  func.func @invariant_subgraph(%arg0: index, %arg1: index, %arg2: index, %arg3: i32) {
-    scf.for %arg4 = %arg0 to %arg1 step %arg2 {
-      %0 = arith.addi %arg3, %arg3 : i32
-      %1 = arith.addi %arg3, %0 : i32
-      "test.sink"(%1) : (i32) -> ()
-    }
-    return
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @test_always_speculatable_op(%arg0: index, %arg1: index, %arg2: index) {
-    scf.for %arg3 = %arg0 to %arg1 step %arg2 {
-      %0 = "test.always_speculatable_op"() : () -> i32
-    }
-    return
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @test_never_speculatable_op(%arg0: index, %arg1: index, %arg2: index) {
-    scf.for %arg3 = %arg0 to %arg1 step %arg2 {
-      %0 = "test.never_speculatable_op"() : () -> i32
-    }
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @test_conditionally_speculatable_op_success(%arg0: index, %arg1: index, %arg2: index) {
@@ -107,17 +81,7 @@ module {
 }
 
 // -----
-module {
-  func.func @test_conditionally_speculatable_op_failure(%arg0: index, %arg1: index, %arg2: index, %arg3: i32) {
-    %c5_i32 = arith.constant 5 : i32
-    %0 = arith.addi %arg3, %c5_i32 : i32
-    scf.for %arg4 = %arg0 to %arg1 step %arg2 {
-      %1 = "test.conditionally_speculatable_op"(%0) : (i32) -> i32
-    }
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @no_speculate_divui(%arg0: i32, %arg1: i32, %arg2: index, %arg3: index, %arg4: index) {

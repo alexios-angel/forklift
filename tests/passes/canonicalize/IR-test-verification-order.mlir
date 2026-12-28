@@ -9,17 +9,7 @@ module {
 }
 
 // -----
-module {
-  func.func @verify_nested_op_block_trait() {
-    %c1_i32 = arith.constant 1 : i32
-    "test.verifiers"(%c1_i32) ({
-      %c2 = arith.constant 2 : index
-      "test.verifiers"(%c2) : (index) -> ()
-    }) : (i32) -> ()
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @verify_nested_op_operand() {

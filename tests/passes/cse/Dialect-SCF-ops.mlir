@@ -75,23 +75,7 @@ module {
 }
 
 // -----
-module {
-  func.func @while() {
-    %0 = "test.get_some_value"() : () -> i32
-    %1 = "test.get_some_value"() : () -> f32
-    %2:2 = scf.while (%arg0 = %0, %arg1 = %1) : (i32, f32) -> (i64, f64) {
-      %3:2 = "test.some_operation"(%arg0, %arg1) : (i32, f32) -> (i64, f64)
-      %4 = "test.some_condition"(%arg0, %arg1) : (i32, f32) -> i1
-      scf.condition(%4) %3#0, %3#1 : i64, f64
-    } do {
-    ^bb0(%arg0: i64, %arg1: f64):
-      %3:2 = "test.some_operation"(%arg0, %arg1) : (i64, f64) -> (i32, f32)
-      scf.yield %3#0, %3#1 : i32, f32
-    } attributes {foo = "bar"}
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @infinite_while() {

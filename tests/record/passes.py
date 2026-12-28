@@ -18,8 +18,9 @@ IMAGE = "forklift-llvm:23.1.4"
 SOURCES = ["Dialect/Arith", "Dialect/Builtin", "Dialect/ControlFlow", "Dialect/Func"]
 SOURCES += ["Dialect/SCF", "Dialect/UB", "IR", "Transforms"]
 COVERED = {"arith", "builtin", "cf", "func", "scf", "ub"}
-PASSES = ["canonicalize", "cse"]
+PASSES = ["canonicalize", "control-flow-sink", "cse", "loop-invariant-code-motion", "trivial-dce"]
 MARK = "// -----\n"
+SAME = "// the same\n"
 FOLDER = Path("tests/passes")
 
 
@@ -70,6 +71,14 @@ def keep_covered(name: str, others: re.Pattern[str]) -> int:
     return len(kept)
 
 
+def shorten(result: Path) -> None:
+    """Leaves only a mark for each function that the pass didn't change."""
+    before = (FOLDER / "input" / result.name).read_text().split(MARK)
+    after = result.read_text().split(MARK)
+    pairs = zip(before, after, strict=True)
+    result.write_text(MARK.join(SAME if one == other else other for one, other in pairs))
+
+
 def main() -> None:
     shutil.rmtree(FOLDER, ignore_errors=True)
     for folder in ["all", "plain", "generic", "input", *PASSES]:
@@ -83,6 +92,9 @@ def main() -> None:
     used = re.compile(rf"(?<![\w.%@])(?:{'|'.join(sorted(others))})\.")
     count = sum(keep_covered(path.name, used) for path in (FOLDER / "all").iterdir())
     run_all("input", {name: f"--{name}" for name in PASSES})
+    for name in PASSES:
+        for result in (FOLDER / name).iterdir():
+            shorten(result)
     for folder in ["all", "plain", "generic"]:
         shutil.rmtree(FOLDER / folder)
     print(f"{count} functions")

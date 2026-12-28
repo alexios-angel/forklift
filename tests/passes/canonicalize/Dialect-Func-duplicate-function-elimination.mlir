@@ -1,55 +1,16 @@
-module {
-  func.func @identity(%arg0: tensor<f32>) -> tensor<f32> {
-    return %arg0 : tensor<f32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @also_identity(%arg0: tensor<f32>) -> tensor<f32> {
-    return %arg0 : tensor<f32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @yet_another_identity(%arg0: tensor<f32>) -> tensor<f32> {
-    return %arg0 : tensor<f32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @add_lr(%arg0: f32, %arg1: f32) -> f32 {
-    %0 = arith.addf %arg0, %arg1 : f32
-    return %0 : f32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @also_add_lr(%arg0: f32, %arg1: f32) -> f32 {
-    %0 = arith.addf %arg0, %arg1 : f32
-    return %0 : f32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @add_rl(%arg0: f32, %arg1: f32) -> f32 {
-    %0 = arith.addf %arg1, %arg0 : f32
-    return %0 : f32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @also_add_rl(%arg0: f32, %arg1: f32) -> f32 {
-    %0 = arith.addf %arg1, %arg0 : f32
-    return %0 : f32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @ite(%arg0: i1, %arg1: f32, %arg2: f32) -> f32 {
@@ -225,13 +186,4 @@ module {
 }
 
 // -----
-module {
-  func.func private @func_declaration(i32, i32) -> i32
-  func.func private @func_declaration1(i32, i32) -> i32
-  func.func @user(%arg0: i32, %arg1: i32) -> (i32, i32) {
-    %0 = call @func_declaration(%arg0, %arg1) : (i32, i32) -> i32
-    %1 = call @func_declaration1(%arg0, %arg1) : (i32, i32) -> i32
-    return %0, %1 : i32, i32
-  }
-}
-
+// the same

@@ -1,39 +1,8 @@
-module {
-  func.func @simple_move(%arg0: f32) -> f32 {
-    %0 = "before"() : () -> f32
-    %1 = arith.addf %arg0, %arg0 {moved_op} : f32
-    %2 = "foo"(%1) : (f32) -> f32
-    return %2 : f32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @move_region_dependencies(%arg0: f32) -> f32 {
-    %0 = "before"() : () -> f32
-    %1 = arith.addf %arg0, %arg0 {moved_op} : f32
-    %2 = "foo"() ({
-      %3 = arith.mulf %1, %1 : f32
-      "yield"(%3) : (f32) -> ()
-    }) : () -> f32
-    return %2 : f32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @move_in_topological_sort_order(%arg0: f32, %arg1: f32) -> f32 {
-    %0 = "before"() : () -> f32
-    %1 = arith.addf %arg0, %arg0 {moved_op_1} : f32
-    %2 = arith.addf %arg1, %arg1 {moved_op_2} : f32
-    %3 = arith.mulf %1, %1 {moved_op_3} : f32
-    %4 = arith.mulf %1, %3 {moved_op_4} : f32
-    %5 = arith.mulf %2, %2 {moved_op_5} : f32
-    %6 = "foo"(%4, %5) : (f32, f32) -> f32
-    return %6 : f32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @move_region_dependencies(%arg0: f32) -> f32 {
@@ -76,17 +45,7 @@ module {
 }
 
 // -----
-module {
-  func.func @do_not_move(%arg0: f32) -> f32 {
-    %0 = arith.addf %arg0, %arg0 {moved_op} : f32
-    %1 = "foo"() ({
-      "yield"(%0) : (f32) -> ()
-    }) : () -> f32
-    %2 = "before"() : () -> f32
-    return %1 : f32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @simple_move_values(%arg0: index) -> index {
@@ -97,20 +56,7 @@ module {
 }
 
 // -----
-module {
-  func.func @move_region_dependencies_values(%arg0: index, %arg1: i1) -> index {
-    %0 = "before"() : () -> index
-    %1 = arith.addi %arg0, %arg0 {moved_op_1} : index
-    %2 = scf.if %arg1 -> (index) {
-      %3 = arith.muli %1, %1 {inner_op} : index
-      scf.yield %3 : index
-    } else {
-      scf.yield %1 : index
-    }
-    return %2 : index
-  }
-}
-
+// the same
 // -----
 module {
   func.func @move_values_in_topological_sort_order(%arg0: index, %arg1: index) -> index {
@@ -125,16 +71,7 @@ module {
 }
 
 // -----
-module {
-  func.func @move_only_required_defns(%arg0: index) -> (index, index, index, index) {
-    %0 = "unmoved_op"() : () -> index
-    %1 = "dummy_op"() : () -> index
-    %2 = "before"() : () -> index
-    %3 = arith.addi %arg0, %arg0 {moved_op} : index
-    return %0, %1, %2, %3 : index, index, index, index
-  }
-}
-
+// the same
 // -----
 module {
   func.func @move_only_required_defns_2(%arg0: index) -> (index, index, index, index) {
@@ -157,34 +94,9 @@ module {
 }
 
 // -----
-module {
-  func.func @move_between_blocks_same_region(%arg0: index, %arg1: i1) -> index {
-    %0 = "before"() : () -> index
-    cf.cond_br %arg1, ^bb1, ^bb2(%arg0 : index)
-  ^bb1:  // pred: ^bb0
-    %1 = arith.addi %arg0, %arg0 {to_move} : index
-    cf.br ^bb2(%1 : index)
-  ^bb2(%2: index):  // 2 preds: ^bb0, ^bb1
-    return %2 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @move_chain_out_of_region(%arg0: index, %arg1: i1) -> index {
-    %0 = "before"() : () -> index
-    %1 = scf.if %arg1 -> (index) {
-      %2 = arith.addi %arg0, %arg0 {dep1} : index
-      %3 = arith.muli %2, %2 {dep2} : index
-      %4 = arith.subi %3, %arg0 {to_move} : index
-      scf.yield %4 : index
-    } else {
-      scf.yield %arg0 : index
-    }
-    return %1 : index
-  }
-}
-
+// the same
 // -----
 module {
   func.func @move_op_using_outer_loop_iv(%arg0: index, %arg1: index, %arg2: index) -> index {
@@ -215,51 +127,11 @@ module {
 }
 
 // -----
-module {
-  func.func @move_operand_deps_out_of_region(%arg0: index, %arg1: i1) -> index {
-    %0 = "before"() : () -> index
-    %1 = scf.if %arg1 -> (index) {
-      %2 = arith.addi %arg0, %arg0 {dep} : index
-      %3 = "foo"(%2) {target} : (index) -> index
-      scf.yield %3 : index
-    } else {
-      scf.yield %arg0 : index
-    }
-    return %1 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @cannot_move_op_using_loop_iv(%arg0: index, %arg1: index, %arg2: index, %arg3: index) -> index {
-    %0 = "before"() : () -> index
-    %1 = scf.for %arg4 = %arg1 to %arg2 step %arg3 iter_args(%arg5 = %arg0) -> (index) {
-      %2 = arith.addi %arg4, %arg4 {to_move} : index
-      %3 = arith.addi %arg5, %2 : index
-      scf.yield %3 : index
-    }
-    return %1 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @cannot_move_out_of_isolated_region(%arg0: index, %arg1: i1) -> index {
-    %0 = "before"() : () -> index
-    %1 = "test.isolated_one_region_op"(%arg0, %arg1) ({
-    ^bb0(%arg2: index, %arg3: i1):
-      %2 = scf.if %arg3 -> (index) {
-        %3 = arith.addi %arg2, %arg2 {to_move} : index
-        scf.yield %3 : index
-      } else {
-        scf.yield %arg2 : index
-      }
-      "test.region_yield"(%2) : (index) -> ()
-    }) : (index, i1) -> index
-    return %1 : index
-  }
-}
-
+// the same
 // -----
 module {
   func.func @captured_block_arg_does_not_dominate(%arg0: f32, %arg1: i1) -> f32 {

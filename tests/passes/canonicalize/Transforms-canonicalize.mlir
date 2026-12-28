@@ -275,12 +275,7 @@ module {
 }
 
 // -----
-module {
-  func.func @indirect_target() {
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @lowered_affine_mod() -> (index, index) {
@@ -367,15 +362,7 @@ module {
 }
 
 // -----
-module {
-  func.func @arith.floordivsi_by_one_overflow() -> i64 {
-    %c-1_i64 = arith.constant -1 : i64
-    %c-9223372036854775808_i64 = arith.constant -9223372036854775808 : i64
-    %0 = arith.floordivsi %c-9223372036854775808_i64, %c-1_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
 module {
   func.func @arith.ceildivsi_by_one(%arg0: i32) -> i32 {

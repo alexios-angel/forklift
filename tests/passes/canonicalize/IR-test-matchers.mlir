@@ -5,25 +5,9 @@ module {
 }
 
 // -----
-module {
-  func.func @test2(%arg0: f32) -> f32 {
-    %cst = arith.constant 1.000000e+00 : f32
-    %0 = arith.addf %arg0, %cst : f32
-    %1 = arith.mulf %arg0, %0 : f32
-    return %1 : f32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @test3(%arg0: f32) -> f32 {
-    %0 = "test.name"() {value = 1.000000e+00 : f32} : () -> f32
-    %1 = arith.addf %arg0, %0 : f32
-    %2 = arith.mulf %arg0, %1 fastmath<fast> : f32
-    return %2 : f32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @test4(%arg0: f32) -> f32 {

@@ -365,21 +365,7 @@ module {
 }
 
 // -----
-module {
-  func.func @replace_single_iteration_loop_unsigned_cmp() {
-    %c0_i32 = arith.constant 0 : i32
-    %c-100_i32 = arith.constant -100 : i32
-    %c2147483647_i32 = arith.constant 2147483647 : i32
-    %0 = "test.init"() : () -> i32
-    %1 = scf.for unsigned %arg0 = %c0_i32 to %c-100_i32 step %c2147483647_i32 iter_args(%arg1 = %0) -> (i32)  : i32 {
-      %2 = "test.op"(%arg0, %arg1) : (i32, i32) -> i32
-      scf.yield %2 : i32
-    }
-    "test.consume"(%1) : (i32) -> ()
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @remove_empty_parallel_loop(%arg0: index, %arg1: index, %arg2: index) {
@@ -741,18 +727,7 @@ module {
 }
 
 // -----
-module {
-  func.func @execute_region_under_func_no_inline() {
-    "test.foo"() : () -> ()
-    %0 = scf.execute_region -> i64 no_inline {
-      %1 = "test.val"() : () -> i64
-      scf.yield %1 : i64
-    }
-    "test.bar"(%0) : (i64) -> ()
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @func_execute_region_inline() {

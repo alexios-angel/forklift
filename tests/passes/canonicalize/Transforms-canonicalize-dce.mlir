@@ -33,21 +33,9 @@ module {
 }
 
 // -----
-module {
-  func.func @f(%arg0: f32) -> f32 {
-    %0 = arith.addf %arg0, %arg0 : f32
-    return %0 : f32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @f(%arg0: f32) {
-    "foo.print"(%arg0) : (f32) -> ()
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @f(%arg0: tensor<1xf32>, %arg1: tensor<2xf32>, %arg2: tensor<3xf32>, %arg3: tensor<4xf32>, %arg4: tensor<5xf32>) {
@@ -60,10 +48,4 @@ module {
 }
 
 // -----
-module {
-  func.func @f() {
-    %0 = "test.test_effects_result"() : () -> i32
-    return
-  }
-}
-
+// the same

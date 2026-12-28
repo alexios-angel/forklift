@@ -44,25 +44,9 @@ module {
 }
 
 // -----
-module {
-  func.func @remove_dead_block() {
-    cf.br ^bb2
-  ^bb1:  // no predecessors
-    %c0_i16 = arith.constant 0 : i16
-    cf.br ^bb2
-  ^bb2:  // 2 preds: ^bb0, ^bb1
-    return
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @potentially_side_effecting_op() {
-    "test.print"() : () -> ()
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @miss_nested_operand_of_erased_op(%arg0: i16, %arg1: i1) {
@@ -86,16 +70,4 @@ module {
 }
 
 // -----
-module {
-  func.func @dead_blocks() {
-    cf.br ^bb3
-  ^bb1:  // pred: ^bb2
-    "test.print"() : () -> ()
-    cf.br ^bb2
-  ^bb2:  // pred: ^bb1
-    cf.br ^bb1
-  ^bb3:  // pred: ^bb0
-    return
-  }
-}
-
+// the same

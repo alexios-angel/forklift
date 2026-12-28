@@ -1,6 +1,1 @@
-module {
-  func.func @zero_whitespace() {
-    return
-  }
-}
-
+// the same

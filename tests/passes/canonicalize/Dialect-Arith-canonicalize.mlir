@@ -83,15 +83,7 @@ module {
 }
 
 // -----
-module {
-  func.func @select_no_fold_ui1(%arg0: i1) -> ui1 {
-    %0 = "test.constant"() {value = 0 : i32} : () -> ui1
-    %1 = "test.constant"() {value = 1 : i32} : () -> ui1
-    %2 = arith.select %arg0, %1, %0 : ui1
-    return %2 : ui1
-  }
-}
-
+// the same
 // -----
 module {
   func.func @select_cst_false_scalar(%arg0: i32, %arg1: i32) -> i32 {
@@ -533,29 +525,9 @@ module {
 }
 
 // -----
-module {
-  func.func @nested_andi() -> i32 {
-    %0 = "test.constant"() {value = 2147483647 : i64} : () -> i32
-    %1 = "test.constant"() {value = -2147483648 : i64} : () -> i32
-    %2 = "test.constant"() {value = 2147483648 : i64} : () -> i32
-    %3 = arith.andi %0, %1 : i32
-    %4 = arith.andi %3, %2 : i32
-    return %4 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @nested_ori() -> i32 {
-    %0 = "test.constant"() {value = 2147483647 : i64} : () -> i32
-    %1 = "test.constant"() {value = -2147483648 : i64} : () -> i32
-    %2 = "test.constant"() {value = 2147483648 : i64} : () -> i32
-    %3 = arith.ori %0, %1 : i32
-    %4 = arith.ori %3, %2 : i32
-    return %4 : i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @indexCastOfSignExtend(%arg0: i8) -> index {
@@ -692,14 +664,7 @@ module {
 }
 
 // -----
-module {
-  func.func @indexCastOfIndexCast_lossy(%arg0: index) -> index {
-    %0 = arith.index_cast %arg0 : index to i8
-    %1 = arith.index_cast %0 : i8 to index
-    return %1 : index
-  }
-}
-
+// the same
 // -----
 module {
   func.func @indexCastUIOfIndexCastUI_lossless(%arg0: i64) -> i64 {
@@ -708,24 +673,9 @@ module {
 }
 
 // -----
-module {
-  func.func @indexCastUIOfIndexCastUI_lossy(%arg0: index) -> index {
-    %0 = arith.index_castui %arg0 : index to i8
-    %1 = arith.index_castui %0 : i8 to index
-    return %1 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @indexCastUIOfIndexCastUI_3way_lossy(%arg0: i64) -> index {
-    %0 = arith.index_castui %arg0 : i64 to index
-    %1 = arith.index_castui %0 : index to i8
-    %2 = arith.index_castui %1 : i8 to index
-    return %2 : index
-  }
-}
-
+// the same
 // -----
 module {
   func.func @indexCastOfIndexCast_3way_lossy(%arg0: i8) -> index {
@@ -742,14 +692,7 @@ module {
 }
 
 // -----
-module {
-  func.func @indexCastOfIndexCast_vector_lossy(%arg0: vector<3xi128>) -> vector<3xi128> {
-    %0 = arith.index_cast %arg0 : vector<3xi128> to vector<3xindex>
-    %1 = arith.index_cast %0 : vector<3xindex> to vector<3xi128>
-    return %1 : vector<3xi128>
-  }
-}
-
+// the same
 // -----
 module {
   func.func @signExtendConstant() -> i16 {
@@ -813,14 +756,7 @@ module {
 }
 
 // -----
-module {
-  func.func @truncExtf2(%arg0: bf16) -> f16 {
-    %0 = arith.extf %arg0 : bf16 to f32
-    %1 = arith.truncf %0 : f32 to f16
-    return %1 : f16
-  }
-}
-
+// the same
 // -----
 module {
   func.func @truncExtf3(%arg0: f32) -> f16 {
@@ -838,14 +774,7 @@ module {
 }
 
 // -----
-module {
-  func.func @truncSitofpConstrained(%arg0: i32) -> f32 {
-    %0 = arith.sitofp %arg0 : i32 to f64
-    %1 = arith.truncf %0 to_nearest_even : f64 to f32
-    return %1 : f32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @truncUitofp(%arg0: i32) -> f32 {
@@ -1045,14 +974,7 @@ module {
 }
 
 // -----
-module {
-  func.func @truncFPConstantRounding() -> bf16 {
-    %cst = arith.constant 1.444000e+25 : f32
-    %0 = arith.truncf %cst : f32 to bf16
-    return %0 : bf16
-  }
-}
-
+// the same
 // -----
 module {
   func.func @tripleAddAdd(%arg0: index) -> index {
@@ -1287,17 +1209,7 @@ module {
 }
 
 // -----
-module {
-  func.func @nested_muli() -> i32 {
-    %0 = "test.constant"() {value = 2147483647 : i64} : () -> i32
-    %1 = "test.constant"() {value = -2147483648 : i64} : () -> i32
-    %2 = "test.constant"() {value = 2147483648 : i64} : () -> i32
-    %3 = arith.muli %0, %1 : i32
-    %4 = arith.muli %3, %2 : i32
-    return %4 : i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @tripleMulIMulIIndex(%arg0: index) -> index {
@@ -1616,23 +1528,9 @@ module {
 }
 
 // -----
-module {
-  func.func @mulsiExtendedOneRhsI1(%arg0: i1) -> (i1, i1) {
-    %true = arith.constant true
-    %low, %high = arith.mulsi_extended %arg0, %true : i1
-    return %low, %high : i1, i1
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @mulsiExtendedOneRhsSplatI1(%arg0: vector<3xi1>) -> (vector<3xi1>, vector<3xi1>) {
-    %cst = arith.constant dense<true> : vector<3xi1>
-    %low, %high = arith.mulsi_extended %arg0, %cst : vector<3xi1>
-    return %low, %high : vector<3xi1>, vector<3xi1>
-  }
-}
-
+// the same
 // -----
 module {
   func.func @mulsiExtendedUnusedHigh(%arg0: i32) -> i32 {
@@ -1716,13 +1614,7 @@ module {
 }
 
 // -----
-module {
-  func.func @muluiExtendedUnusedLow(%arg0: i32) -> i32 {
-    %low, %high = arith.mului_extended %arg0, %arg0 : i32
-    return %high : i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @muluiExtendedScalarConstants() -> (i8, i8) {
@@ -1902,17 +1794,7 @@ module {
 }
 
 // -----
-module {
-  func.func @nested_xori() -> i32 {
-    %0 = "test.constant"() {value = 2147483647 : i64} : () -> i32
-    %1 = "test.constant"() {value = -2147483648 : i64} : () -> i32
-    %2 = "test.constant"() {value = 2147483648 : i64} : () -> i32
-    %3 = arith.xori %0, %1 : i32
-    %4 = arith.xori %3, %2 : i32
-    return %4 : i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @bitcastSameType(%arg0: f32) -> f32 {
@@ -2155,14 +2037,7 @@ module {
 }
 
 // -----
-module {
-  func.func @test_subf_poszero_no_negf(%arg0: f16) -> f16 {
-    %cst = arith.constant 0.000000e+00 : f16
-    %0 = arith.subf %cst, %arg0 : f16
-    return %0 : f16
-  }
-}
-
+// the same
 // -----
 module {
   func.func @test_subf_negzero_splat(%arg0: vector<4xf32>) -> vector<4xf32> {
@@ -2281,23 +2156,9 @@ module {
 }
 
 // -----
-module {
-  func.func @no_fold_divui_of_muli(%arg0: index, %arg1: index) -> index {
-    %0 = arith.muli %arg0, %arg1 : index
-    %1 = arith.divui %0, %arg0 : index
-    return %1 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @no_fold_divsi_of_muli(%arg0: index, %arg1: index) -> index {
-    %0 = arith.muli %arg0, %arg1 : index
-    %1 = arith.divsi %0, %arg0 : index
-    return %1 : index
-  }
-}
-
+// the same
 // -----
 module {
   func.func @test_cmpf(%arg0: f32) -> (i1, i1, i1, i1) {
@@ -2324,14 +2185,7 @@ module {
 }
 
 // -----
-module {
-  func.func @invalid_constant_FPtoUI() -> i32 {
-    %cst = arith.constant -2.000000e+00 : f32
-    %0 = arith.fptoui %cst : f32 to i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @constant_FPtoSI() -> i32 {
@@ -2349,14 +2203,7 @@ module {
 }
 
 // -----
-module {
-  func.func @invalid_constant_FPtoSI() -> i8 {
-    %cst = arith.constant 2.000000e+10 : f32
-    %0 = arith.fptosi %cst : f32 to i8
-    return %0 : i8
-  }
-}
-
+// the same
 // -----
 module {
   func.func @constant_SItoFP() -> f32 {
@@ -2459,35 +2306,11 @@ module {
 }
 
 // -----
-module {
-  func.func @nofoldShl() -> i64 {
-    %c1_i64 = arith.constant 1 : i64
-    %c132_i64 = arith.constant 132 : i64
-    %0 = arith.shli %c1_i64, %c132_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @nofoldShl2() -> i64 {
-    %c1_i64 = arith.constant 1 : i64
-    %c-32_i64 = arith.constant -32 : i64
-    %0 = arith.shli %c1_i64, %c-32_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @nofoldShl3() -> i64 {
-    %c1_i64 = arith.constant 1 : i64
-    %c64_i64 = arith.constant 64 : i64
-    %0 = arith.shli %c1_i64, %c64_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
 module {
   func.func @foldShru() -> i64 {
@@ -2505,35 +2328,11 @@ module {
 }
 
 // -----
-module {
-  func.func @nofoldShru() -> i64 {
-    %c8_i64 = arith.constant 8 : i64
-    %c132_i64 = arith.constant 132 : i64
-    %0 = arith.shrui %c8_i64, %c132_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @nofoldShru2() -> i64 {
-    %c8_i64 = arith.constant 8 : i64
-    %c-32_i64 = arith.constant -32 : i64
-    %0 = arith.shrui %c8_i64, %c-32_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @nofoldShru3() -> i64 {
-    %c8_i64 = arith.constant 8 : i64
-    %c64_i64 = arith.constant 64 : i64
-    %0 = arith.shrui %c8_i64, %c64_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
 module {
   func.func @foldShrs() -> i64 {
@@ -2551,35 +2350,11 @@ module {
 }
 
 // -----
-module {
-  func.func @nofoldShrs() -> i64 {
-    %c8_i64 = arith.constant 8 : i64
-    %c132_i64 = arith.constant 132 : i64
-    %0 = arith.shrsi %c8_i64, %c132_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @nofoldShrs2() -> i64 {
-    %c8_i64 = arith.constant 8 : i64
-    %c-32_i64 = arith.constant -32 : i64
-    %0 = arith.shrsi %c8_i64, %c-32_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @nofoldShrs3() -> i64 {
-    %c8_i64 = arith.constant 8 : i64
-    %c64_i64 = arith.constant 64 : i64
-    %0 = arith.shrsi %c8_i64, %c64_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
 module {
   func.func @test_negf() -> f32 {
@@ -2781,25 +2556,9 @@ module {
 }
 
 // -----
-module {
-  func.func @truncIShrSIToTrunciShrUIBadShiftAmt1(%arg0: i64) -> i32 {
-    %c33_i64 = arith.constant 33 : i64
-    %0 = arith.shrsi %arg0, %c33_i64 : i64
-    %1 = arith.trunci %0 : i64 to i32
-    return %1 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @truncIShrSIToTrunciShrUIBadShiftAmt2(%arg0: i64) -> i32 {
-    %c31_i64 = arith.constant 31 : i64
-    %0 = arith.shrsi %arg0, %c31_i64 : i64
-    %1 = arith.trunci %0 : i64 to i32
-    return %1 : i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @foldShli0(%arg0: i64) -> i64 {
@@ -2926,14 +2685,7 @@ module {
 }
 
 // -----
-module {
-  func.func @unsignedExtendConstantResource() -> tensor<i16> {
-    %cst = arith.constant dense_resource<blob1> : tensor<i8>
-    %0 = arith.extui %cst : tensor<i8> to tensor<i16>
-    return %0 : tensor<i16>
-  }
-}
-
+// the same
 // -----
 module {
   func.func @eliminate_cast_to_f16(%arg0: f32) -> f32 {
@@ -2956,31 +2708,11 @@ module {
 }
 
 // -----
-module {
-  func.func @cmpi_dynamic_shape_no_fold(%arg0: tensor<?xi32>) -> tensor<?xi1> {
-    %0 = arith.cmpi eq, %arg0, %arg0 : tensor<?xi32>
-    return %0 : tensor<?xi1>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @truncf_inf_to_finite_only_no_fold() -> f4E2M1FN {
-    %cst = arith.constant 0x7F800000 : f32
-    %0 = arith.truncf %cst : f32 to f4E2M1FN
-    return %0 : f4E2M1FN
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @truncf_neg_inf_to_finite_only_no_fold() -> f4E2M1FN {
-    %cst = arith.constant 0xFF800000 : f32
-    %0 = arith.truncf %cst : f32 to f4E2M1FN
-    return %0 : f4E2M1FN
-  }
-}
-
+// the same
 // -----
 module {
   func.func @convertf_fold_f8() -> f8E5M2 {

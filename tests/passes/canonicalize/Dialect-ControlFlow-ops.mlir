@@ -1,10 +1,4 @@
-module {
-  func.func @assert(%arg0: i1) {
-    cf.assert %arg0, "Some message in case this assertion fails."
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @switch(%arg0: i32, %arg1: i32) {
@@ -55,13 +49,4 @@ module {
 }
 
 // -----
-module {
-  func.func @cond_weights(%arg0: i1) {
-    cf.cond_br %arg0 weights([60, 40]), ^bb1, ^bb2
-  ^bb1:  // pred: ^bb0
-    return
-  ^bb2:  // pred: ^bb0
-    return
-  }
-}
-
+// the same

@@ -69,17 +69,7 @@ module {
 }
 
 // -----
-module {
-  func.func @cond_br_pass_through_fail(%arg0: i1) {
-    cf.cond_br %arg0, ^bb1, ^bb2
-  ^bb1:  // pred: ^bb0
-    "foo.op"() : () -> ()
-    cf.br ^bb2
-  ^bb2:  // 2 preds: ^bb0, ^bb1
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @switch_only_default(%arg0: i32, %arg1: f32) {
@@ -249,13 +239,7 @@ module {
 }
 
 // -----
-module {
-  func.func @cf.assert(%arg0: i1) {
-    cf.assert %arg0, "Computer says no"
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @branchCondProp(%arg0: i1) {
@@ -390,38 +374,11 @@ module {
 }
 
 // -----
-module {
-  func.func @no_fold_non_uniform_block_arg(%arg0: i1, %arg1: i32, %arg2: i32) -> i32 {
-    cf.cond_br %arg0, ^bb1, ^bb2
-  ^bb1:  // pred: ^bb0
-    "foo.op"() : () -> ()
-    cf.br ^bb3(%arg1 : i32)
-  ^bb2:  // pred: ^bb0
-    "foo.op"() : () -> ()
-    cf.br ^bb3(%arg2 : i32)
-  ^bb3(%0: i32):  // 2 preds: ^bb1, ^bb2
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @no_fold_same_dest_different_args(%arg0: i32, %arg1: i32) -> i32 {
-    %0 = "test.producing_br"(%arg0, %arg1)[^bb1, ^bb1] {operandSegmentSizes = array<i32: 1, 1>} : (i32, i32) -> i32
-  ^bb1(%1: i32):  // 2 preds: ^bb0, ^bb0
-    return %1 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @fold_same_dest_same_args(%arg0: i32) -> i32 {
-    %0 = "test.producing_br"(%arg0, %arg0)[^bb1, ^bb1] {operandSegmentSizes = array<i32: 1, 1>} : (i32, i32) -> i32
-  ^bb1(%1: i32):  // 2 preds: ^bb0, ^bb0
-    return %1 : i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @no_fold_unknown_terminator(%arg0: i32) -> i32 {

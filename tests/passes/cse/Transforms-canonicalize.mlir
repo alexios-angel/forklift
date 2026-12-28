@@ -1,313 +1,72 @@
-module {
-  func.func @test_subi_zero(%arg0: i32) -> i32 {
-    %0 = arith.subi %arg0, %arg0 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @test_subi_zero_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
-    %0 = arith.subi %arg0, %arg0 : vector<4xi32>
-    return %0 : vector<4xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @test_subi_zero_tensor(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %0 = arith.subi %arg0, %arg0 : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @test_commutative(%arg0: i32) -> (i32, i32) {
-    %c42_i32 = arith.constant 42 : i32
-    %0 = arith.addi %c42_i32, %arg0 : i32
-    %1 = arith.subi %c42_i32, %arg0 : i32
-    return %0, %1 : i32, i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @addi_zero(%arg0: i32) -> i32 {
-    %c0_i32 = arith.constant 0 : i32
-    %0 = arith.addi %c0_i32, %arg0 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @addi_zero_index(%arg0: index) -> index {
-    %c0 = arith.constant 0 : index
-    %0 = arith.addi %c0, %arg0 : index
-    return %0 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @addi_zero_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
-    %cst = arith.constant dense<0> : vector<4xi32>
-    %0 = arith.addi %cst, %arg0 : vector<4xi32>
-    return %0 : vector<4xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @addi_zero_tensor(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<0> : tensor<4x5xi32>
-    %0 = arith.addi %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @muli_zero(%arg0: i32) -> i32 {
-    %c0_i32 = arith.constant 0 : i32
-    %0 = arith.muli %c0_i32, %arg0 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @muli_zero_index(%arg0: index) -> index {
-    %c0 = arith.constant 0 : index
-    %0 = arith.muli %c0, %arg0 : index
-    return %0 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @muli_zero_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
-    %cst = arith.constant dense<0> : vector<4xi32>
-    %0 = arith.muli %cst, %arg0 : vector<4xi32>
-    return %0 : vector<4xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @muli_zero_tensor(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<0> : tensor<4x5xi32>
-    %0 = arith.muli %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @muli_one(%arg0: i32) -> i32 {
-    %c1_i32 = arith.constant 1 : i32
-    %0 = arith.muli %c1_i32, %arg0 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @muli_one_index(%arg0: index) -> index {
-    %c1 = arith.constant 1 : index
-    %0 = arith.muli %c1, %arg0 : index
-    return %0 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @muli_one_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
-    %cst = arith.constant dense<1> : vector<4xi32>
-    %0 = arith.muli %cst, %arg0 : vector<4xi32>
-    return %0 : vector<4xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @muli_one_tensor(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<1> : tensor<4x5xi32>
-    %0 = arith.muli %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @and_self(%arg0: i32) -> i32 {
-    %0 = arith.andi %arg0, %arg0 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @and_self_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
-    %0 = arith.andi %arg0, %arg0 : vector<4xi32>
-    return %0 : vector<4xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @and_self_tensor(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %0 = arith.andi %arg0, %arg0 : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @and_zero(%arg0: i32) -> i32 {
-    %c0_i32 = arith.constant 0 : i32
-    %0 = arith.andi %arg0, %c0_i32 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @and_zero_index(%arg0: index) -> index {
-    %c0 = arith.constant 0 : index
-    %0 = arith.andi %arg0, %c0 : index
-    return %0 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @and_zero_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
-    %cst = arith.constant dense<0> : vector<4xi32>
-    %0 = arith.andi %arg0, %cst : vector<4xi32>
-    return %0 : vector<4xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @and_zero_tensor(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<0> : tensor<4x5xi32>
-    %0 = arith.andi %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @or_self(%arg0: i32) -> i32 {
-    %0 = arith.ori %arg0, %arg0 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @or_self_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
-    %0 = arith.ori %arg0, %arg0 : vector<4xi32>
-    return %0 : vector<4xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @or_self_tensor(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %0 = arith.ori %arg0, %arg0 : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @or_zero(%arg0: i32) -> i32 {
-    %c0_i32 = arith.constant 0 : i32
-    %0 = arith.ori %arg0, %c0_i32 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @or_zero_index(%arg0: index) -> index {
-    %c0 = arith.constant 0 : index
-    %0 = arith.ori %arg0, %c0 : index
-    return %0 : index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @or_zero_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
-    %cst = arith.constant dense<0> : vector<4xi32>
-    %0 = arith.ori %arg0, %cst : vector<4xi32>
-    return %0 : vector<4xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @or_zero_tensor(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<0> : tensor<4x5xi32>
-    %0 = arith.ori %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @or_all_ones(%arg0: i1, %arg1: i4) -> (i1, i4) {
-    %true = arith.constant true
-    %c-1_i4 = arith.constant -1 : i4
-    %0 = arith.ori %arg0, %true : i1
-    %1 = arith.ori %arg1, %c-1_i4 : i4
-    return %0, %1 : i1, i4
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @xor_self(%arg0: i32) -> i32 {
-    %0 = arith.xori %arg0, %arg0 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @xor_self_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
-    %0 = arith.xori %arg0, %arg0 : vector<4xi32>
-    return %0 : vector<4xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @xor_self_tensor(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %0 = arith.xori %arg0, %arg0 : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @dead_block_elim() {
-    builtin.module {
-      func.func @nested() {
-        return
-      ^bb1:  // no predecessors
-        return
-      }
-    }
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @merge_constants() -> (index, index) {
@@ -317,12 +76,7 @@ module {
 }
 
 // -----
-module {
-  func.func @indirect_target() {
-    return
-  }
-}
-
+// the same
 // -----
 module {
   func.func @lowered_affine_mod() -> (index, index) {
@@ -395,167 +149,38 @@ module {
 }
 
 // -----
-module {
-  func.func @index_cast(%arg0: i16) -> i16 {
-    %0 = arith.index_cast %arg0 : i16 to index
-    %1 = arith.index_cast %0 : index to i16
-    return %1 : i16
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @index_cast_fold() -> (i16, index) {
-    %c4 = arith.constant 4 : index
-    %0 = arith.index_cast %c4 : index to i16
-    %c4_i16 = arith.constant 4 : i16
-    %1 = arith.index_cast %c4_i16 : i16 to index
-    return %0, %1 : i16, index
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @divi_signed_by_one(%arg0: i32) -> i32 {
-    %c1_i32 = arith.constant 1 : i32
-    %0 = arith.divsi %arg0, %c1_i32 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @divi_unsigned_by_one(%arg0: i32) -> i32 {
-    %c1_i32 = arith.constant 1 : i32
-    %0 = arith.divui %arg0, %c1_i32 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @tensor_divi_signed_by_one(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<1> : tensor<4x5xi32>
-    %0 = arith.divsi %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @tensor_divi_unsigned_by_one(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<1> : tensor<4x5xi32>
-    %0 = arith.divui %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @arith.floordivsi_by_one(%arg0: i32) -> i32 {
-    %c1_i32 = arith.constant 1 : i32
-    %0 = arith.floordivsi %arg0, %c1_i32 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @tensor_arith.floordivsi_by_one(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<1> : tensor<4x5xi32>
-    %0 = arith.floordivsi %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @arith.floordivsi_by_one_overflow() -> i64 {
-    %c-1_i64 = arith.constant -1 : i64
-    %c-9223372036854775808_i64 = arith.constant -9223372036854775808 : i64
-    %0 = arith.floordivsi %c-9223372036854775808_i64, %c-1_i64 : i64
-    return %0 : i64
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @arith.ceildivsi_by_one(%arg0: i32) -> i32 {
-    %c1_i32 = arith.constant 1 : i32
-    %0 = arith.ceildivsi %arg0, %c1_i32 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @tensor_arith.ceildivsi_by_one(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<1> : tensor<4x5xi32>
-    %0 = arith.ceildivsi %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @arith.ceildivui_by_one(%arg0: i32) -> i32 {
-    %c1_i32 = arith.constant 1 : i32
-    %0 = arith.ceildivui %arg0, %c1_i32 : i32
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @tensor_arith.ceildivui_by_one(%arg0: tensor<4x5xi32>) -> tensor<4x5xi32> {
-    %cst = arith.constant dense<1> : tensor<4x5xi32>
-    %0 = arith.ceildivui %arg0, %cst : tensor<4x5xi32>
-    return %0 : tensor<4x5xi32>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @fold_trunci(%arg0: i1) -> i1 {
-    %0 = arith.extui %arg0 : i1 to i8
-    %1 = arith.trunci %0 : i8 to i1
-    return %1 : i1
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @fold_trunci_vector(%arg0: vector<4xi1>) -> vector<4xi1> {
-    %0 = arith.extui %arg0 : vector<4xi1> to vector<4xi8>
-    %1 = arith.trunci %0 : vector<4xi8> to vector<4xi1>
-    return %1 : vector<4xi1>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @fold_trunci(%arg0: i1) -> i2 {
-    %0 = arith.extui %arg0 : i1 to i8
-    %1 = arith.trunci %0 : i8 to i2
-    return %1 : i2
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @fold_trunci_vector(%arg0: vector<4xi1>) -> vector<4xi2> {
-    %0 = arith.extui %arg0 : vector<4xi1> to vector<4xi8>
-    %1 = arith.trunci %0 : vector<4xi8> to vector<4xi2>
-    return %1 : vector<4xi2>
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @fold_trunci_sexti(%arg0: i1) -> i1 {
-    %0 = arith.extsi %arg0 : i1 to i8
-    %1 = arith.trunci %0 : i8 to i1
-    return %1 : i1
-  }
-}
-
+// the same

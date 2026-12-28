@@ -33,29 +33,9 @@ module {
 }
 
 // -----
-module {
-  func.func @simple_loop(%arg0: index, %arg1: index, %arg2: index) -> i32 {
-    %c0_i32 = arith.constant 0 : i32
-    %0 = scf.for %arg3 = %arg0 to %arg1 step %arg2 iter_args(%arg4 = %c0_i32) -> (i32) {
-      %1 = arith.addi %arg4, %arg4 : i32
-      scf.yield %1 : i32
-    }
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
-module {
-  func.func @loop_overdefined(%arg0: index, %arg1: index, %arg2: index) -> i32 {
-    %c1_i32 = arith.constant 1 : i32
-    %0 = scf.for %arg3 = %arg0 to %arg1 step %arg2 iter_args(%arg4 = %c1_i32) -> (i32) {
-      %1 = arith.addi %arg4, %arg4 : i32
-      scf.yield %1 : i32
-    }
-    return %0 : i32
-  }
-}
-
+// the same
 // -----
 module {
   func.func @loop_inner_control_flow(%arg0: index, %arg1: index, %arg2: index) -> i32 {

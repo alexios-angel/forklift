@@ -65,18 +65,7 @@ module {
 }
 
 // -----
-module {
-  func.func @test_promote_if_one_iteration(%arg0: index) -> index {
-    %c0 = arith.constant 0 : index
-    %c1 = arith.constant 1 : index
-    %0 = scf.for %arg1 = %c0 to %c1 step %c1 iter_args(%arg2 = %arg0) -> (index) {
-      %1 = "test.foo"(%arg0) : (index) -> index
-      scf.yield %1 : index
-    }
-    return %0 : index
-  }
-}
-
+// the same
 // -----
 module {
   func.func @test_promote_if_one_iteration_dynamic(%arg0: index, %arg1: index) -> index {
@@ -90,19 +79,7 @@ module {
 }
 
 // -----
-module {
-  func.func @test_structural_conversion_patterns(%arg0: tensor<f32>) -> tensor<f32> {
-    %c0 = arith.constant 0 : index
-    %c1 = arith.constant 1 : index
-    %c10 = arith.constant 10 : index
-    %0 = scf.for %arg1 = %c0 to %c10 step %c1 iter_args(%arg2 = %arg0) -> (tensor<f32>) {
-      %1 = "test.foo"(%arg2) : (tensor<f32>) -> tensor<f32>
-      scf.yield %1 : tensor<f32>
-    }
-    return %0 : tensor<f32>
-  }
-}
-
+// the same
 // -----
 module {
   func.func @coalesce_i32_loops() {
