@@ -7,6 +7,7 @@ use crate::body::OpRef;
 use crate::context::Context;
 use crate::data::{Type, TypeData};
 use crate::dialect::Trait;
+use crate::interfaces::SetName;
 
 /// The values that each name stands for, as ranges of all the operands or results.
 pub type Groups = Vec<Range<usize>>;
@@ -44,6 +45,20 @@ impl Shape {
             None
         };
         groups(&self.results, op.results().len(), sizes)
+    }
+    /// Gives several results the names that the declaration has for them. A name that stands for
+    /// many is that of the first.
+    pub(crate) fn name_results(&self, cx: &Context, op: OpRef<'_>, set: SetName<'_>) {
+        let has_names = self.results.iter().any(|slot| !slot.name.is_empty());
+        let names_them_itself = self.interfaces.iter().any(|name| name == "OpAsmOpInterface");
+        if self.results.len() < 2 || !has_names || names_them_itself {
+            return;
+        }
+        let groups = self.result_groups(cx, op).unwrap_or_default();
+        for (slot, group) in self.results.iter().zip(groups).filter(|(_, group)| !group.is_empty())
+        {
+            set(op.body.result(op.id, group.start), &slot.name);
+        }
     }
     /// The types of what a name stands for: operands, results, or the value of an attribute.
     #[must_use]

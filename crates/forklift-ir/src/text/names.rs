@@ -262,9 +262,12 @@ impl Namer<'_> {
     /// The names that an operation gives to its results.
     fn own_names(&self, op: OpRef<'_>) -> Vec<(ValueId, String)> {
         let mut given = Vec::new();
-        let names = op.def(self.cx).and_then(|def| def.interfaces.result_names);
-        if let Some(names) = names.filter(|_| !self.options.generic) {
-            names(self.cx, op, &mut |value, name| given.push((value, name.to_owned())));
+        let Some(def) = op.def(self.cx).filter(|_| !self.options.generic) else { return given };
+        let mut give = |value, name: &str| given.push((value, name.to_owned()));
+        if let Some(names) = def.interfaces.result_names {
+            names(self.cx, op, &mut give);
+        } else if let Some(shape) = &def.shape {
+            shape.name_results(self.cx, op, &mut give);
         }
         given
     }

@@ -140,7 +140,9 @@ fn formats_come_back() {
         "toy.block {\n}",
         "toy.block {\n  toy.end {b}\n}",
         "toy.block {\n  toy.end %0#0 : i32\n}",
-        "%1:2 = toy.two(i32) and(i64)",
+        "%a, %b = toy.two(i32) and(i64)",
+        "%a:2, %b = toy.two(i32, i32) and(i64)",
+        "%b = toy.two() and(i64)",
     ];
     for text in cases {
         assert_eq!(read(text, false).as_deref(), Ok(text));
