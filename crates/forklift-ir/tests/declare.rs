@@ -352,7 +352,7 @@ fn contexts_that_share_what_is_stored_keep_their_own_names() {
     assert_eq!(first.str("a"), second.str("a"));
 }
 
-const NAMED: &str = r#"
+const NAMED: &str = r##"
 name = "named"
 [type.long]
 params = { inner = "type" }
@@ -365,7 +365,14 @@ format = "`<` $value `>`"
 [attr.pair]
 params = { a = "attr", b = "type" }
 format = "`<` $a `,` $b `>`"
-"#;
+[attr.two]
+params = { a = "#named.one", b = "#named.typed" }
+format = "`<` $a `,` $b `>`"
+[attr.one]
+params = { value = "int(64)" }
+format = "`<` $value `>`"
+alias = true
+"##;
 
 /// A dialect can name what it declares, and what others do. What is inside a declared attribute
 /// gets its name too, and comes before what uses it.
@@ -382,9 +389,11 @@ fn dialects_give_short_names() {
 !long = !named.long<i32>
 #map = affine_map<(d0) -> (d0)>
 #me = \"call me me\"
+#one = #named.one<1>
 module {
   \"x\"() {a = #me, b = #named.typed<1>, c = #named.typed<2> : i8} : () -> ()
   %0 = \"x\"() {d = #named.pair<#map, !long>} : () -> !long
+  \"x\"() {e = #named.two<#one, <2>>} : () -> ()
 }
 ";
     let source = cx.add_source("t", text);

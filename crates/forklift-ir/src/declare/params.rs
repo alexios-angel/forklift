@@ -716,8 +716,7 @@ impl<'a> Printer<'a> {
             && let (dialect, def) = cx.attr_def(*definition)
             && def.has_syntax()
             && !self.is_collecting()
-            && !self.alias_of(attr)
-            && self.writes(|p| p.declared_params(dialect, def, params))
+            && (self.alias_of(attr) || self.writes(|p| p.declared_params(dialect, def, params)))
         {
             return;
         }
@@ -731,8 +730,7 @@ impl<'a> Printer<'a> {
             && let (dialect, def) = cx.type_def(*definition)
             && def.has_syntax()
             && !self.is_collecting()
-            && !self.alias_of_type(ty)
-            && self.writes(|p| p.declared_params(dialect, def, params))
+            && (self.alias_of_type(ty) || self.writes(|p| p.declared_params(dialect, def, params)))
         {
             return;
         }
