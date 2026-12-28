@@ -33,7 +33,7 @@ compilers are built on it. Forklift is MLIR remade in pure Rust, and you can dri
   error messages too.
 - **Strangers are welcome.** Code from a dialect that it has never heard of is read, kept and printed.
 - **Python that you may know already.** The API is [xDSL](https://xdsl.dev)'s. The work is done in
-  Rust, so reading a module is [more than 70 times as fast](#-how-fast-is-it).
+  Rust, so reading a module is [about 100 times as fast](#-how-fast-is-it).
 
 | You are | Start here |
 |---|---|
@@ -336,7 +336,7 @@ never ignored.
 | ✅ | dialects of your own, in Rust and in Python |
 | ✅ | xDSL's API for reading and changing code |
 | ✅ | LLVM's test tools: `lit`, `FileCheck`, `not` and `split-file` |
-| ⏳ | patterns, passes, `memref`, `llvm`, lowering, LLVM IR as text, bytecode, a language server |
+| ⏳ | patterns, passes, `memref`, `llvm`, lowering, LLVM IR as text, C++ and Rust source as output, bytecode, a language server |
 | ❌ | dialects for graphics cards and single chips, and plug-ins in C++ |
 
 The measure is MLIR's own test files. They are here as LLVM has them, and a file counts only if all of
@@ -347,11 +347,11 @@ it passes. Most of them test passes, which come next.
 
 ```text
                                       passed  failed  not covered
-IR                                        34      66           13
+IR                                        59      41           13
 Pass                                       0      30            0
 Transforms                                 0      70           22
 Analysis                                   0      19            5
-Interfaces                                 0       4           18
+Interfaces                                 2       2           18
 Rewrite                                    0       1            0
 Bytecode                                   1      28            1
 Conversion                                 0      63          332
@@ -367,7 +367,7 @@ Dialect/SCF                                1      14           30
 Dialect/UB                                 1       2            0
 Dialect/MemRef                             0      19           13
 Dialect/LLVMIR                             0      45           29
-total                                     45     535          773
+total                                     72     508          773
 ```
 
 For each file that isn't covered, [not-covered.txt](tests/mlir/not-covered.txt) gives the reason:
@@ -409,28 +409,29 @@ A module with 250,001 operations, 16 MB of text, is read, checked and printed. T
 
 | | Time | Peak memory |
 |---|---:|---:|
-| `mlir-opt` | 2.66 s | 208 MB |
-| `mlir-opt`, one thread | 3.23 s | 225 MB |
-| `forklift opt`, one thread | 2.78 s | 180 MB |
+| `mlir-opt` | 0.97 s | 208 MB |
+| `mlir-opt`, one thread | 1.08 s | 225 MB |
+| `forklift opt`, one thread | 1.07 s | 180 MB |
 
-Forklift uses one thread for now. With several, `mlir-opt` is a little faster.
+Forklift uses one thread for now, and takes as long as `mlir-opt` does with one. With several,
+`mlir-opt` is a little faster.
 
 In Python the difference is larger. This is one program, written against xDSL's API, with either of the
 two behind it:
 
 | For each of 20,000 operations | xDSL 0.79.0 | Forklift | Times as good |
 |---|---:|---:|---:|
-| read | 418,952 ns | 4,386 ns | 95.5 |
-| print | 39,898 ns | 1,742 ns | 22.9 |
-| copy a module, and change the copy | 25,150 ns | 31 ns | 807.0 |
-| walk, and look at each operand | 2,017 ns | 556 ns | 3.6 |
-| check | 28,962 ns | 27,439 ns | 1.1 |
-| walk | 395 ns | 84 ns | 4.7 |
-| memory | 1,709 bytes | 509 bytes | 3.4 |
+| read | 220,026 ns | 2,010 ns | 109.5 |
+| print | 18,510 ns | 775 ns | 23.9 |
+| copy a module, and change the copy | 11,338 ns | 17 ns | 682.0 |
+| walk, and look at each operand | 1,055 ns | 277 ns | 3.8 |
+| check | 15,475 ns | 13,791 ns | 1.1 |
+| walk | 191 ns | 49 ns | 3.9 |
+| memory | 1,717 bytes | 496 bytes | 3.5 |
 
 Checking is work that is left: what a class in Python declares is still checked in Python.
 
-Both tables are from one busy laptop, with the programs taking turns. Repeat them with
+Both tables are from one laptop, with the programs taking turns. Repeat them with
 [bench/opt.py](bench/opt.py) and [bench/python.py](bench/python.py).
 
 ## ✅ Why believe it?
