@@ -347,27 +347,27 @@ it passes. Most of them test passes, which come next.
 
 ```text
                                       passed  failed  not covered
-IR                                        20      80           13
+IR                                        34      66           13
 Pass                                       0      30            0
 Transforms                                 0      70           22
 Analysis                                   0      19            5
 Interfaces                                 0       4           18
 Rewrite                                    0       1            0
-Bytecode                                   0      29            1
+Bytecode                                   1      28            1
 Conversion                                 0      63          332
 Target/LLVMIR                              0     110          292
-mlir-reduce                                0       8            0
+mlir-reduce                                1       7            0
 mlir-lsp-server                            0      15            0
 mlir-pdll                                  0      21            0
 Dialect/Builtin                            3       4            0
 Dialect/Func                               0       1            3
-Dialect/ControlFlow                        1       3            3
+Dialect/ControlFlow                        2       2            3
 Dialect/Arith                              2      14           12
 Dialect/SCF                                1      14           30
 Dialect/UB                                 1       2            0
 Dialect/MemRef                             0      19           13
 Dialect/LLVMIR                             0      45           29
-total                                     28     552          773
+total                                     45     535          773
 ```
 
 For each file that isn't covered, [not-covered.txt](tests/mlir/not-covered.txt) gives the reason:
@@ -409,22 +409,24 @@ A module with 250,001 operations, 16 MB of text, is read, checked and printed. T
 
 | | Time | Peak memory |
 |---|---:|---:|
-| `mlir-opt` | 2.31 s | 208 MB |
-| `mlir-opt`, one thread | 3.12 s | 225 MB |
-| `forklift opt`, one thread | 2.09 s | 180 MB |
+| `mlir-opt` | 2.66 s | 208 MB |
+| `mlir-opt`, one thread | 3.23 s | 225 MB |
+| `forklift opt`, one thread | 2.78 s | 180 MB |
+
+Forklift uses one thread for now. With several, `mlir-opt` is a little faster.
 
 In Python the difference is larger. This is one program, written against xDSL's API, with either of the
 two behind it:
 
 | For each of 20,000 operations | xDSL 0.79.0 | Forklift | Times as good |
 |---|---:|---:|---:|
-| read | 481,556 ns | 5,708 ns | 84.4 |
-| print | 41,175 ns | 1,361 ns | 30.2 |
-| copy a module, and change the copy | 33,521 ns | 28 ns | 1205.2 |
-| walk, and look at each operand | 2,155 ns | 565 ns | 3.8 |
-| check | 28,434 ns | 30,343 ns | 0.9 |
-| walk | 306 ns | 94 ns | 3.3 |
-| memory | 1,700 bytes | 487 bytes | 3.5 |
+| read | 418,952 ns | 4,386 ns | 95.5 |
+| print | 39,898 ns | 1,742 ns | 22.9 |
+| copy a module, and change the copy | 25,150 ns | 31 ns | 807.0 |
+| walk, and look at each operand | 2,017 ns | 556 ns | 3.6 |
+| check | 28,962 ns | 27,439 ns | 1.1 |
+| walk | 395 ns | 84 ns | 4.7 |
+| memory | 1,709 bytes | 509 bytes | 3.4 |
 
 Checking is work that is left: what a class in Python declares is still checked in Python.
 
