@@ -195,6 +195,12 @@ impl<'a> Printer<'a> {
         write(self);
         self.out.len() != before
     }
+    /// What a function writes, which is taken back.
+    pub fn text_of(&mut self, write: impl FnOnce(&mut Self)) -> String {
+        let before = self.out.len();
+        write(self);
+        self.out.split_off(before)
+    }
     fn show(&mut self, what: impl Display) {
         let _ = write!(self.out, "{what}");
     }
@@ -790,6 +796,13 @@ impl<'a> Printer<'a> {
         self.text(") -> ");
         self.results(results);
     }
+    /// Writes sizes such as `4x?x8`.
+    pub fn sizes(&mut self, sizes: &[i64]) {
+        for (at, &size) in sizes.iter().enumerate() {
+            self.text(if at == 0 { "" } else { "x" });
+            self.size(size);
+        }
+    }
     fn dimensions(&mut self, shape: &[i64]) {
         for &size in shape {
             self.size(size);
@@ -898,6 +911,16 @@ impl<'a> Printer<'a> {
     /// Writes values with a comma between them.
     pub fn values(&mut self, values: impl IntoIterator<Item = ValueId>) {
         self.list(values, |p, value| p.value(value));
+    }
+    /// Gives arguments of an isolated region the names of values outside.
+    pub fn shadow(&mut self, args: &[ValueId], values: impl IntoIterator<Item = ValueId>) {
+        let Some(body) = self.body else { return };
+        for (&arg, value) in args.iter().zip(values) {
+            let name = self.text_of(|p| p.value(value));
+            if let Some(name) = name.strip_prefix('%') {
+                self.names.rename(body, arg, name);
+            }
+        }
     }
     fn value_part(&mut self, value: ValueId, with_number: bool) {
         if self.collector.is_some() {

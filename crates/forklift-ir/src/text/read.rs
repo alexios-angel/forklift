@@ -613,11 +613,32 @@ impl<'a> Reader<'a> {
             return Ok(None);
         }
         let mut shape = Vec::new();
-        while self.token.kind == Kind::Integer || self.sees("?") {
-            shape.push(if self.accept("?") { DYNAMIC } else { self.dimension()? });
+        while self.sees_size() {
+            shape.push(self.size()?);
             self.dimension_x()?;
         }
         Ok(Some(shape))
+    }
+    /// Reads sizes such as `4x?x8`. There can be none.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn sizes(&mut self) -> Checked<Vec<i64>> {
+        let mut sizes = Vec::new();
+        if self.sees_size() {
+            sizes.push(self.size()?);
+            while self.token.kind == Kind::Word && self.spelling().starts_with('x') {
+                self.dimension_x()?;
+                sizes.push(self.size()?);
+            }
+        }
+        Ok(sizes)
+    }
+    fn sees_size(&self) -> bool {
+        self.token.kind == Kind::Integer || self.sees("?")
+    }
+    fn size(&mut self) -> Checked<i64> {
+        if self.accept("?") { Ok(DYNAMIC) } else { self.dimension() }
     }
     fn dimension(&mut self) -> Checked<i64> {
         let spelling = self.spelling();

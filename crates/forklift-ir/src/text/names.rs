@@ -35,6 +35,14 @@ struct BodyNames {
     ops: FxHashMap<OpId, u32>,
 }
 
+impl BodyNames {
+    /// Keeps a text, and gives the entry for a value that has it as its name.
+    fn add_text(&mut self, text: Box<str>) -> u32 {
+        self.texts.push(text);
+        2 * u32::try_from(self.texts.len()).expect("no more names than values")
+    }
+}
+
 /// The names in a module.
 #[derive(Default)]
 pub(super) struct Names {
@@ -92,6 +100,11 @@ impl Names {
             true => ValueName::Text(&names.texts[number as usize]),
             false => ValueName::Number(number),
         })
+    }
+    /// Gives a value another name, whether it is free or not.
+    pub(super) fn rename(&mut self, body: &Body, value: ValueId, name: &str) {
+        let Some(names) = self.bodies.get_mut(&std::ptr::from_ref(body)) else { return };
+        names.values[value.row()] = names.add_text(name.into());
     }
     /// The result that carries the name, and the number of this one after it.
     pub(super) fn head(&self, body: &Body, value: ValueId) -> (ValueId, Option<usize>) {
@@ -321,9 +334,7 @@ impl Namer<'_> {
     fn set(&mut self, body: &Body, value: ValueId, name: Option<String>) {
         let entry = if let Some(name) = name.filter(|name| !name.is_empty()) {
             let name = self.unique(&name);
-            let texts = &mut self.names(body).texts;
-            texts.push(name);
-            2 * u32::try_from(texts.len()).expect("no more names than values")
+            self.names(body).add_text(name)
         } else {
             self.next.value += 1;
             2 * self.next.value - 1

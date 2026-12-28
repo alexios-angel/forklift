@@ -71,6 +71,8 @@ pub struct ParsedOp {
     pub attrs: Vec<(Str, Attr)>,
     /// The properties that the operation's own syntax gives. An attribute can have the same name.
     pub own: Vec<(Str, Attr)>,
+    /// Where the operation is, if its own syntax says so and no location comes after it.
+    pub loc: Option<Loc>,
     /// What stood in `<...>`.
     properties: Option<Attr>,
 }
@@ -116,6 +118,9 @@ struct BlockNames<'a> {
     awaited: FxHashMap<BlockId, usize>,
 }
 
+/// The names before an operation, and how many results each stands for.
+type GivenNames<'a> = SmallVec<[(Operand<'a>, u64); 1]>;
+
 /// Reads operations. A dialect's own syntax for them is read through it too.
 pub struct OpReader<'a> {
     /// Reads all that isn't about operations.
@@ -134,6 +139,8 @@ pub struct OpReader<'a> {
     default_dialects: Vec<&'a str>,
     /// The operation that is being read.
     current: Option<(OpName, Loc)>,
+    /// The names that the text gives to its results.
+    given: GivenNames<'a>,
     /// Says which part of its name a value, or with `true` a block, keeps. As in MLIR, names are
     /// forgotten if this isn't set.
     pub keep_name: Option<fn(&str, bool) -> &str>,
@@ -189,6 +196,7 @@ impl<'a> OpReader<'a> {
             late_locs: Vec::new(),
             default_dialects: vec!["builtin"],
             current: None,
+            given: GivenNames::new(),
             keep_name: None,
         };
         reader.open_scope(true);
@@ -202,6 +210,7 @@ impl<'a> OpReader<'a> {
         self.blocks.truncate(1);
         self.default_dialects.truncate(1);
         self.current = None;
+        self.given.clear();
     }
     fn cx(&self) -> &'a Context {
         self.text.cx
@@ -550,25 +559,22 @@ impl<'a> OpReader<'a> {
     fn op_at_end(&mut self, block: BlockId) -> Checked {
         let around = self.current;
         let at = self.text.token.start;
-        let names = self.result_names()?;
+        let names = self.names_before_op()?;
+        let outer = std::mem::replace(&mut self.given, names);
         let op = match self.text.token.kind {
             Kind::Word | Kind::Keyword => self.custom_op()?,
             Kind::String => self.generic_op()?,
             _ => return self.text.wrong_token("expected operation name in quotes"),
         };
         self.current = around;
+        let names = std::mem::replace(&mut self.given, outer);
         self.body().put(op, Place::End(block));
         if names.is_empty() {
             return Ok(());
         }
         self.name_results(op, at, names)
     }
-    fn name_results(
-        &mut self,
-        op: OpId,
-        at: usize,
-        names: SmallVec<[(Operand<'a>, u64); 1]>,
-    ) -> Checked {
+    fn name_results(&mut self, op: OpId, at: usize, names: GivenNames<'a>) -> Checked {
         let count = self.body().result_count(op);
         let given = names.iter().fold(0, |sum: u64, name| sum.saturating_add(name.1));
         if count == 0 {
@@ -591,8 +597,8 @@ impl<'a> OpReader<'a> {
         Ok(())
     }
     /// Reads `%a, %b:2 =`, if it is there.
-    fn result_names(&mut self) -> Checked<SmallVec<[(Operand<'a>, u64); 1]>> {
-        let mut names = SmallVec::new();
+    fn names_before_op(&mut self) -> Checked<GivenNames<'a>> {
+        let mut names = GivenNames::new();
         if self.text.token.kind != Kind::Percent {
             return Ok(names);
         }
@@ -607,20 +613,30 @@ impl<'a> OpReader<'a> {
         Ok(names)
     }
     fn generic_op(&mut self) -> Checked<OpId> {
-        let cx = self.cx();
         let loc = self.text.loc_at(self.text.token.start);
         let name = self.generic_name()?;
         self.current = Some((name, loc));
-        let def = cx.op_def(name);
         let mut op = ParsedOp::default();
         self.text.expect("(", "expected '(' to start operand list")?;
         let operands = self.operands()?;
         self.text.expect(")", "expected ')' to end operand list")?;
+        self.generic_rest(name, loc, &operands, &mut op)?;
+        self.finish_op(name, loc, op)
+    }
+    /// Reads what comes after the operands in the generic form.
+    fn generic_rest(
+        &mut self,
+        name: OpName,
+        loc: Loc,
+        operands: &[Operand<'a>],
+        op: &mut ParsedOp,
+    ) -> Checked {
+        let def = self.cx().op_def(name);
         if self.text.sees("[") {
             if def.is_some_and(|def| !def.has(Trait::Terminator)) {
                 return self.text.fail("successors in non-terminator");
             }
-            self.successors(&mut op)?;
+            self.successors(op)?;
         }
         if self.text.accept("<") {
             op.properties = Some(self.text.attr()?);
@@ -629,17 +645,14 @@ impl<'a> OpReader<'a> {
         if def.is_some_and(OpDef::owns_body) {
             self.open_body(name, loc);
         }
-        self.generic_regions(&mut op)?;
+        self.generic_regions(op)?;
         self.current = Some((name, loc));
         if self.text.sees("{") {
             op.attrs = self.text.dict()?;
         }
         self.text.expect(":", "expected ':' followed by operation type")?;
-        self.generic_types(&operands, &mut op)?;
-        if op.properties.is_none() {
-            self.check_attrs(name, loc, &op)?;
-        }
-        self.finish_op(name, loc, op)
+        self.generic_types(operands, op)?;
+        if op.properties.is_none() { self.check_attrs(name, loc, op) } else { Ok(()) }
     }
     /// Checks attributes that the operation's declaration knows. In `<{...}>` they are checked when
     /// they become properties.
@@ -789,24 +802,30 @@ impl<'a> OpReader<'a> {
     /// Finds the operation that a name without quotes stands for. The dialect's name can be left
     /// out inside some operations.
     fn custom_name(&mut self) -> Checked<(OpName, &'a OpDef)> {
-        let cx = self.cx();
-        let at = self.text.token.start;
-        let spelled = self.text.spelling();
-        self.text.advance();
-        let mut full = spelled.to_owned();
-        if cx.op_def(cx.name(spelled)).is_none() && !spelled.contains('.') {
-            full = format!("{}.{spelled}", self.default_dialects.last().copied().unwrap_or(""));
-        }
-        let name = cx.name(&full);
+        let (cx, at, spelled) = (self.cx(), self.text.place(), self.text.spelling());
+        let name = self.op_name();
         if let Some(def) = cx.op_def(name) {
             return Ok((name, def));
         }
+        let full = cx.op_name(name);
         let tried =
             if full == spelled { String::new() } else { format!(" (tried '{full}' as well)") };
         if cx.op_dialect(name).is_some() {
             return self.text.fail_at(at, format!("custom op '{spelled}' is unknown{tried}"));
         }
-        Err(self.unknown_dialect(at, &full, format!("'{spelled}' {tried}")))
+        Err(self.unknown_dialect(at, full, format!("'{spelled}' {tried}")))
+    }
+    /// Reads the name of an operation that isn't in quotes. The dialect's name can be left out
+    /// inside some operations.
+    pub fn op_name(&mut self) -> OpName {
+        let (cx, spelled) = (self.cx(), self.text.spelling());
+        self.text.advance();
+        let name = cx.name(spelled);
+        if cx.op_def(name).is_some() || spelled.contains('.') {
+            return name;
+        }
+        let dialect = self.default_dialects.last().copied().unwrap_or("");
+        cx.name(&format!("{dialect}.{spelled}"))
     }
     fn unknown_dialect(&self, at: usize, full: &str, what: String) -> Box<Diagnostic> {
         let dialect = full.split('.').next().unwrap_or("");
@@ -828,7 +847,7 @@ impl<'a> OpReader<'a> {
         let (properties, attrs) = split_attrs(cx, name, loc, &mut op)?;
         let state = OpState {
             name,
-            loc: self.trailing_loc()?.unwrap_or(loc),
+            loc: self.trailing_loc()?.or(op.loc).unwrap_or(loc),
             operands: op.operands,
             results: op.results,
             properties,
@@ -1043,6 +1062,26 @@ impl<'a> OpReader<'a> {
             op.attrs.extend(self.text.dict()?);
         }
         Ok(())
+    }
+    /// The names that the text gives to the results, one for each. Those of a group are the same.
+    pub fn result_names(&self) -> impl Iterator<Item = &'a str> + '_ {
+        let times = |&(name, count): &(Operand<'a>, u64)| {
+            std::iter::repeat_n(&name.name[1..], usize::try_from(count).unwrap_or(usize::MAX))
+        };
+        self.given.iter().flat_map(times)
+    }
+    /// Reads an operation in the generic form into the end of a block.
+    pub fn generic_op_in(&mut self, block: BlockId) -> Checked<OpId> {
+        let around = self.current;
+        let op = self.generic_op()?;
+        self.current = around;
+        self.body().put(op, Place::End(block));
+        Ok(op)
+    }
+    /// Reads the rest of the generic form, after operands that were read before.
+    pub fn generic_from_here(&mut self, operands: &[Operand<'a>], op: &mut ParsedOp) -> Checked {
+        let (name, loc) = self.current.expect("an operation is being read");
+        self.generic_rest(name, loc, operands, op)
     }
     /// Reads `@name`, if it is there.
     pub fn optional_symbol_name(&mut self) -> Option<Str> {
