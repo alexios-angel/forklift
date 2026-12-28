@@ -8,7 +8,10 @@ from LLVM, or from another project, names the file and release it came from in i
 
 Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm-project):
 
-  crates/forklift-arith/src/lib.rs        mlir/lib/Dialect/Arith/IR/ArithOps.cpp
+  crates/forklift-arith/src/{lib,folds,compare}.rs   mlir/lib/Dialect/Arith/IR/ArithOps.cpp
+  crates/forklift-arith/src/numbers.rs    mlir/include/mlir/Dialect/CommonFolders.h
+  crates/forklift-arith/src/patterns.rs   mlir/lib/Dialect/Arith/IR/ArithOps.cpp,
+                                          ArithCanonicalization.td
   crates/forklift-cf/src/lib.rs           mlir/lib/Dialect/ControlFlow/IR/ControlFlowOps.cpp
   crates/forklift-cli/src/expected.rs     mlir/lib/IR/Diagnostics.cpp
   crates/forklift-cli/src/opt.rs          mlir/lib/Support/ToolUtilities.cpp
@@ -22,12 +25,16 @@ Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm
   crates/forklift-ir/src/declare/format.rs  mlir/tools/mlir-tblgen/FormatGen.cpp, OpFormatGen.cpp
   crates/forklift-ir/src/declare/params.rs  mlir/tools/mlir-tblgen/AttrOrTypeFormatGen.cpp
   crates/forklift-ir/src/dominance.rs     mlir/lib/IR/Dominance.cpp
+  crates/forklift-ir/src/effects.rs       mlir/lib/Interfaces/SideEffectInterfaces.cpp
+  crates/forklift-ir/src/equal.rs         mlir/lib/IR/OperationSupport.cpp
   crates/forklift-ir/src/function.rs      mlir/lib/Interfaces/FunctionImplementation.cpp,
                                           CallInterfaces.cpp, FunctionInterfaces.h
   crates/forklift-ir/src/interfaces.rs    mlir/lib/Interfaces/ControlFlowInterfaces.cpp,
                                           CastInterfaces.cpp, LoopLikeInterface.cpp,
                                           DestinationStyleOpInterface.cpp, ViewLikeInterface.cpp
   crates/forklift-ir/src/location.rs      mlir/lib/IR/Diagnostics.cpp, llvm/lib/Support/SourceMgr.cpp
+  crates/forklift-ir/src/rewrite.rs       mlir/lib/IR/{PatternMatch,Operation}.cpp,
+                                          mlir/include/mlir/IR/OpDefinition.h
   crates/forklift-ir/src/symbol.rs        mlir/lib/IR/SymbolTable.cpp,
                                           mlir/include/mlir/IR/SymbolInterfaces.td
   crates/forklift-ir/src/text/*.rs        mlir/lib/AsmParser/*.cpp, mlir/lib/IR/AsmPrinter.cpp,
@@ -36,6 +43,15 @@ Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm
   crates/forklift-ir/src/verify.rs        mlir/lib/IR/Verifier.cpp
   crates/forklift-lit/src/shell.rs        llvm/utils/lit/lit/ShUtil.py
   crates/forklift-lit/src/script.rs       llvm/utils/lit/lit/TestRunner.py, BooleanExpression.py
+  crates/forklift-passes/src/canonicalize.rs         mlir/lib/Transforms/Canonicalizer.cpp
+  crates/forklift-passes/src/{options,pipeline}.rs   mlir/lib/Pass/{PassRegistry,Pass}.cpp,
+                                          mlir/include/mlir/Pass/PassOptions.h
+  crates/forklift-passes/src/run.rs       mlir/lib/Pass/Pass.cpp
+  crates/forklift-rewrite/src/cse.rs      mlir/lib/Transforms/Utils/CSE.cpp
+  crates/forklift-rewrite/src/folder.rs   mlir/lib/Transforms/Utils/FoldUtils.cpp
+  crates/forklift-rewrite/src/greedy.rs   mlir/lib/Transforms/Utils/GreedyPatternRewriteDriver.cpp
+  crates/forklift-rewrite/src/patterns.rs mlir/lib/Rewrite/PatternApplicator.cpp
+  crates/forklift-rewrite/src/regions.rs  mlir/lib/Transforms/Utils/RegionUtils.cpp
   crates/forklift-scf/src/*.rs            mlir/lib/Dialect/SCF/IR/SCF.cpp,
                                           mlir/lib/Dialect/Utils/StaticValueUtils.cpp
   crates/forklift-test/src/test.toml      mlir/test/lib/Dialect/Test/*.td, turned into declarations

@@ -10,7 +10,7 @@ license = "Apache-2.0 WITH LLVM-exception"
 publish = false
 
 [workspace.dependencies]
-clap = { version = "4.6", features = ["derive"] }
+clap = { version = "4.6", features = ["derive", "string"] }
 forklift-all = { path = "crates/forklift-all" }
 forklift-arith = { path = "crates/forklift-arith" }
 forklift-cf = { path = "crates/forklift-cf" }
@@ -18,6 +18,8 @@ forklift-filecheck = { path = "crates/forklift-filecheck" }
 forklift-func = { path = "crates/forklift-func" }
 forklift-ir = { path = "crates/forklift-ir" }
 forklift-lit = { path = "crates/forklift-lit" }
+forklift-passes = { path = "crates/forklift-passes" }
+forklift-rewrite = { path = "crates/forklift-rewrite" }
 forklift-scf = { path = "crates/forklift-scf" }
 forklift-test = { path = "crates/forklift-test" }
 forklift-ub = { path = "crates/forklift-ub" }

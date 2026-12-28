@@ -1,0 +1,23 @@
+[package]
+name = "forklift-rewrite"
+description = "Applies patterns to a module until nothing changes any more"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+forklift-ir.workspace = true
+rustc-hash.workspace = true
+smallvec.workspace = true
+
+[dev-dependencies]
+forklift-arith.workspace = true
+forklift-cf.workspace = true
+forklift-func.workspace = true
+forklift-scf.workspace = true
+forklift-ub.workspace = true
+
+[lints]
+workspace = true
