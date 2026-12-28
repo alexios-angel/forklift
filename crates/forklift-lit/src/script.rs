@@ -2,8 +2,10 @@
 //!
 //! Follows `llvm/utils/lit/lit/TestRunner.py` and `BooleanExpression.py` of LLVM 23.1.4.
 
+use std::iter::Peekable;
 use std::sync::LazyLock;
 
+use logos::{Logos, SpannedIter};
 use regex::Regex;
 
 static KEYWORD: LazyLock<Regex> = LazyLock::new(|| {
@@ -14,9 +16,6 @@ static NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new("^%\\{[_a-zA-Z][-_:0-9a-zA-Z]*\\}$").expect("a constant"));
 static LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"%\(line(?: *([+-]) *(\d+))?\)").expect("a constant"));
-static WORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*([()]|&&|\|\||!|(?:[-+=._a-zA-Z0-9]+|\{\{.+?\}\})+)\s*").expect("a constant")
-});
 static BRACED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\{\{(.+?)\}\}").expect("a constant"));
 
@@ -162,44 +161,53 @@ fn replace(text: &str, names: &Substitutions) -> Result<String, String> {
 
 /// Whether an expression such as `a && (b || !c)` holds, where the names that are listed are true.
 pub fn holds(expression: &str, names: &[String]) -> Result<bool, String> {
-    let mut words = Vec::new();
-    let mut rest = expression;
-    while !rest.is_empty() {
-        let word = WORD.captures(rest).ok_or_else(|| format!("couldn't parse text: '{rest}'"))?;
-        words.push(word.get(1).map_or("", |word| word.as_str()));
-        rest = &rest[word[0].len()..];
-    }
-    let mut condition = Condition { words: &words, names };
+    let mut condition = Condition { tokens: Token::lexer(expression).spanned().peekable(), names };
     let value = condition.any(0)?;
-    match condition.words {
-        [] => Ok(value),
-        [word, ..] => Err(format!("unexpected '{word}' in expression '{expression}'")),
+    match condition.tokens.next() {
+        None => Ok(value),
+        Some((_, at)) => {
+            Err(format!("unexpected '{}' in expression '{expression}'", &expression[at]))
+        }
     }
 }
 
+#[derive(Logos, Clone, Copy, PartialEq, Debug)]
+#[logos(skip r"\s+")]
+enum Token<'a> {
+    #[token("(")]
+    Open,
+    #[token(")")]
+    Close,
+    #[token("&&")]
+    And,
+    #[token("||")]
+    Or,
+    #[token("!")]
+    Not,
+    /// A name, in which `{{...}}` is a regular expression.
+    #[regex(r"([-+=._a-zA-Z0-9]+|\{\{([^}]|\}[^}])+\}\})+")]
+    Name(&'a str),
+}
+
 struct Condition<'a> {
-    words: &'a [&'a str],
+    tokens: Peekable<SpannedIter<'a, Token<'a>>>,
     names: &'a [String],
 }
 
 impl Condition<'_> {
-    fn eat(&mut self, word: &str) -> bool {
-        let found = self.words.first() == Some(&word);
-        if found {
-            self.words = &self.words[1..];
-        }
-        found
+    fn eat(&mut self, token: Token<'_>) -> bool {
+        self.tokens.next_if(|next| next.0 == Ok(token)).is_some()
     }
     fn any(&mut self, depth: usize) -> Result<bool, String> {
         let mut value = self.all(depth)?;
-        while self.eat("||") {
+        while self.eat(Token::Or) {
             value |= self.all(depth)?;
         }
         Ok(value)
     }
     fn all(&mut self, depth: usize) -> Result<bool, String> {
         let mut value = self.one(depth)?;
-        while self.eat("&&") {
+        while self.eat(Token::And) {
             value &= self.one(depth)?;
         }
         Ok(value)
@@ -208,21 +216,17 @@ impl Condition<'_> {
         if depth > 100 {
             return Err("expression is nested too deeply".to_owned());
         }
-        if self.eat("!") {
+        if self.eat(Token::Not) {
             return Ok(!self.one(depth + 1)?);
         }
-        if self.eat("(") {
+        if self.eat(Token::Open) {
             let value = self.any(depth + 1)?;
-            return if self.eat(")") { Ok(value) } else { Err("expected: ')'".to_owned()) };
+            let is_closed = self.eat(Token::Close);
+            return if is_closed { Ok(value) } else { Err("expected: ')'".to_owned()) };
         }
-        match self.words {
-            [] | ["&&" | "||" | ")", ..] => {
-                Err("expected: '!', '(', '{{', or identifier".to_owned())
-            }
-            [word, rest @ ..] => {
-                self.words = rest;
-                self.is_named(word)
-            }
+        match self.tokens.next() {
+            Some((Ok(Token::Name(name)), _)) => self.is_named(name),
+            _ => Err("expected: '!', '(', '{{', or identifier".to_owned()),
         }
     }
     /// Whether a word, in which `{{...}}` is a regular expression, is one of the names.

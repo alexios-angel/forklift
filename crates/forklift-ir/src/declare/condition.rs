@@ -5,6 +5,9 @@
 //! `each` and `value` test the element type of a shaped type, all the items of an array, and the
 //! type in a type attribute.
 
+use logos::Logos;
+
+use super::tokens::Tokens;
 use crate::affine::AffineExpr;
 use crate::context::Context;
 use crate::data::{Attr, AttrData, DYNAMIC, Sign, Type, TypeData};
@@ -188,12 +191,12 @@ impl Condition {
     /// # Errors
     /// What is wrong with the text.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let mut reader = ConditionReader { rest: text.trim_start(), depth: 0 };
+        let mut reader = ConditionReader { tokens: Tokens::new(text), depth: 0 };
         let condition = reader.one_of()?;
-        if reader.rest.is_empty() {
-            return Ok(condition);
+        match reader.tokens.rest() {
+            "" => Ok(condition),
+            rest => Err(format!("expected '&', '|' or the end of the condition before '{rest}'")),
         }
-        Err(format!("expected '&', '|' or the end of the condition before '{}'", reader.rest))
     }
     /// What MLIR calls the kind of type for which it holds, if there is one such kind.
     pub(crate) fn type_name(&self) -> Option<String> {
@@ -401,33 +404,45 @@ fn is_attr(cx: &Context, attr: Attr, kind: Kind) -> bool {
 /// How deep parentheses can go in a condition.
 const MAX_DEPTH: usize = 50;
 
+#[derive(Logos, Clone, Copy, PartialEq, Debug)]
+#[logos(skip r"\s+")]
+enum Token<'a> {
+    #[token("(")]
+    Open,
+    #[token(")")]
+    Close,
+    #[token("|")]
+    Or,
+    #[token("&")]
+    And,
+    #[token("!")]
+    Not,
+    #[regex("[A-Za-z0-9_.-]+")]
+    Word(&'a str),
+}
+
 struct ConditionReader<'a> {
-    rest: &'a str,
+    tokens: Tokens<'a, Token<'a>>,
     depth: usize,
 }
 
 impl<'a> ConditionReader<'a> {
-    fn accept(&mut self, sign: char) -> bool {
-        let Some(rest) = self.rest.strip_prefix(sign) else { return false };
-        self.rest = rest.trim_start();
-        true
-    }
+    /// The next word, or nothing if something else comes next.
     fn word(&mut self) -> &'a str {
-        let is_end = |c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '.' | '-');
-        let (word, rest) = self.rest.split_at(self.rest.find(is_end).unwrap_or(self.rest.len()));
-        self.rest = rest.trim_start();
+        let Some(Ok(Token::Word(word))) = self.tokens.peek() else { return "" };
+        self.tokens.skip();
         word
     }
     fn one_of(&mut self) -> Result<Condition, String> {
         let mut parts = vec![self.all()?];
-        while self.accept('|') {
+        while self.tokens.accept(Token::Or) {
             parts.push(self.all()?);
         }
         Ok(if parts.len() == 1 { parts.remove(0) } else { Condition::OneOf(parts) })
     }
     fn all(&mut self) -> Result<Condition, String> {
         let mut parts = vec![self.single()?];
-        while self.accept('&') {
+        while self.tokens.accept(Token::And) {
             parts.push(self.single()?);
         }
         Ok(if parts.len() == 1 { parts.remove(0) } else { Condition::All(parts) })
@@ -437,9 +452,9 @@ impl<'a> ConditionReader<'a> {
             return Err("the condition is nested too deep".to_owned());
         }
         self.depth += 1;
-        let condition = if self.accept('!') {
+        let condition = if self.tokens.accept(Token::Not) {
             Condition::Not(Box::new(self.single()?))
-        } else if self.rest.starts_with('(') {
+        } else if self.tokens.peek() == Some(Ok(Token::Open)) {
             self.bracketed(Self::one_of)?
         } else {
             self.test()?
@@ -451,11 +466,12 @@ impl<'a> ConditionReader<'a> {
         &mut self,
         inner: impl FnOnce(&mut Self) -> Result<T, String>,
     ) -> Result<T, String> {
-        if !self.accept('(') {
-            return Err(format!("expected '(' before '{}'", self.rest));
+        if !self.tokens.accept(Token::Open) {
+            return Err(format!("expected '(' before '{}'", self.tokens.rest()));
         }
         let inner = inner(self)?;
-        if self.accept(')') { Ok(inner) } else { Err("expected ')'".to_owned()) }
+        let is_closed = self.tokens.accept(Token::Close);
+        if is_closed { Ok(inner) } else { Err("expected ')'".to_owned()) }
     }
     fn test(&mut self) -> Result<Condition, String> {
         let word = self.word();
@@ -475,7 +491,7 @@ impl<'a> ConditionReader<'a> {
         }
     }
     fn word_test(&mut self, word: &str) -> Result<Condition, String> {
-        if self.rest.starts_with('(') {
+        if self.tokens.peek() == Some(Ok(Token::Open)) {
             let measure =
                 Measure::from_word(word).ok_or_else(|| format!("'{word}' takes no number"))?;
             let number = self.bracketed(|r| Ok(r.word()))?;

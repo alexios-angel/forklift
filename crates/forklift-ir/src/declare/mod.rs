@@ -10,6 +10,7 @@ pub mod format;
 mod load;
 pub(crate) mod params;
 mod shape;
+mod tokens;
 
 use std::sync::Arc;
 

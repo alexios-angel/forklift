@@ -4,7 +4,8 @@
 //! files, such as `*.txt`, is refused.
 
 use std::iter::Peekable;
-use std::str::Chars;
+
+use logos::Logos;
 
 /// A whole line: pipelines with what joins them.
 #[derive(Debug, PartialEq)]
@@ -50,82 +51,79 @@ pub enum Stream {
 }
 
 #[derive(Debug, PartialEq)]
-enum Token {
+enum Token<'a> {
     Word(String),
     /// An operator, with the number right before it.
-    Operator(&'static str, Option<u32>),
+    Operator(&'a str, Option<u32>),
 }
 
-/// The operators, the longer ones first.
-const OPERATORS: [&str; 10] = ["||", "&&", "&>", ">>", ">&", "|", "&", ";", ">", "<"];
-
-struct Lexer<'a> {
-    chars: Peekable<Chars<'a>>,
+/// What a line is made of. Pieces with no blank between them make one word.
+#[derive(Logos, Debug)]
+enum Piece<'a> {
+    #[regex(r"\s+")]
+    Blank,
+    #[regex(r"\|\||&&|&>|>>|>&|[|&;<>]")]
+    Operator(&'a str),
+    /// Such as `2>`.
+    #[regex(r"[0-9]+(<|>|>>|>&)")]
+    Numbered(&'a str),
+    /// A backslash keeps the next letter as it is.
+    #[regex(r"\\.?", |piece| &piece.slice()[1..])]
+    #[regex(r"'[^']*'", |piece| inside(piece.slice()))]
+    #[regex(r#"[^\s|&;<>'"\\*?]+"#)]
+    Plain(&'a str),
+    #[regex(r#""([^"\\]|\\.)*""#, |piece| inside(piece.slice()))]
+    Quoted(&'a str),
+    #[regex(r"[*?]")]
+    Pattern(&'a str),
 }
 
-impl Lexer<'_> {
-    fn operator(&mut self) -> Option<&'static str> {
-        let rest: String = self.chars.clone().take(2).collect();
-        let found = OPERATORS.into_iter().find(|operator| rest.starts_with(operator))?;
-        self.chars.nth(found.len() - 1);
-        Some(found)
-    }
-    fn token(&mut self) -> Result<Option<Token>, String> {
-        while self.chars.next_if(|char| char.is_whitespace()).is_some() {}
-        if self.chars.peek().is_none() {
-            return Ok(None);
-        }
-        if let Some(operator) = self.operator() {
-            return Ok(Some(Token::Operator(operator, None)));
-        }
-        let mut word = String::new();
-        while let Some(char) = self.chars.peek().copied() {
-            match char {
-                '|' | '&' | ';' => break,
-                '<' | '>' => {
-                    // `2>` is one token.
-                    let Ok(number) = word.parse() else { break };
-                    let operator = self.operator().unwrap_or(">");
-                    return Ok(Some(Token::Operator(operator, Some(number))));
-                }
-                _ if char.is_whitespace() => break,
-                _ => {}
+fn inside(quoted: &str) -> &str {
+    &quoted[1..quoted.len() - 1]
+}
+
+fn tokens(text: &str) -> Result<Vec<Token<'_>>, String> {
+    let mut all = Vec::new();
+    let mut word: Option<String> = None;
+    for (piece, at) in Piece::lexer(text).spanned() {
+        match piece.map_err(|()| format!("a quote isn't closed: {}", &text[at]))? {
+            Piece::Blank => all.extend(word.take().map(Token::Word)),
+            Piece::Operator(operator) => {
+                all.extend(word.take().map(Token::Word));
+                all.push(Token::Operator(operator, None));
             }
-            self.chars.next();
-            match char {
-                '\'' | '"' => self.quoted(char, &mut word)?,
-                '\\' => word.extend(self.chars.next()),
-                '*' | '?' => {
-                    return Err(format!("patterns such as '{word}{char}' aren't supported"));
-                }
-                _ => word.push(char),
+            Piece::Numbered(piece) => {
+                let (digits, operator) = piece.split_at(piece.find(['<', '>']).unwrap_or(0));
+                let number = digits.parse().map_err(|_| format!("'{piece}' isn't supported"))?;
+                // After the start of a word, the number belongs to the word.
+                let stream = word.is_none().then_some(number);
+                all.extend(word.take().map(|word| Token::Word(word + digits)));
+                all.push(Token::Operator(operator, stream));
             }
+            Piece::Plain(piece) => word.get_or_insert_default().push_str(piece),
+            Piece::Quoted(piece) => word.get_or_insert_default().push_str(&unescape(piece)),
+            Piece::Pattern(sign) => return Err(format!("patterns with '{sign}' aren't supported")),
         }
-        Ok(Some(Token::Word(word)))
     }
-    fn quoted(&mut self, quote: char, word: &mut String) -> Result<(), String> {
-        while let Some(char) = self.chars.next() {
-            if char == quote {
-                return Ok(());
-            }
-            // Between double quotes a backslash keeps its meaning only before these.
-            let special = |next: &char| matches!(next, '"' | '\\' | '$');
-            let escaped =
-                if quote == '"' && char == '\\' { self.chars.next_if(special) } else { None };
-            word.push(escaped.unwrap_or(char));
-        }
-        Err(format!("missing quote character {quote}"))
+    all.extend(word.map(Token::Word));
+    Ok(all)
+}
+
+/// Between double quotes a backslash keeps its meaning only before some letters.
+fn unescape(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(char) = chars.next() {
+        let special = |next: &char| matches!(next, '"' | '\\' | '$');
+        let escaped = if char == '\\' { chars.next_if(special) } else { None };
+        out.push(escaped.unwrap_or(char));
     }
+    out
 }
 
 /// Reads a line.
 pub fn parse(text: &str) -> Result<Line, String> {
-    let mut lexer = Lexer { chars: text.chars().peekable() };
-    let mut tokens = Vec::new();
-    while let Some(token) = lexer.token()? {
-        tokens.push(token);
-    }
-    let mut tokens = tokens.into_iter().peekable();
+    let mut tokens = tokens(text)?.into_iter().peekable();
     let first = pipeline(&mut tokens)?;
     let mut rest = Vec::new();
     while let Some(token) = tokens.next() {
@@ -140,9 +138,9 @@ pub fn parse(text: &str) -> Result<Line, String> {
     Ok(Line { first, rest })
 }
 
-type Tokens = Peekable<std::vec::IntoIter<Token>>;
+type Tokens<'a> = Peekable<std::vec::IntoIter<Token<'a>>>;
 
-fn pipeline(tokens: &mut Tokens) -> Result<Vec<Command>, String> {
+fn pipeline(tokens: &mut Tokens<'_>) -> Result<Vec<Command>, String> {
     let mut commands = vec![command(tokens)?];
     while tokens.next_if_eq(&Token::Operator("|", None)).is_some() {
         commands.push(command(tokens)?);
@@ -150,9 +148,10 @@ fn pipeline(tokens: &mut Tokens) -> Result<Vec<Command>, String> {
     Ok(commands)
 }
 
-fn command(tokens: &mut Tokens) -> Result<Command, String> {
+fn command(tokens: &mut Tokens<'_>) -> Result<Command, String> {
     let mut command = Command::default();
-    let ends = |token: &Token| matches!(token, Token::Operator("|" | ";" | "&" | "||" | "&&", _));
+    let ends =
+        |token: &Token<'_>| matches!(token, Token::Operator("|" | ";" | "&" | "||" | "&&", _));
     while let Some(token) = tokens.next_if(|token| !ends(token)) {
         let (operator, number) = match token {
             Token::Word(word) => {
@@ -215,6 +214,10 @@ mod tests {
             redirects("a >>f 2>f"),
             [file(Stream::Output, true), file(Stream::Errors, false)]
         );
+        // The number belongs to a word here.
+        let command = parse("a b2>f 'c'2>f").unwrap().first.remove(0);
+        assert_eq!(command.words, ["a", "b2", "c2"]);
+        assert_eq!(command.redirects, [file(Stream::Output, false), file(Stream::Output, false)]);
     }
 
     #[test]

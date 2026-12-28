@@ -4,6 +4,9 @@
 //! The language is that of MLIR's `assemblyFormat`, and what a format has to have follows
 //! `mlir/tools/mlir-tblgen/OpFormatGen.cpp` of LLVM 23.1.4.
 
+use logos::Logos;
+
+use super::tokens::Tokens;
 use super::{Count, Derived, Rule, Shape};
 use crate::dialect::Trait;
 
@@ -272,16 +275,43 @@ pub(crate) fn parse(
     text: &str,
     find: &dyn Fn(&str) -> Option<Element>,
 ) -> Result<Vec<Element>, String> {
-    let mut parser = Parser { rest: text.trim_start(), find, depth: 0 };
+    let mut parser = Parser { tokens: Tokens::new(text), find, depth: 0 };
     let elements = parser.elements()?;
-    if parser.rest.is_empty() {
-        return Ok(elements.into_iter().map(|element| element.0).collect());
+    match parser.tokens.rest() {
+        "" => Ok(elements.into_iter().map(|element| element.0).collect()),
+        rest => Err(format!("unexpected '{rest}' in the format")),
     }
-    Err(format!("unexpected '{}' in the format", parser.rest))
+}
+
+#[derive(Logos, Clone, Copy, PartialEq, Debug)]
+#[logos(skip r"\s+")]
+enum Token<'a> {
+    #[regex("`[^`]*`", |token| inside(token.slice()))]
+    Literal(&'a str),
+    #[regex("\"[^\"]*\"", |token| inside(token.slice()))]
+    Text(&'a str),
+    #[regex(r"\$[A-Za-z0-9_$-]*", |token| &token.slice()[1..])]
+    Name(&'a str),
+    #[regex("[A-Za-z0-9_-]+")]
+    Word(&'a str),
+    #[token("(", |_| "(")]
+    #[token(")", |_| ")")]
+    #[token("<", |_| "<")]
+    #[token(">", |_| ">")]
+    #[token(",", |_| ",")]
+    #[token("|", |_| "|")]
+    #[token(":", |_| ":")]
+    #[token("?", |_| "?")]
+    #[token("^", |_| "^")]
+    Mark(&'a str),
+}
+
+fn inside(quoted: &str) -> &str {
+    &quoted[1..quoted.len() - 1]
 }
 
 struct Parser<'a> {
-    rest: &'a str,
+    tokens: Tokens<'a, Token<'a>>,
     find: &'a dyn Fn(&str) -> Option<Element>,
     depth: usize,
 }
@@ -290,59 +320,53 @@ struct Parser<'a> {
 type Marked = (Element, bool);
 
 impl<'a> Parser<'a> {
-    fn accept(&mut self, sign: &str) -> bool {
-        let Some(rest) = self.rest.strip_prefix(sign) else { return false };
-        self.rest = rest.trim_start();
-        true
+    fn accept(&mut self, mark: &'static str) -> bool {
+        self.tokens.accept(Token::Mark(mark))
     }
-    fn expect(&mut self, sign: &str) -> Result<(), String> {
-        if self.accept(sign) {
+    fn expect(&mut self, mark: &'static str) -> Result<(), String> {
+        if self.accept(mark) {
             return Ok(());
         }
-        Err(format!("expected '{sign}' before '{}' in the format", self.rest))
+        Err(format!("expected '{mark}' before '{}' in the format", self.tokens.rest()))
     }
+    /// The next word, or nothing if something else comes next.
     fn word(&mut self) -> &'a str {
-        let is_end = |c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '-' | '$');
-        let (word, rest) = self.rest.split_at(self.rest.find(is_end).unwrap_or(self.rest.len()));
-        self.rest = rest.trim_start();
+        let Some(Ok(Token::Word(word))) = self.tokens.peek() else { return "" };
+        self.tokens.skip();
         word
     }
     fn elements(&mut self) -> Result<Vec<Marked>, String> {
         let mut elements = Vec::new();
-        while !self.rest.is_empty() && !self.rest.starts_with([')', '|', ',', '>']) {
+        while !matches!(self.tokens.peek(), None | Some(Ok(Token::Mark(")" | "|" | "," | ">")))) {
             let element = self.element()?;
             elements.push((element, self.accept("^")));
         }
         Ok(elements)
     }
     fn element(&mut self) -> Result<Element, String> {
-        match self.rest.as_bytes().first() {
-            Some(b'`') => self.literal(),
-            Some(b'(') => self.group(),
-            Some(b'$') => self.variable(),
-            Some(b'"') => self.quoted().map(Element::Text),
-            _ => self.directive(),
-        }
-    }
-    fn literal(&mut self) -> Result<Element, String> {
-        let (literal, rest) = self.rest[1..].split_once('`').ok_or("unexpected end of literal")?;
-        self.rest = rest.trim_start();
-        Ok(match literal {
-            "" => Element::Space(false),
-            " " => Element::Space(true),
-            "\\n" => Element::NewLine,
-            _ => Element::Literal(literal.to_owned()),
-        })
-    }
-    fn quoted(&mut self) -> Result<String, String> {
-        let (text, rest) = self.rest[1..].split_once('"').ok_or("unexpected end of string")?;
-        self.rest = rest.trim_start();
-        Ok(text.to_owned())
-    }
-    fn variable(&mut self) -> Result<Element, String> {
-        self.rest = &self.rest[1..];
-        let name = self.word();
-        (self.find)(name).ok_or_else(|| format!("the format names '{name}', which isn't declared"))
+        let element = match self.tokens.peek() {
+            Some(Ok(Token::Mark("("))) => return self.group(),
+            Some(Ok(Token::Literal(literal))) => match literal {
+                "" => Element::Space(false),
+                " " => Element::Space(true),
+                "\\n" => Element::NewLine,
+                _ => Element::Literal(literal.to_owned()),
+            },
+            Some(Ok(Token::Text(text))) => Element::Text(text.to_owned()),
+            Some(Ok(Token::Name(name))) => (self.find)(name)
+                .ok_or_else(|| format!("the format names '{name}', which isn't declared"))?,
+            Some(Err(())) => {
+                let rest = self.tokens.rest();
+                return Err(match rest.chars().next() {
+                    Some('`') => "unexpected end of literal".to_owned(),
+                    Some('"') => "unexpected end of string".to_owned(),
+                    _ => format!("unexpected '{rest}' in the format"),
+                });
+            }
+            _ => return self.directive(),
+        };
+        self.tokens.skip();
+        Ok(element)
     }
     fn arguments(&mut self) -> Result<Vec<Element>, String> {
         self.expect("(")?;
@@ -384,7 +408,10 @@ impl<'a> Parser<'a> {
             "functional-type" => self.function_type()?,
             "custom" => self.custom()?,
             "oilist" => self.clauses()?,
-            _ => return Err(format!("unknown directive '{word}' before '{}'", self.rest)),
+            _ => {
+                let rest = self.tokens.rest();
+                return Err(format!("unknown directive '{word}' before '{rest}'"));
+            }
         };
         self.depth -= 1;
         Ok(element)
