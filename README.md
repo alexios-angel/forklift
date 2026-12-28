@@ -379,6 +379,18 @@ a dialect that comes later, such as `tensor` or OpenMP, or one that never will.
 
 </details>
 
+For Python the measure is xDSL's own tests, those for the modules that Forklift has as well. They are
+unchanged too, and see `forklift` where they import `xdsl`:
+
+| | |
+|---:|---|
+| 2,389 | pass |
+| 0 | fail |
+| 256 | want what is different here on purpose, such as the text of `mlir-opt` where xDSL writes its own |
+| 213 | aren't covered: they look inside xDSL, or need what comes later |
+
+[not-passing.txt](tests/xdsl/not-passing.txt) names each of the last two kinds with its reason.
+
 ## 🧠 Under the hood
 
 ```mermaid
@@ -445,6 +457,8 @@ Both tables are from one laptop, with the programs taking turns. Repeat them wit
 - **MLIR's own tests.** 1,353 test files from LLVM's repository are here unchanged, and their checksums
   are checked. No test is edited, skipped or weakened to make it pass: those that fail are
   [listed](tests/mlir/failing.txt).
+- **xDSL's own tests.** 2,858 of them run against the Python package, unchanged. Each one that doesn't
+  pass is [listed](tests/xdsl/not-passing.txt) with its reason, and has to go from there once it does.
 - **What the real one said.** The output of the real `mlir-opt` for 263 files was recorded once. Forklift
   prints 258 of them the same, byte for byte. The other 5 are
   [named](crates/forklift-cli/tests/generic.rs), with the reason. What it says about mistakes was
@@ -478,7 +492,7 @@ Both tables are from one laptop, with the programs taking turns. Repeat them wit
 | `crates/forklift-test` | MLIR's `test` dialect, which its own test files use. Only a command built with `--features mlir-test` has it | [test.toml](crates/forklift-test/src/test.toml) |
 | `crates/forklift-declare` | makes the dialects' files from LLVM's. Only needed for a new release of LLVM | [main.rs](crates/forklift-declare/src/main.rs) |
 | `crates/forklift-python`, `python/forklift` | the Python package: handles in Rust, xDSL's API on top | [arena.rs](crates/forklift-python/src/arena.rs) |
-| `tests` | MLIR's test files, recordings of the real tools, and Python's tests | [test_module.py](tests/test_module.py) |
+| `tests` | MLIR's and xDSL's test files, recordings of the real tools, and Python's own tests | [test_module.py](tests/test_module.py) |
 
 ## 🔨 Hack on it
 
@@ -488,7 +502,7 @@ You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) and
 ```sh
 pre-commit install   # checks each commit
 ./check              # everything that has to pass
-./progress           # MLIR's test files, counted for each folder
+./progress           # MLIR's and xDSL's test files, counted
 ```
 
 [Apache-2.0 with LLVM exceptions](LICENSE), like LLVM. [NOTICE](NOTICE) names what came from LLVM and

@@ -1,0 +1,331 @@
+# differs: MLIR writes several results as %0:2
+irdl/test_declarative_assembly_format.py::test_basic_inference
+irdl/test_declarative_assembly_format.py::test_functional_type[%0, %1 = test.functional_type %2, %3 : (i32, i32) -> (i32, i32)]
+irdl/test_declarative_assembly_format.py::test_functional_type_with_operands_and_results[%0, %1 = test.functional_type %2, %3 : (i32, i32) -> (i32, i32)]
+irdl/test_declarative_assembly_format.py::test_int_attr_extraction[%0, %1 = test.int_attr_extract 2]
+irdl/test_declarative_assembly_format.py::test_multiple_variadic_operands[program2-generic_program2-False]
+irdl/test_declarative_assembly_format.py::test_multiple_variadic_operands[program3-generic_program3-False]
+irdl/test_declarative_assembly_format.py::test_nested_inference
+irdl/test_declarative_assembly_format.py::test_operands
+irdl/test_declarative_assembly_format.py::test_optional_group_functional_type[(i32, f32) -> i64-False]
+irdl/test_declarative_assembly_format.py::test_optional_group_functional_type[(i32, f32) -> i64-True]
+irdl/test_declarative_assembly_format.py::test_optional_group_variadic_operand_anchor[%0, %1 = "test.op"() : () -> (i32, i64)\ntest.optional_group %0, %1 : i32, i64-%0, %1 = "test.op"() : () -> (i32, i64)\n"test.optional_group"(%0, %1) : (i32, i64) -> ()]
+irdl/test_declarative_assembly_format.py::test_optional_group_variadic_result_anchor[%0, %1 = test.optional_group(i32, i64)-%0, %1 = "test.optional_group"() : () -> (i32, i64)]
+irdl/test_declarative_assembly_format.py::test_results
+irdl/test_declarative_assembly_format.py::test_results_directive_with_no_variadic
+irdl/test_declarative_assembly_format.py::test_results_directive_with_optional[%0, %1 = test.results_directive : i32, i32]
+irdl/test_declarative_assembly_format.py::test_results_directive_with_variadic[%0, %1 = test.results_directive : i32, i32]
+irdl/test_declarative_assembly_format.py::test_results_directive_with_variadic[%0, %1, %2 = test.results_directive : i32, i32, i32]
+irdl/test_declarative_assembly_format.py::test_results_directive_works_with_two_opt_and_option[%0, %1 = test.two_var_op : i32, i32]
+irdl/test_declarative_assembly_format.py::test_results_directive_works_with_two_var_and_option[%0, %1 = test.two_var_op : i32, i32]
+irdl/test_declarative_assembly_format.py::test_results_directive_works_with_two_var_and_option[%0, %1, %2, %3 = test.two_var_op : i32, i32, i32, i32]
+irdl/test_declarative_assembly_format.py::test_variadic_operand[$args `:` type($args) attr-dict-%0, %1, %2 = "test.op"() : () -> (i32, i64, i128)\ntest.variadic_operand %0, %1, %2 : i32, i64, i128-generic_program3]
+irdl/test_declarative_assembly_format.py::test_variadic_operand[$args type($args) attr-dict-%0, %1 = "test.op"() : () -> (i32, i64)\ntest.variadic_operand %0, %1 i32, i64-%0, %1 = "test.op"() : () -> (i32, i64)\n"test.variadic_operand"(%0, %1) : (i32, i64) -> ()]
+irdl/test_declarative_assembly_format.py::test_variadic_result[`:` type($res) attr-dict-%0, %1 = test.variadic_result : i32, i64-%0, %1 = "test.variadic_result"() : () -> (i32, i64)]
+irdl/test_declarative_assembly_format.py::test_variadic_result[`:` type($res) attr-dict-%0, %1, %2 = test.variadic_result : i32, i64, i128-%0, %1, %2 = "test.variadic_result"() : () -> (i32, i64, i128)]
+
+# differs: MLIR's order of attributes and place of properties
+irdl/test_declarative_assembly_format.py::test_default_properties["test.default"() <{prop = false, opt_prop = true}> {attr = false} : () -> ()-test.default-"test.default"() <{prop = false, opt_prop = true}> {attr = false} : () -> ()]
+irdl/test_declarative_assembly_format.py::test_default_properties[test.default prop false opt_prop true-test.default-"test.default"() <{prop = false, opt_prop = true}> {attr = false} : () -> ()]
+irdl/test_declarative_assembly_format.py::test_default_properties[test.default prop true opt_prop false-test.default prop true opt_prop false-"test.default"() <{prop = true, opt_prop = false}> {attr = false} : () -> ()]
+irdl/test_declarative_assembly_format.py::test_eq_attr_inference
+irdl/test_declarative_assembly_format.py::test_nested_inference_variable
+irdl/test_declarative_assembly_format.py::test_prop_dict[test.prop <{value = "hello", opt = true}>-"test.prop"() <{value = "hello", opt = true}> : () -> ()]
+test_printer.py::test_densearray_attr
+test_printer.py::test_print_properties_as_attributes
+test_printer.py::test_print_properties_as_attributes_safeguard
+
+# differs: MLIR's text for an attribute that isn't one word is #test<name...>
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[None-flag_strs0-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[None-flag_strs0-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[None-flag_strs0-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[None-flag_strs0-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[None-flag_strs0-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[None-flag_strs0-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[None-flag_strs0-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[None-flag_strs0-Delimiter.SQUARE-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[all-flag_strs8-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[all-flag_strs8-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[all-flag_strs8-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[all-flag_strs8-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[all-flag_strs8-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[all-flag_strs8-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[all-flag_strs8-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[all-flag_strs8-Delimiter.SQUARE-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input1-flag_strs1-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input1-flag_strs1-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input1-flag_strs1-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input1-flag_strs1-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input1-flag_strs1-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input1-flag_strs1-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input1-flag_strs1-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input1-flag_strs1-Delimiter.SQUARE-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input2-flag_strs2-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input2-flag_strs2-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input2-flag_strs2-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input2-flag_strs2-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input2-flag_strs2-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input2-flag_strs2-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input2-flag_strs2-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input2-flag_strs2-Delimiter.SQUARE-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input3-flag_strs3-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input3-flag_strs3-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input3-flag_strs3-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input3-flag_strs3-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input3-flag_strs3-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input3-flag_strs3-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input3-flag_strs3-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input3-flag_strs3-Delimiter.SQUARE-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input4-flag_strs4-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input4-flag_strs4-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input4-flag_strs4-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input4-flag_strs4-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input4-flag_strs4-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input4-flag_strs4-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input4-flag_strs4-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input4-flag_strs4-Delimiter.SQUARE-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input5-flag_strs5-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input5-flag_strs5-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input5-flag_strs5-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input5-flag_strs5-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input5-flag_strs5-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input5-flag_strs5-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input5-flag_strs5-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input5-flag_strs5-Delimiter.SQUARE-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input6-flag_strs6-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input6-flag_strs6-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input6-flag_strs6-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input6-flag_strs6-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input6-flag_strs6-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input6-flag_strs6-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input6-flag_strs6-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input6-flag_strs6-Delimiter.SQUARE-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input7-flag_strs7-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input7-flag_strs7-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input7-flag_strs7-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input7-flag_strs7-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input7-flag_strs7-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input7-flag_strs7-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input7-flag_strs7-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[input7-flag_strs7-Delimiter.SQUARE-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[none-flag_strs9-Delimiter.BRACES-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[none-flag_strs9-Delimiter.BRACES-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[none-flag_strs9-Delimiter.METADATA_TOKEN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[none-flag_strs9-Delimiter.METADATA_TOKEN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[none-flag_strs9-Delimiter.PAREN-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[none-flag_strs9-Delimiter.PAREN-|]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[none-flag_strs9-Delimiter.SQUARE-,]
+irdl/test_attribute_definition.py::test_bit_enum_attribute_piped_separator[none-flag_strs9-Delimiter.SQUARE-|]
+
+# differs: MLIR's text for an operand that is gone
+test_rewriter.py::test_erase_op
+
+# differs: MLIR's text has no space before the successors
+irdl/test_declarative_assembly_format.py::test_optional_successor
+irdl/test_declarative_assembly_format.py::test_successors
+irdl/test_declarative_assembly_format.py::test_variadic_successor
+
+# differs: MLIR's way to number and name blocks
+test_printer.py::test_print_region_block_names_follow_region_order
+test_printer.py::test_print_region_block_names_include_hint_positions
+
+# differs: MLIR's way to number and name values
+irdl/test_declarative_assembly_format.py::test_operands_graph_region
+test_ir.py::test_descriptions
+test_printer.py::test_custom_format
+test_printer.py::test_generic_format
+test_printer.py::test_print_clashing_names
+test_rewriter.py::test_preserve_naming_multiple_ops
+
+# differs: MLIR's way to write locations
+test_printer.py::test_print_custom_format_op_location
+test_printer.py::test_print_op_location
+
+# differs: MLIR's way to write numbers
+test_printer.py::test_float
+test_printer.py::test_float_attr_specials
+
+# differs: MLIR's words
+dialects/test_func.py::test_call_not_function
+dialects/test_func.py::test_wrong_blockarg_types
+irdl/test_declarative_assembly_format.py::test_int_attr_extraction_errors
+test_builtin_traits.py::test_isolated_from_above
+test_ir.py::test_block_branching_to_another_region_wrong
+test_ir.py::test_non_empty_block_with_parent_region_requires_terminator_with_successors
+test_ir.py::test_non_empty_block_with_single_block_parent_region_must_have_terminator
+test_ir.py::test_op_with_successors_not_in_region
+test_ir.py::test_result_used_outside_its_region
+test_parser.py::test_parse_hex_float_out_of_range
+test_parser.py::test_parse_location
+test_parser.py::test_resolve_operand_conflicting_definition
+test_parser.py::test_resolve_operand_conflicting_type
+test_parser.py::test_unregistered_attr_name_rejected
+test_parser.py::test_unregistered_type_unbalanced_brackets
+test_parser.py::test_unregistered_type_unexpected_eof
+test_parser.py::test_unregistered_type_unterminated_string
+test_parser_error.py::test_parser_missing_equal
+test_parser_error.py::test_parser_missing_operation_name
+test_parser_error.py::test_parser_redefined_value
+test_traits.py::test_same_operands_and_result_type_trait_for_scalar_types
+test_traits.py::test_symbol_op_interface
+
+# differs: a handle of something erased raises ErasedError
+test_ir.py::test_ops_accessor_II
+
+# differs: a region stays in its operation until it is taken out
+test_ir.py::test_region_drop_all_references
+
+# differs: a type and an attribute aren't the same thing in MLIR
+irdl/test_operation_builder.py::test_operand_builder_operation
+irdl/test_operation_builder.py::test_operand_builder_value
+irdl/test_operation_builder.py::test_opt_operand_builder
+irdl/test_operation_builder.py::test_opt_operand_builder_two_args
+irdl/test_operation_builder.py::test_opt_result_builder
+irdl/test_operation_builder.py::test_optional_result_verifier_rejects_invalid_segment_size
+irdl/test_operation_builder.py::test_parent_pointers
+irdl/test_operation_builder.py::test_required_result_verifier_rejects_invalid_segment_size
+irdl/test_operation_builder.py::test_result_builder
+irdl/test_operation_builder.py::test_same_size_operand_builder
+irdl/test_operation_builder.py::test_same_size_operand_builder2
+irdl/test_operation_builder.py::test_two_var_operand_builder
+irdl/test_operation_builder.py::test_two_var_operand_builder2
+irdl/test_operation_builder.py::test_two_var_operand_prop_builder
+irdl/test_operation_builder.py::test_two_var_operand_prop_builder2
+irdl/test_operation_builder.py::test_two_var_operand_prop_verifier_rejects_invalid_segment_total
+irdl/test_operation_builder.py::test_two_var_operand_prop_verifier_rejects_negative_segment_sizes
+irdl/test_operation_builder.py::test_two_var_operand_verifier_rejects_invalid_segment_sizes
+irdl/test_operation_builder.py::test_two_var_operand_verifier_rejects_negative_segment_sizes
+irdl/test_operation_builder.py::test_two_var_operand_verifier_rejects_too_many_segment_sizes
+irdl/test_operation_builder.py::test_two_var_operand_verifier_rejects_wrong_number_of_segment_sizes
+irdl/test_operation_builder.py::test_two_var_result_builder
+irdl/test_operation_builder.py::test_two_var_result_builder2
+irdl/test_operation_builder.py::test_two_var_result_verifier_rejects_invalid_segment_sizes
+irdl/test_operation_builder.py::test_two_var_result_verifier_rejects_negative_segment_sizes
+irdl/test_operation_builder.py::test_two_var_result_verifier_rejects_wrong_number_of_segment_sizes
+irdl/test_operation_builder.py::test_var_mixed_builder
+irdl/test_operation_builder.py::test_var_operand_builder
+irdl/test_operation_builder.py::test_var_result_builder
+test_ssa_value.py::test_var_mixed_builder
+
+# differs: a value gets another type in its place, as in MLIR
+test_ssa_value.py::test_rewrite_type
+
+# differs: an operation keeps its place in the source
+test_parser.py::test_parse_func_argument_location_is_preserved
+test_parser.py::test_parse_locations_are_preserved[registered-"test.op"() ({^bb0(%arg0: i32): "test.termop"() : () -> ()}) : () -> ()-block_arg-expected_location3]
+test_parser.py::test_parse_locations_are_preserved[registered-"test.op"() : () -> ()-op-expected_location1]
+test_parser.py::test_parse_locations_are_preserved[unregistered-"foo.unknown"() : () -> ()-op-expected_location5]
+test_parser.py::test_parse_locations_are_preserved[unregistered-"foo.with_region"() ({^bb0(%arg0: i32): "foo.term"() : () -> ()}) : () -> ()-block_arg-expected_location7]
+
+# differs: another of MLIR's checks comes first, or has other words
+dialects/test_scf.py::test_reduce_op_num_block_arg_types
+dialects/test_scf.py::test_reduce_op_num_block_args
+dialects/test_scf.py::test_reduce_return_op_at_end
+dialects/test_scf.py::test_reduce_return_type_is_operand_type
+irdl/test_operation_builder.py::test_opt_region_builder
+irdl/test_operation_builder.py::test_region_op_blocks
+irdl/test_operation_builder.py::test_var_region_builder
+irdl/test_operation_definition.py::test_op_accessor_assignment
+test_builtin_traits.py::test_has_no_terminator_empty_block_with_multi_block_region_fails
+test_builtin_traits.py::test_is_terminator_fails_if_not_last_op_parent_block_in_multi_block_region
+test_builtin_traits.py::test_is_terminator_fails_if_not_last_op_parent_block_in_single_block_region
+test_builtin_traits.py::test_is_terminator_without_successors_multi_block_parent_region_verify
+test_builtin_traits.py::test_single_block_implicit_terminator_with_wrong_construction_fail
+test_ir.py::test_empty_block_with_single_block_parent_region_requires_terminator
+test_ir.py::test_non_empty_block_with_parent_region_can_have_terminator_with_successors
+test_ir.py::test_non_empty_block_with_parent_region_has_successors_but_not_last_block_op
+test_ir.py::test_non_empty_block_with_parent_region_requires_terminator_without_successors
+test_ir.py::test_op_with_successors_not_in_block
+test_traits.py::test_symbol_table
+
+# differs: arith's rules are checked in Rust by verify(), so verify_() has nothing to do
+dialects/test_arith.py::test_bitcast_incorrect
+
+# differs: func.func checks its properties when it is read
+test_printer.py::test_dictionary_attr
+
+# differs: the message names the package, which is forklift
+test_ir.py::test_ssa_get_on_op
+test_ir.py::test_ssa_get_on_ssa
+test_ir.py::test_ssa_get_on_use
+test_ir.py::test_ssa_get_with_typeform
+
+# not covered: comes later: folding, with the passes
+dialects/test_arith.py::test_constant_construction
+dialects/test_arith.py::test_divsi_speculatability
+dialects/test_arith.py::test_divui_speculatability
+dialects/test_arith.py::test_fold
+
+# not covered: comes later: the memref dialect
+irdl/test_attr_constraint.py::test_memref_to_tensor
+irdl/test_attr_constraint.py::test_tensor_to_memref
+
+# not covered: looks inside xDSL: a parent set by hand to break the links
+test_ir.py::test_block_verify_parent_pointer_mismatch
+test_ir.py::test_region_verify_block_parent_pointer_mismatch
+
+# not covered: looks inside xDSL: how blocks are linked
+test_ir.py::test_detach_block_clears_pointers
+
+# not covered: looks inside xDSL: how uses are linked
+test_ir.py::test_repr
+test_use.py::test_drop_all_references_invalidates_uses
+test_use.py::test_operand_uses_sequence
+test_use.py::test_operand_value
+test_use.py::test_operand_value_invalidated
+test_use.py::test_remove_use_clears_links
+test_use.py::test_successor_value
+test_use.py::test_successor_value_invalidated
+
+# not covered: looks inside xDSL: its lexer
+test_parser.py::test_get_punctuation_kind
+test_parser.py::test_is_punctuation_false
+test_parser.py::test_is_punctuation_true
+test_parser.py::test_is_spelling_of_punctuation_false
+test_parser.py::test_is_spelling_of_punctuation_true
+
+# not covered: looks inside xDSL: private methods of its parser
+test_parser.py::test_metadata_parsing
+test_parser.py::test_parse_bool_int_or_float_nonnumeric
+test_parser.py::test_parse_bool_int_or_float_numeric
+test_parser.py::test_parse_optional_bool_int_or_float_nonnumeric
+test_parser.py::test_parse_optional_bool_int_or_float_numeric
+test_parser.py::test_parse_optional_complex_error
+test_parser.py::test_parse_optional_complex_noncomplex
+test_parser.py::test_parse_optional_complex_success
+test_parser.py::test_parse_optional_punctuation
+test_parser.py::test_parse_punctuation
+test_parser.py::test_utf8_input
+
+# not covered: looks inside xDSL: the parser's own tables of names
+test_dialect_utils.py::test_parse_dynamic_index_list_with_custom_delimiter
+test_dialect_utils.py::test_parse_dynamic_index_list_with_types
+test_parser.py::test_parse_operand_deprecated
+test_parser.py::test_parse_typed_operand
+test_parser.py::test_resolve_operand_forward_definition
+test_parser.py::test_resolve_operand_typing
+
+# not covered: looks inside xDSL: values of classes that a test makes up
+test_is_satisfying_hint.py::test_ssavalue
+test_ssa_value.py::test_replace_type
+
+# not covered: not followed: a Diagnostic that collects messages
+test_printer.py::test_diagnostic
+test_printer.py::test_op_message
+test_printer.py::test_op_message_with_region
+test_printer.py::test_op_message_with_region_and_overflow
+test_printer.py::test_two_different_op_messages
+test_printer.py::test_two_same_op_messages
+
+# not covered: not followed: names that xDSL has deprecated
+test_ir.py::test_deprecated_enum_attribute_imports_are_available
+test_parser.py::test_parse_operand_deprecated_custom_message
+test_parser.py::test_parse_operand_deprecated_forward_reference
+
+# not covered: not followed: printers with colours
+test_printer.py::test_color_printing
+test_printer.py::test_nested_color_printing
+test_printer.py::test_syntax_printer
+
+# not covered: not followed: the x86 dialect
+dialects/test_builtin.py::test_IntegerAttr_parse_with_type_out_of_range

@@ -17,12 +17,14 @@ build-backend = "maturin"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = ["xdsl"] # These run by themselves: `pytest tests/xdsl`.
 addopts = "--strict-markers --strict-config"
 filterwarnings = ["error"]
 python_classes = [] # `TestOp` and the like are operations.
 
 [tool.ruff]
 line-length = 100
+extend-exclude = ["tests/xdsl/**/test_*.py"] # as xDSL has them
 
 [tool.ruff.lint]
 select = ["ANN", "ARG", "B", "C90", "D1", "E", "F", "I", "PTH", "RUF", "SIM", "UP"]
@@ -48,7 +50,11 @@ exclude = [
     "python/forklift/ir/affine/*",
     "python/forklift/irdl/*",
     "python/forklift/utils/*",
+    "tests/xdsl/*",
 ]
+
+[tool.ty.src]
+exclude = ["tests/xdsl/"]
 
 # In a test it is enough that it fails if there is no first operation, or if a value is wrong.
 [[tool.ty.overrides]]

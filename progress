@@ -1,8 +1,12 @@
 #!/bin/sh -e
-# How many of MLIR's own test files pass, for each folder that Forklift aims to cover. Files that
-# aren't covered are listed in tests/mlir/not-covered.txt, each with its reason.
+# How many of MLIR's own test files pass, for each folder that Forklift aims to cover, and how many of
+# xDSL's tests. What isn't covered is listed with its reason in tests/mlir/not-covered.txt and
+# tests/xdsl/not-passing.txt.
 cd "$(dirname "$0")"
 cargo build --release --locked --quiet -p forklift-cli --features mlir-test
+uv run --locked pytest --quiet --no-header --import-mode=importlib --table tests/xdsl |
+    sed -n "/^xDSL's tests/,/^total/p"
+echo
 cd tests/mlir
 exec ../../target/release/forklift lit --table \
     IR Pass Transforms Analysis Interfaces Rewrite Bytecode Conversion Target/LLVMIR \

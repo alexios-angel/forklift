@@ -1,4 +1,4 @@
-"""Checks of the repository itself: the test files that come from LLVM, and the crates."""
+"""Checks of the repository itself: the test files that come from others, and the crates."""
 
 import hashlib
 import json
@@ -6,8 +6,10 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 TESTS = Path(__file__).parent
-OURS = {"lit.toml", "not-covered.txt", "failing.txt"}
+OURS = {"lit.toml", "not-covered.txt", "failing.txt", "conftest.py", "not-passing.txt"}
 # What a file may need for it not to be covered: these dialects of MLIR come later, and those for
 # GPUs and other hardware never.
 LATER = {
@@ -24,15 +26,17 @@ REASONS = {"later stage": LATER, "never covered": NEVER}
 FOR_C = {"bindgen", "cc", "cmake", "pkg-config", "vcpkg"}
 
 
-def test_llvm_files_are_unchanged():
-    lines = (TESTS / "llvm-files.sha256").read_text().splitlines()
+@pytest.mark.parametrize(
+    ("sums", "folders"), [("llvm-files.sha256", ("mlir", "llvm")), ("xdsl-files.sha256", ("xdsl",))]
+)
+def test_files_of_others_are_unchanged(sums, folders):
+    lines = (TESTS / sums).read_text().splitlines()
     expected = {path: digest for digest, path in (line.split("  ") for line in lines)}
-    folders = (TESTS / "mlir", TESTS / "llvm")
-    files = [file for folder in folders for file in folder.rglob("*") if file.is_file()]
+    files = [file for folder in folders for file in (TESTS / folder).rglob("*") if file.is_file()]
     found = {
         str(file.relative_to(TESTS)): hashlib.sha256(file.read_bytes()).hexdigest()
         for file in files
-        if file.name not in OURS
+        if file.name not in OURS and file.suffix != ".pyc"
     }
     assert found == expected
 

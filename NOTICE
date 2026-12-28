@@ -65,3 +65,8 @@ Files copied unchanged from the LLVM Project, release 23.1.4 (licence: tests/LLV
   tests/llvm                              llvm/test
   tests/generic                           made from mlir/test by mlir-opt
   The files lit.toml, not-covered.txt and failing.txt in there are Forklift's own.
+
+Files copied unchanged from xDSL, commit 849fa62 (licence: tests/XDSL-LICENSE.txt):
+
+  tests/xdsl                              tests
+  The files conftest.py and not-passing.txt in there are Forklift's own.
