@@ -15,7 +15,7 @@ mod split_file;
 #[derive(Parser)]
 #[command(name = "forklift", version)]
 enum Tool {
-    /// Read modules, check them and print them, as `mlir-opt` does
+    /// MLIR modular optimizer driver: read modules, check them and print them, as `mlir-opt` does
     Opt(opt::Config),
     /// Compare a text with the patterns in a file, as `FileCheck` does
     Filecheck(filecheck::Config),

@@ -27,7 +27,8 @@ pub fn read<T: Parser>(args: impl IntoIterator<Item = String>) -> Result<T, Stri
     if let Some((_, name)) = tool {
         let rest = args.split_off(2);
         command = command.mut_subcommand(name, |options| {
-            let options = options.mut_args(as_in_llvm);
+            let help = "OVERVIEW: {about-with-newline}\n{usage-heading} {usage}\n\n{all-args}";
+            let options = options.mut_args(as_in_llvm).help_template(help);
             args.extend(with_two_dashes(&options, rest));
             options
         });

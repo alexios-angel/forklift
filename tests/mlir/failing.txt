@@ -210,7 +210,6 @@ Dialect/SCF/wrap-while-loop-in-zero-trip-check.mlir
 Dialect/UB/canonicalize.mlir
 Dialect/UB/inlining.mlir
 IR/affine-walk.mlir
-IR/check-help-output.mlir
 IR/dense-resource-elements-attr.mlir
 IR/diagnostic-handler-filter.mlir
 IR/diagnostic-handler-metadata.mlir
