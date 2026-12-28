@@ -132,6 +132,24 @@ b = dense_resource<__elided__> : tensor<4xi8>} : (i32, i32) -> () // id: %2
     assert_eq!(print_op(&cx, body.op(body.root()), &options), expected);
 }
 
+/// The order of operations is known at once in a block that was numbered, and must stay right when
+/// more are put into it.
+#[test]
+fn order_in_a_block() {
+    let cx = context();
+    let mut body = read(&cx, "\"a.b\"() : () -> ()\n\"a.c\"() : () -> ()").expect("a right module");
+    let block = body.entry(body.regions(body.root())[0]).expect("a block");
+    let mut order: Vec<_> = body.block_ops(block).collect();
+    body.number_block(block);
+    let state = || OpState::new(cx.name("a.d"), Loc::UNKNOWN);
+    order.push(body.insert(state(), Place::End(block)));
+    order.insert(1, body.insert(state(), Place::Before(order[1])));
+    for (at, one) in order.iter().enumerate() {
+        let later = order.iter().map(|other| body.is_before(*one, *other));
+        assert_eq!(later.collect::<Vec<_>>(), [0, 1, 2, 3].map(|other| at < other));
+    }
+}
+
 #[test]
 fn deep_nesting_is_an_error() {
     for (open, times) in [("\"a.b\"() ({", 100_000), ("\"a.b\"() {a = ", 1), ("#a = [", 1)] {

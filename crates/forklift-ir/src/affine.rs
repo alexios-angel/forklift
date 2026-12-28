@@ -70,18 +70,6 @@ impl AffineExpr {
             Binary(_, both) => both.0.is_symbolic_or_constant() && both.1.is_symbolic_or_constant(),
         }
     }
-    /// Whether every product has a constant factor and every divisor is a positive constant.
-    #[must_use]
-    pub fn is_pure_affine(&self) -> bool {
-        match self {
-            Dim(_) | Symbol(_) | Constant(_) => true,
-            Binary(op, both) => {
-                let (a, b) = &**both;
-                let constant = matches!(b, Constant(_)) || *op == Mul && matches!(a, Constant(_));
-                a.is_pure_affine() && b.is_pure_affine() && (*op == Add || constant)
-            }
-        }
-    }
     /// The largest number known to divide every value of the expression.
     fn divisor(&self) -> i64 {
         match self {

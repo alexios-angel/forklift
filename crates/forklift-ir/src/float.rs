@@ -522,6 +522,16 @@ mod tests {
     }
 
     #[test]
+    fn keeps_what_is_not_a_number() {
+        let nan = Float::from_f64(FloatKind::F64, f64::NAN);
+        let to = |kind| nan.convert(kind, Round::NearestTiesToEven);
+        let quiet = Float::from_bits(FloatKind::F8E5M2, 0x7E);
+        assert_eq!(to(FloatKind::F8E5M2), (quiet, false));
+        // This format has nothing of the kind.
+        assert!(to(FloatKind::F4E2M1FN).1);
+    }
+
+    #[test]
     fn converts_and_computes() {
         let two = Float::from_f64(FloatKind::F32, 2.5);
         assert_eq!(two.compute(FloatOp::Mul, two).to_f64(), 6.25);
@@ -531,5 +541,7 @@ mod tests {
         let tenth = Float::from_f64(FloatKind::F64, 0.1);
         assert!(tenth.convert(FloatKind::F32, Round::NearestTiesToEven).1);
         assert_eq!(Float::from_int(FloatKind::F16, &Int::new(8, -3), true).unwrap().to_f64(), -3.0);
+        assert!(Float::from_int(FloatKind::F64, &Int::new(127, 1), true).is_some());
+        assert!(Float::from_int(FloatKind::F64, &Int::new(128, 1), true).is_none());
     }
 }

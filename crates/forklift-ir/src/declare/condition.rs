@@ -513,6 +513,8 @@ mod tests {
             ("min(0) & max(3)", "-1", false),
             ("power_of_two", "12", false),
             ("array & each(string)", "[\"a\", 1]", false),
+            ("count(2)", "[1, 2]", true),
+            ("count(2)", "[1]", false),
             ("value(function)", "() -> ()", true),
             ("flat_symbol", "@a::@b", false),
             ("i32s", "array<i32: 1>", true),

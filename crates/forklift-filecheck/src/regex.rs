@@ -610,6 +610,7 @@ mod tests {
         let error = |pattern: &str| Regex::new(pattern.as_bytes(), false).err();
         assert_eq!(error("a**"), Some("repetition-operator operand invalid"));
         assert_eq!(error("(|a)"), Some("empty (sub)expression"));
+        assert_eq!(error("a)"), Some("parentheses not balanced"));
         assert_eq!(error("a{3,1}"), Some("invalid repetition count(s)"));
         assert_eq!(error("a{2"), Some("braces not balanced"));
         assert_eq!(error("[a"), Some("brackets ([ ]) not balanced"));

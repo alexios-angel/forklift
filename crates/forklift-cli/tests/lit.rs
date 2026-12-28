@@ -93,6 +93,19 @@ fn endings() {
 }
 
 #[test]
+fn keeps_only_the_working_folder_that_was_asked_for() {
+    let folder = Folder::new("work");
+    std::fs::write(folder.0.join("where.t"), "RUN: echo %t > %S/path").unwrap();
+    let work = |options: &[&str]| {
+        assert_eq!(lit(&folder.0, &[options, &["where.t"]].concat()).0, Some(0));
+        let path = std::fs::read_to_string(folder.0.join("path")).unwrap();
+        PathBuf::from(path.trim()).parent().unwrap().to_owned()
+    };
+    assert!(!work(&[]).exists());
+    assert!(work(&["--work", "kept"]).exists());
+}
+
+#[test]
 fn known_failures() {
     let folder = Folder::new("known");
     let list = folder.0.join("failing.txt");

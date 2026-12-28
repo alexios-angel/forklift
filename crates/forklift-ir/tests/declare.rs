@@ -78,6 +78,25 @@ summary = "has at most one block"
 attributes = { answer = "Answer" }
 regions = { body = "at most 1" }
 traits = ["NoTerminator"]
+[op.say]
+summary = "begins with an attribute that it can leave out"
+attributes = { mode = "Mode?" }
+format = "($mode^)? attr-dict"
+[op.block]
+summary = "has an end that isn't written if it says nothing"
+regions = { body = "any" }
+traits = ["SingleBlockImplicitTerminator(toy.end)"]
+format = "$body attr-dict"
+[op.end]
+summary = "ends a block"
+operands = { args = "Any*" }
+traits = ["Terminator", "HasParent(toy.block, toy.hold)"]
+format = "attr-dict ($args^ `:` type($args))?"
+[op.two]
+summary = "has two groups of results"
+results = { a = "Any*", b = "Any*" }
+traits = ["AttrSizedResultSegments"]
+format = "`(` type($a) `)` `and` `(` type($b) `)` attr-dict"
 [op.hold]
 summary = "has a region"
 regions = { body = "any" }
@@ -115,6 +134,12 @@ fn formats_come_back() {
         "%1 = toy.call \"f\"() : () -> !toy.box<i32>",
         "%1 = toy.call \"f\"() : () -> !toy.box<!toy.box<i32>, 4>",
         "toy.maybe empty {a = #toy.mode<fast>}",
+        "toy.say",
+        "toy.say <fast> {b}",
+        "toy.block {\n}",
+        "toy.block {\n  toy.end {b}\n}",
+        "toy.block {\n  toy.end %0#0 : i32\n}",
+        "%1:2 = toy.two(i32) and(i64)",
     ];
     for text in cases {
         assert_eq!(read(text, false).as_deref(), Ok(text));
@@ -131,7 +156,7 @@ fn defaults_are_filled_in() {
 }
 
 /// What is wrong, and the error.
-const ERRORS: [(&str, &str); 16] = [
+const ERRORS: [(&str, &str); 17] = [
     ("toy.add %0#0 : i32", "2:13: error: expected ','"),
     ("%1 = toy.add %0#0, %0#1 : f32", "2:27: error: invalid kind of type specified"),
     (
@@ -158,6 +183,7 @@ const ERRORS: [(&str, &str); 16] = [
          string attribute",
     ),
     ("\"toy.hold\"() : () -> ()", "2:1: error: 'toy.hold' op requires one region"),
+    ("toy.end", "2:1: error: 'toy.end' op expects parent op to be one of 'toy.block, toy.hold'"),
     (
         "\"toy.ask\"() ({\n^a:\n}) {answer = 1 : i32} : () -> ()",
         "2:1: error: 'toy.ask' op attribute 'answer' failed to satisfy constraint: an answer",

@@ -338,5 +338,6 @@ mod tests {
         assert_eq!(parts("a\n// -----\nb\n// -----\n"), ["a\n", "\nb\n", "\n"]);
         assert_eq!(parts("a\n// ----\nb"), ["a\n// ----\nb"]);
         assert_eq!(parts(""), [""; 0]);
+        assert_eq!(parts("a\n// -----"), ["a\n// -----"]);
     }
 }

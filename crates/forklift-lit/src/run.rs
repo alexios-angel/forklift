@@ -309,6 +309,8 @@ mod tests {
         assert_eq!(run("cat missing | true"), Ok(false));
         assert_eq!(run("not true || env A=b printf x >> out"), Ok(true));
         assert_eq!(run("true && test a = b"), Ok(false));
+        assert_eq!(run("true ; test a = b"), Ok(false));
+        assert_eq!(run("test a = b ; true"), Ok(true));
         assert!(run("curl x").is_err());
         assert!(std::fs::read_to_string(folder.join("out")).unwrap().ends_with("\nx"));
         std::fs::remove_dir_all(&folder).unwrap();

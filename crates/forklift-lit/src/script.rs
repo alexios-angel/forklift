@@ -266,6 +266,8 @@ mod tests {
         assert_eq!(holds("target={{(s390x|sparc.*)-.*}}"), Ok(false));
         assert!(holds("a b").is_err());
         assert!(holds("(a").is_err());
-        assert!(holds(&"!".repeat(100_000)).is_err());
+        let (deepest, too_deep) = ("!".repeat(100) + "yes", "!".repeat(101) + "yes");
+        assert_eq!(holds(&deepest), Ok(false));
+        assert!(holds(&too_deep).is_err());
     }
 }

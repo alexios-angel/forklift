@@ -204,6 +204,20 @@ mod tests {
     }
 
     #[test]
+    fn adds_to_the_end_of_a_file() {
+        let redirects = |text| parse(text).unwrap().first.remove(0).redirects;
+        let file = |stream, append| Redirect::Output { stream, path: "f".to_owned(), append };
+        assert_eq!(
+            redirects("a >f 2>>f"),
+            [file(Stream::Output, false), file(Stream::Errors, true)]
+        );
+        assert_eq!(
+            redirects("a >>f 2>f"),
+            [file(Stream::Output, true), file(Stream::Errors, false)]
+        );
+    }
+
+    #[test]
     fn refuses_what_it_does_not_know() {
         for text in ["a *.txt", "a 'b", "a |", "a & b", "a 3>b", "| a", "a >"] {
             assert!(parse(text).is_err(), "{text}");

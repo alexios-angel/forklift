@@ -23,6 +23,13 @@ fn directives() {
 }
 
 #[test]
+fn refers_to_a_variable_after_other_groups() {
+    let check = "CHECK: {{a|b}} {{c|d}} [[V:e+]] [[V]]!\n";
+    assert_eq!(run(&Request::default(), check, "b c ee ee!\n").0, Ending::Good);
+    assert_eq!(run(&Request::default(), check, "b c ee e!\n").0, Ending::Bad);
+}
+
+#[test]
 fn numbers() {
     let check =
         "CHECK: at [[#%x,AT:]]\nCHECK: next [[#%X,AT+1]] line [[#@LINE]] max [[#max(AT,3)]]\n";

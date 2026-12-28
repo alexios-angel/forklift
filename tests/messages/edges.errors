@@ -16,3 +16,18 @@ edges.mlir:29:20: error: expected integer elements, but parsed floating-point
 edges.mlir:38:22: error: integer bitwidth is limited to 16777215 bits
 %0 = "a.c"() : () -> i16777216
                      ^
+edges.mlir:40:34: error: missing left operand of binary operator
+"a.b"() {a = affine_map<(d0) -> (* 2)>} : () -> ()
+                                 ^
+edges.mlir:42:39: error: missing right operand of binary operator
+"a.b"() {a = affine_map<(d0) -> (d0 + * 2)>} : () -> ()
+                                      ^
+edges.mlir:44:14: error: expected shape ([4]); inferred shape of indices literal ([1, 2]); inferred shape of values literal ([1])
+"a.b"() {a = sparse<[[0, 1]], [1]> : tensor<4xi32>} : () -> ()
+             ^
+edges.mlir:46:14: error: expected shape ([4, 4]); inferred shape of indices literal ([2, 2]); inferred shape of values literal ([1])
+"a.b"() {a = sparse<[[0, 1], [1, 1]], [1]> : tensor<4x4xi32>} : () -> ()
+             ^
+edges.mlir:48:41: error: non-affine expression: at least one of the multiply operands has to be either a constant or symbolic
+"a.b"() {a = affine_map<(d0, d1) -> (d0 * d1)>} : () -> ()
+                                        ^
