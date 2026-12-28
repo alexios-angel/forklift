@@ -21,6 +21,15 @@ pub fn verify(cx: &Context, op: OpRef<'_>) -> Checked {
     verify_in(cx, op, op.parent().as_slice())
 }
 
+/// Whether [`verify`] finds nothing wrong. What the checks have to say beside that isn't kept.
+pub(crate) fn is_right(cx: &Context, op: OpRef<'_>) -> bool {
+    let said = cx.take_remarks();
+    let is_right = verify(cx, op).is_ok();
+    drop(cx.take_remarks());
+    said.into_iter().for_each(|remark| cx.remark(remark));
+    is_right
+}
+
 /// Checks an operation and all in it when the ones around it can be in other bodies. `around` has the
 /// nearest one in each of these bodies, from the inside out.
 ///

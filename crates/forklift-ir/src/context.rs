@@ -3,7 +3,7 @@
 use std::any::TypeId;
 use std::hash::{BuildHasher, BuildHasherDefault};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use num_bigint::BigInt;
 use rustc_hash::FxHashMap;
@@ -16,7 +16,7 @@ use crate::declare::AttrSlot;
 use crate::dialect::{Dialect, OpDef, ParamDef};
 use crate::float::{Float, FloatKind};
 use crate::int::Int;
-use crate::location::Source;
+use crate::location::{Diagnostic, Source};
 use crate::text::PrintOptions;
 
 /// The dialects in use, and the types, attributes, names and sources that modules share.
@@ -40,6 +40,8 @@ pub struct Context {
     show_ops: bool,
     /// How errors show an operation.
     print_options: PrintOptions,
+    /// What checks had to say beside errors.
+    remarks: Arc<Mutex<Vec<Diagnostic>>>,
 }
 
 impl Context {
@@ -76,7 +78,17 @@ impl Context {
             allow_unregistered: false,
             show_ops: false,
             print_options: PrintOptions::default(),
+            remarks: Arc::default(),
         }
+    }
+    /// Keeps something that a check has to say about code that isn't wrong.
+    pub fn remark(&self, remark: Diagnostic) {
+        self.remarks.lock().unwrap_or_else(PoisonError::into_inner).push(remark);
+    }
+    /// Takes what was said since the last time, for whoever shows it.
+    #[must_use]
+    pub fn take_remarks(&self) -> Vec<Diagnostic> {
+        std::mem::take(&mut self.remarks.lock().unwrap_or_else(PoisonError::into_inner))
     }
     /// Adds a dialect, and gives its number.
     pub fn load(&mut self, dialect: Dialect) -> u32 {

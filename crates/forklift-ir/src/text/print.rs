@@ -16,7 +16,7 @@ use crate::dialect::{Dialect, ParamDef, Trait};
 use crate::float::Float;
 use crate::int::Int;
 use crate::location::Loc;
-use crate::verify::verify;
+use crate::verify::is_right;
 
 /// How to write a module. The fields do what `mlir-opt`'s options of the same meaning do.
 #[derive(Clone, Debug)]
@@ -100,7 +100,7 @@ pub struct Printer<'a> {
 pub fn print_op(cx: &Context, op: OpRef<'_>, options: &PrintOptions) -> String {
     let mut options = options.clone();
     // An operation's own syntax can leave out what is wrong with it, or fail to show it.
-    options.generic |= !options.assume_verified && !options.generic && verify(cx, op).is_err();
+    options.generic |= !options.assume_verified && !options.generic && !is_right(cx, op);
     let options = &options;
     let mut printer = Printer::new(cx, options.clone());
     if !options.local_scope {

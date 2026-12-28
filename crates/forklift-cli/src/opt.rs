@@ -225,17 +225,24 @@ impl Tool<'_> {
         (text_to_bytes(&output), good)
     }
     /// Does all there is to do for one module of the file.
-    fn part(&self, at: Range<usize>, out: &mut String, expected: Option<&mut Expected>) -> bool {
+    fn part(
+        &self,
+        at: Range<usize>,
+        out: &mut String,
+        mut expected: Option<&mut Expected>,
+    ) -> bool {
         let show_ops = expected.is_none() && self.config.ops_in_errors;
         let cx = Context::new(self.dialects.clone())
             .with_unregistered(self.config.allow_unregistered)
             .with_ops_in_errors(show_ops, self.print.clone());
-        match self.module(&cx, at) {
+        let result = self.module(&cx, at);
+        let good = report(&cx, &cx.take_remarks(), expected.as_deref_mut());
+        match result {
             Ok(text) => {
                 *out += &text;
-                true
+                good
             }
-            Err(errors) => report(&cx, &errors, expected),
+            Err(errors) => report(&cx, &errors, expected) && good,
         }
     }
     fn near_miss(&self, at: usize) {
@@ -301,11 +308,12 @@ fn roundtrip(cx: &Context, root: OpRef<'_>) -> Result<(), Vec<Diagnostic>> {
     Err(vec![*root.op_error(cx, &message)])
 }
 
-/// Shows errors, or compares them with those that were expected. The result says if all is well.
+/// Shows errors and remarks, or compares them with those that were expected. The result says if all
+/// is well.
 fn report(cx: &Context, errors: &[Diagnostic], expected: Option<&mut Expected>) -> bool {
     let Some(expected) = expected else {
         errors.iter().for_each(|error| eprint!("{}", error.render(cx)));
-        return false;
+        return errors.iter().all(|error| error.severity != Severity::Error);
     };
     let mut good = true;
     for error in errors {
