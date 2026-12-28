@@ -4,18 +4,19 @@
 //! An operation that passed the checks has all its parts. One that didn't can lack one, and
 //! asking for it may panic.
 
-#![allow(clippy::too_many_lines)]
+#![allow(clippy::too_many_arguments, clippy::too_many_lines)]
 
 use std::any::TypeId;
 
 #[allow(unused_imports)]
 use forklift_ir::Context;
 #[allow(unused_imports)]
-use forklift_ir::body::{BlockId, OpRef, RegionId, ValueId};
+use forklift_ir::body::{BlockId, OpRef, OpState, RegionId, ValueId};
 #[allow(unused_imports)]
-use forklift_ir::data::Attr;
+use forklift_ir::data::{Attr, Type};
 use forklift_ir::declare::load;
 use forklift_ir::dialect::Dialect;
+use forklift_ir::location::Loc;
 
 /// Reads the declarations.
 pub(crate) fn declarations() -> Dialect {
@@ -63,6 +64,8 @@ impl<'a> AssertOp<'a> {
     pub fn arg(self) -> ValueId { self.0.operand(0) }
     /// `msg`: string attribute.
     pub fn msg(self, cx: &Context) -> Option<Attr> { self.0.attr(cx, "msg") }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, arg: ValueId, msg: Attr) -> OpState { OpState::new(cx.name("cf.assert"), loc).operands(&[arg]).set(cx, "msg", msg).with_defaults(cx) }
 }
 
 /// `cf.br`: Branch operation.
@@ -78,6 +81,8 @@ impl<'a> BranchOp<'a> {
     pub fn dest_operands(self) -> impl ExactSizeIterator<Item = ValueId> + Clone + use<'a> { self.0.operands_in(0..self.0.operands().len()) }
     /// `dest`.
     pub fn dest(self) -> BlockId { self.0.successors()[0] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, dest_operands: &[ValueId], dest: BlockId) -> OpState { OpState::new(cx.name("cf.br"), loc).operands(dest_operands).successors(&[dest]).with_defaults(cx) }
 }
 
 /// `cf.cond_br`: Conditional branch operation.
@@ -101,6 +106,8 @@ impl<'a> CondBranchOp<'a> {
     pub fn true_dest(self) -> BlockId { self.0.successors()[0] }
     /// `falseDest`.
     pub fn false_dest(self) -> BlockId { self.0.successors()[1] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, condition: ValueId, true_dest_operands: &[ValueId], false_dest_operands: &[ValueId], true_dest: BlockId, false_dest: BlockId) -> OpState { OpState::new(cx.name("cf.cond_br"), loc).operands(&[condition]).operands(true_dest_operands).operands(false_dest_operands).sizes(cx, "operandSegmentSizes", &[1, true_dest_operands.len(), false_dest_operands.len()]).successors(&[true_dest]).successors(&[false_dest]).with_defaults(cx) }
 }
 
 /// `cf.switch`: Switch operation.
@@ -126,4 +133,6 @@ impl<'a> SwitchOp<'a> {
     pub fn default_destination(self) -> BlockId { self.0.successors()[0] }
     /// `caseDestinations`.
     pub fn case_destinations(self) -> &'a [BlockId] { &self.0.successors()[1..] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, flag: ValueId, default_operands: &[ValueId], case_operands: &[ValueId], case_operand_segments: Attr, default_destination: BlockId, case_destinations: &[BlockId]) -> OpState { OpState::new(cx.name("cf.switch"), loc).operands(&[flag]).operands(default_operands).operands(case_operands).sizes(cx, "operandSegmentSizes", &[1, default_operands.len(), case_operands.len()]).set(cx, "case_operand_segments", case_operand_segments).successors(&[default_destination]).successors(case_destinations).with_defaults(cx) }
 }

@@ -4,18 +4,19 @@
 //! An operation that passed the checks has all its parts. One that didn't can lack one, and
 //! asking for it may panic.
 
-#![allow(clippy::too_many_lines)]
+#![allow(clippy::too_many_arguments, clippy::too_many_lines)]
 
 use std::any::TypeId;
 
 #[allow(unused_imports)]
 use forklift_ir::Context;
 #[allow(unused_imports)]
-use forklift_ir::body::{BlockId, OpRef, RegionId, ValueId};
+use forklift_ir::body::{BlockId, OpRef, OpState, RegionId, ValueId};
 #[allow(unused_imports)]
-use forklift_ir::data::Attr;
+use forklift_ir::data::{Attr, Type};
 use forklift_ir::declare::load;
 use forklift_ir::dialect::Dialect;
+use forklift_ir::location::Loc;
 
 /// Reads the declarations.
 pub(crate) fn declarations() -> Dialect {
@@ -72,6 +73,8 @@ impl<'a> CallOp<'a> {
     pub fn res_attrs(self, cx: &Context) -> Option<Attr> { self.0.attr(cx, "res_attrs") }
     /// `no_inline`: unit attribute.
     pub fn no_inline(self, cx: &Context) -> bool { self.0.attr(cx, "no_inline").is_some() }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, operands: &[ValueId], unnamed_0: &[Type], callee: Attr) -> OpState { OpState::new(cx.name("func.call"), loc).operands(operands).results(unnamed_0).set(cx, "callee", callee).with_defaults(cx) }
 }
 
 /// `func.call_indirect`: indirect call operation.
@@ -93,6 +96,8 @@ impl<'a> CallIndirectOp<'a> {
     pub fn arg_attrs(self, cx: &Context) -> Option<Attr> { self.0.attr(cx, "arg_attrs") }
     /// `res_attrs`: Array of dictionary attributes.
     pub fn res_attrs(self, cx: &Context) -> Option<Attr> { self.0.attr(cx, "res_attrs") }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, callee: ValueId, callee_operands: &[ValueId], results: &[Type]) -> OpState { OpState::new(cx.name("func.call_indirect"), loc).operands(&[callee]).operands(callee_operands).results(results).with_defaults(cx) }
 }
 
 /// `func.constant`: constant.
@@ -106,6 +111,8 @@ impl<'a> ConstantOp<'a> {
     }
     /// `value`: flat symbol reference attribute.
     pub fn value(self, cx: &Context) -> Option<Attr> { self.0.attr(cx, "value") }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, unnamed_0: Type, value: Attr) -> OpState { OpState::new(cx.name("func.constant"), loc).results(&[unnamed_0]).set(cx, "value", value).with_defaults(cx) }
 }
 
 /// `func.func`: An operation with a name containing a single `SSACFG` region.
@@ -131,6 +138,8 @@ impl<'a> FuncOp<'a> {
     pub fn no_inline(self, cx: &Context) -> bool { self.0.attr(cx, "no_inline").is_some() }
     /// `body`.
     pub fn body(self) -> RegionId { self.0.regions()[0] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, sym_name: Attr, function_type: Attr, body: RegionId) -> OpState { OpState::new(cx.name("func.func"), loc).set(cx, "sym_name", sym_name).set(cx, "function_type", function_type).regions(&[body]).with_defaults(cx) }
 }
 
 /// `func.return`: Function return operation.
@@ -144,4 +153,6 @@ impl<'a> ReturnOp<'a> {
     }
     /// `operands`: any non-token type.
     pub fn operands(self) -> impl ExactSizeIterator<Item = ValueId> + Clone + use<'a> { self.0.operands_in(0..self.0.operands().len()) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, operands: &[ValueId]) -> OpState { OpState::new(cx.name("func.return"), loc).operands(operands).with_defaults(cx) }
 }

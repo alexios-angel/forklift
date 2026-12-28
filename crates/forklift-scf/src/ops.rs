@@ -4,18 +4,19 @@
 //! An operation that passed the checks has all its parts. One that didn't can lack one, and
 //! asking for it may panic.
 
-#![allow(clippy::too_many_lines)]
+#![allow(clippy::too_many_arguments, clippy::too_many_lines)]
 
 use std::any::TypeId;
 
 #[allow(unused_imports)]
 use forklift_ir::Context;
 #[allow(unused_imports)]
-use forklift_ir::body::{BlockId, OpRef, RegionId, ValueId};
+use forklift_ir::body::{BlockId, OpRef, OpState, RegionId, ValueId};
 #[allow(unused_imports)]
-use forklift_ir::data::Attr;
+use forklift_ir::data::{Attr, Type};
 use forklift_ir::declare::load;
 use forklift_ir::dialect::Dialect;
+use forklift_ir::location::Loc;
 
 /// Reads the declarations.
 pub(crate) fn declarations() -> Dialect {
@@ -87,6 +88,8 @@ impl<'a> ConditionOp<'a> {
     pub fn condition(self) -> ValueId { self.0.operand(0) }
     /// `args`: any non-token type.
     pub fn args(self) -> impl ExactSizeIterator<Item = ValueId> + Clone + use<'a> { self.0.operands_in(1..self.0.operands().len()) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, condition: ValueId, args: &[ValueId]) -> OpState { OpState::new(cx.name("scf.condition"), loc).operands(&[condition]).operands(args).with_defaults(cx) }
 }
 
 /// `scf.execute_region`: operation that executes its region exactly once.
@@ -102,6 +105,8 @@ impl<'a> ExecuteRegionOp<'a> {
     pub fn no_inline(self, cx: &Context) -> bool { self.0.attr(cx, "no_inline").is_some() }
     /// `region`.
     pub fn region(self) -> RegionId { self.0.regions()[0] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, unnamed_0: &[Type], region: RegionId) -> OpState { OpState::new(cx.name("scf.execute_region"), loc).results(unnamed_0).regions(&[region]).with_defaults(cx) }
 }
 
 /// `scf.for`: for operation.
@@ -127,6 +132,8 @@ impl<'a> ForOp<'a> {
     pub fn unsigned_cmp(self, cx: &Context) -> bool { self.0.attr(cx, "unsignedCmp").is_some() }
     /// `region`.
     pub fn region(self) -> RegionId { self.0.regions()[0] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lower_bound: ValueId, upper_bound: ValueId, step: ValueId, init_args: &[ValueId], results: &[Type], region: RegionId) -> OpState { OpState::new(cx.name("scf.for"), loc).operands(&[lower_bound]).operands(&[upper_bound]).operands(&[step]).operands(init_args).results(results).regions(&[region]).with_defaults(cx) }
 }
 
 /// `scf.forall`: evaluate a block multiple times in parallel.
@@ -158,6 +165,8 @@ impl<'a> ForallOp<'a> {
     pub fn mapping(self, cx: &Context) -> Option<Attr> { self.0.attr(cx, "mapping") }
     /// `region`.
     pub fn region(self) -> RegionId { self.0.regions()[0] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, dynamic_lower_bound: &[ValueId], dynamic_upper_bound: &[ValueId], dynamic_step: &[ValueId], outputs: &[ValueId], results: &[Type], static_lower_bound: Attr, static_upper_bound: Attr, static_step: Attr, region: RegionId) -> OpState { OpState::new(cx.name("scf.forall"), loc).operands(dynamic_lower_bound).operands(dynamic_upper_bound).operands(dynamic_step).operands(outputs).sizes(cx, "operandSegmentSizes", &[dynamic_lower_bound.len(), dynamic_upper_bound.len(), dynamic_step.len(), outputs.len()]).results(results).set(cx, "staticLowerBound", static_lower_bound).set(cx, "staticUpperBound", static_upper_bound).set(cx, "staticStep", static_step).regions(&[region]).with_defaults(cx) }
 }
 
 /// `scf.forall.in_parallel`: terminates a `forall` block.
@@ -171,6 +180,8 @@ impl<'a> InParallelOp<'a> {
     }
     /// `region`.
     pub fn region(self) -> RegionId { self.0.regions()[0] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, region: RegionId) -> OpState { OpState::new(cx.name("scf.forall.in_parallel"), loc).regions(&[region]).with_defaults(cx) }
 }
 
 /// `scf.if`: if-then-else operation.
@@ -190,6 +201,8 @@ impl<'a> IfOp<'a> {
     pub fn then_region(self) -> RegionId { self.0.regions()[0] }
     /// `elseRegion`.
     pub fn else_region(self) -> RegionId { self.0.regions()[1] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, condition: ValueId, results: &[Type], then_region: RegionId, else_region: RegionId) -> OpState { OpState::new(cx.name("scf.if"), loc).operands(&[condition]).results(results).regions(&[then_region]).regions(&[else_region]).with_defaults(cx) }
 }
 
 /// `scf.index_switch`: switch-case operation on an index argument.
@@ -211,6 +224,8 @@ impl<'a> IndexSwitchOp<'a> {
     pub fn default_region(self) -> RegionId { self.0.regions()[0] }
     /// `caseRegions`.
     pub fn case_regions(self) -> &'a [RegionId] { &self.0.regions()[1..] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, arg: ValueId, results: &[Type], cases: Attr, default_region: RegionId, case_regions: &[RegionId]) -> OpState { OpState::new(cx.name("scf.index_switch"), loc).operands(&[arg]).results(results).set(cx, "cases", cases).regions(&[default_region]).regions(case_regions).with_defaults(cx) }
 }
 
 /// `scf.parallel`: parallel for operation.
@@ -234,6 +249,8 @@ impl<'a> ParallelOp<'a> {
     pub fn results(self) -> impl ExactSizeIterator<Item = ValueId> + Clone + use<'a> { self.0.results_in(0..self.0.results().len()) }
     /// `region`.
     pub fn region(self) -> RegionId { self.0.regions()[0] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, lower_bound: &[ValueId], upper_bound: &[ValueId], step: &[ValueId], init_vals: &[ValueId], results: &[Type], region: RegionId) -> OpState { OpState::new(cx.name("scf.parallel"), loc).operands(lower_bound).operands(upper_bound).operands(step).operands(init_vals).sizes(cx, "operandSegmentSizes", &[lower_bound.len(), upper_bound.len(), step.len(), init_vals.len()]).results(results).regions(&[region]).with_defaults(cx) }
 }
 
 /// `scf.reduce`: reduce operation for scf.parallel.
@@ -249,6 +266,8 @@ impl<'a> ReduceOp<'a> {
     pub fn operands(self) -> impl ExactSizeIterator<Item = ValueId> + Clone + use<'a> { self.0.operands_in(0..self.0.operands().len()) }
     /// `reductions`.
     pub fn reductions(self) -> &'a [RegionId] { &self.0.regions()[0..] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, operands: &[ValueId], reductions: &[RegionId]) -> OpState { OpState::new(cx.name("scf.reduce"), loc).operands(operands).regions(reductions).with_defaults(cx) }
 }
 
 /// `scf.reduce.return`: terminator for reduce operation.
@@ -262,6 +281,8 @@ impl<'a> ReduceReturnOp<'a> {
     }
     /// `result`: any non-token type.
     pub fn result(self) -> ValueId { self.0.operand(0) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, result: ValueId) -> OpState { OpState::new(cx.name("scf.reduce.return"), loc).operands(&[result]).with_defaults(cx) }
 }
 
 /// `scf.while`: a generic 'while' loop.
@@ -281,6 +302,8 @@ impl<'a> WhileOp<'a> {
     pub fn before(self) -> RegionId { self.0.regions()[0] }
     /// `after`.
     pub fn after(self) -> RegionId { self.0.regions()[1] }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, inits: &[ValueId], results: &[Type], before: RegionId, after: RegionId) -> OpState { OpState::new(cx.name("scf.while"), loc).operands(inits).results(results).regions(&[before]).regions(&[after]).with_defaults(cx) }
 }
 
 /// `scf.yield`: loop yield and termination operation.
@@ -294,4 +317,6 @@ impl<'a> YieldOp<'a> {
     }
     /// `results`: any non-token type.
     pub fn results(self) -> impl ExactSizeIterator<Item = ValueId> + Clone + use<'a> { self.0.operands_in(0..self.0.operands().len()) }
+    /// Makes one. [`OpState::set`] adds what can be left out.
+    pub fn make(cx: &Context, loc: Loc, results: &[ValueId]) -> OpState { OpState::new(cx.name("scf.yield"), loc).operands(results).with_defaults(cx) }
 }

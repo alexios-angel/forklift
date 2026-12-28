@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use forklift_ir::declare::condition::{Condition, Kind};
 use forklift_ir::declare::{AttrSlot, Cases, Count, ParamKind, Shape, Slot, load};
-use forklift_ir::dialect::{Dialect, OpDef, Trait};
+use forklift_ir::dialect::{Dialect, OpDef, ParamDef, Trait};
 
 /// Words of Rust that a part of an operation can have as its name. They get a `_`.
 const WORDS: [&str; 12] =
@@ -22,18 +22,19 @@ pub fn generate(text: &str) -> Result<String, String> {
 //! An operation that passed the checks has all its parts. One that didn't can lack one, and
 //! asking for it may panic.
 
-#![allow(clippy::too_many_lines)]
+#![allow(clippy::too_many_arguments, clippy::too_many_lines)]
 
 use std::any::TypeId;
 
 #[allow(unused_imports)]
 use forklift_ir::Context;
 #[allow(unused_imports)]
-use forklift_ir::body::{{BlockId, OpRef, RegionId, ValueId}};
+use forklift_ir::body::{{BlockId, OpRef, OpState, RegionId, ValueId}};
 #[allow(unused_imports)]
-use forklift_ir::data::Attr;
+use forklift_ir::data::{{Attr, Type}};
 use forklift_ir::declare::load;
 use forklift_ir::dialect::Dialect;
+use forklift_ir::location::Loc;
 
 /// Reads the declarations.
 pub(crate) fn declarations() -> Dialect {{
@@ -48,7 +49,12 @@ pub(crate) fn declarations() -> Dialect {{
         one_op(&mut out, &dialect, op, &view);
     }
     for cases in &dialect.enums {
-        if cases.separator.is_some() { flags(&mut out, cases) } else { numbers(&mut out, cases) }
+        if cases.separator.is_some() {
+            flags(&mut out, cases)
+        } else {
+            numbers(&mut out, cases)
+        }
+        attr_of_case(&mut out, &dialect, cases);
     }
     Ok(out)
 }
@@ -138,7 +144,79 @@ impl<'a> {class}<'a> {{
     let blocks = lists(&blocks, "successors", "BlockId");
     let parts = operands.into_iter().chain(results).chain(attrs).chain(regions).chain(blocks);
     parts.for_each(|part| one_part(out, &part));
+    maker(out, op);
     out.push_str("}\n");
+}
+
+/// The function that makes an operation, as it is put together: what it takes, and what it does.
+struct Maker {
+    takes: String,
+    body: String,
+}
+
+/// Writes the function that makes an operation. It takes all that has no default.
+fn maker(out: &mut String, op: &OpDef) {
+    let shape = shape(op);
+    let body = format!("OpState::new(cx.name(\"{}\"), loc)", op.name);
+    let mut maker = Maker { takes: String::new(), body };
+    maker.values("operand", "ValueId", &shape.operands, shape.has(Trait::OperandSegments));
+    maker.values("result", "Type", &shape.results, shape.has(Trait::ResultSegments));
+    for slot in shape.attrs.iter().filter(|slot| slot.is_needed() && slot.default.is_none()) {
+        let given = maker.take(&slot.name, "Attr");
+        let _ = write!(maker.body, ".set(cx, \"{}\", {given})", slot.name);
+    }
+    for slot in &shape.successors {
+        maker.list("successors", "BlockId", &slot.name, slot.many);
+    }
+    for slot in &shape.regions {
+        maker.list("regions", "RegionId", &slot.name, slot.many);
+    }
+    let Maker { takes, body } = maker;
+    let _ = writeln!(
+        out,
+        "    /// Makes one. [`OpState::set`] adds what can be left out.\n    \
+         pub fn make(cx: &Context, loc: Loc{takes}) -> OpState {{ {body}.with_defaults(cx) }}"
+    );
+}
+
+impl Maker {
+    /// Adds something that the function takes, and gives its name.
+    fn take(&mut self, name: &str, ty: &str) -> String {
+        let name = match function_name(name) {
+            name if ["cx", "loc"].contains(&&*name) => name + "_",
+            name => name,
+        };
+        let _ = write!(self.takes, ", {name}: {ty}");
+        name
+    }
+    /// Adds the operands, or the types of the results.
+    fn values(&mut self, what: &str, id: &str, slots: &[Slot], has_sizes: bool) {
+        let mut sizes = Vec::new();
+        for slot in slots {
+            let (ty, given) = match slot.count {
+                Count::One => (id.to_owned(), "&[NAME]"),
+                Count::Optional => (format!("Option<{id}>"), "NAME.as_slice()"),
+                _ => (format!("&[{id}]"), "NAME"),
+            };
+            let given = given.replace("NAME", &self.take(&slot.name, &ty));
+            let is_one = slot.count == Count::One;
+            sizes.push(if is_one { "1".to_owned() } else { format!("{given}.len()") });
+            let _ = write!(self.body, ".{what}s({given})");
+        }
+        if has_sizes {
+            let _ =
+                write!(self.body, ".sizes(cx, \"{what}SegmentSizes\", &[{}])", sizes.join(", "));
+        }
+    }
+    /// Adds a block or a region, or any number of them.
+    fn list(&mut self, what: &str, id: &str, name: &str, many: bool) {
+        let given = if many {
+            self.take(name, &format!("&[{id}]"))
+        } else {
+            format!("&[{}]", self.take(name, id))
+        };
+        let _ = write!(self.body, ".{what}({given})");
+    }
 }
 
 fn one_part(out: &mut String, part: &Part<'_>) {
@@ -328,6 +406,29 @@ impl {class} {{
     pub fn has(self, other: Self) -> bool { self.0 & other.0 == other.0 }
 }
 ",
+    );
+}
+
+/// Writes the function that gives the attribute for named numbers.
+fn attr_of_case(out: &mut String, dialect: &Dialect, cases: &Cases) {
+    let class = camel_case(&cases.name);
+    let number = if cases.separator.is_some() { "self.0" } else { "self as i64" };
+    let of_this = |def: &&ParamDef| {
+        matches!(&def.params[..], [param]
+            if matches!(&param.kind, ParamKind::Case(name) if *name == cases.name))
+    };
+    let body = match dialect.attrs.iter().find(of_this) {
+        Some(def) => format!("cx.case_attr(\"{}\", \"{}\", {number})", dialect.name, def.name),
+        None => format!("cx.int(cx.int_type({}), {number})", cases.width),
+    };
+    let _ = write!(
+        out,
+        r"
+impl {class} {{
+    /// The attribute for it.
+    pub fn attr(self, cx: &Context) -> Attr {{ {body} }}
+}}
+"
     );
 }
 
