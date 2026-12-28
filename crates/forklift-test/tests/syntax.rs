@@ -52,6 +52,10 @@ fn parts_of_formats_come_back() {
   test.using_property_in_custom [1, 4, 20]
   test.using_property_ref_in_custom 1 + 4 = 5
   test.with_versioned_properties 1 | 2
+  test.default_dialect {
+    with_versioned_properties 1 | 2
+    "test.terminator"() : () -> ()
+  }
 }
 "#;
     assert_eq!(round_trip(text), text);

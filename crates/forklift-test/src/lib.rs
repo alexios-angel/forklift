@@ -38,6 +38,7 @@ pub fn dialect() -> Dialect {
     for name in ["graph_region", "isolated_graph_region"] {
         dialect.op_mut(name).traits.push(Trait::GraphRegion);
     }
+    dialect.op_mut("default_dialect").traits.push(Trait::DefaultDialect);
     dialect
 }
 
