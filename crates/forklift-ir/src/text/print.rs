@@ -7,7 +7,7 @@ use std::fmt::{Display, Write as _};
 use rustc_hash::FxHashMap;
 
 use super::alias::{Aliases, Collector, Item, inside_attr, inside_type, is_identity};
-use super::names::{Names, ValueName};
+use super::names::{GiveName, Named, Names, ValueName};
 use super::ops::STAND_IN;
 use super::{write_name, write_quoted};
 use crate::body::{BlockId, Body, OpId, OpRef, RegionId, ValueId};
@@ -17,7 +17,7 @@ use crate::dialect::{Dialect, ParamDef, Trait};
 use crate::float::Float;
 use crate::int::Int;
 use crate::location::Loc;
-use crate::verify::is_right;
+use crate::verify::{is_right, verify_alone};
 
 /// How to write a module. The fields do what `mlir-opt`'s options of the same meaning do.
 #[derive(Clone, Debug)]
@@ -35,12 +35,18 @@ pub struct PrintOptions {
     pub skip_regions: bool,
     /// Adds comments that tell who uses each value.
     pub value_users: bool,
+    /// Writes properties among the other attributes, as it was done before there were any. This is
+    /// only for the generic form.
+    pub properties_as_attributes: bool,
     /// Uses each number once in the whole module.
     pub unique_ids: bool,
     /// Names values after their locations.
     pub names_from_locations: bool,
     /// Writes the module's own syntax without checking first that the module is right.
     pub assume_verified: bool,
+    /// If something is wrong, writes only the operations that are wrong in the generic form, and not
+    /// all of them. `mlir-opt` has nothing like it.
+    pub keep_syntax_of_right_ones: bool,
     /// Leaves out the numbers of `dense` attributes with more elements than this.
     pub elide_elements_over: Option<usize>,
     /// Writes `dense` attributes with more elements than this in hexadecimal.
@@ -56,9 +62,11 @@ impl Default for PrintOptions {
             local_scope: false,
             skip_regions: false,
             value_users: false,
+            properties_as_attributes: false,
             unique_ids: false,
             names_from_locations: false,
             assume_verified: false,
+            keep_syntax_of_right_ones: false,
             elide_elements_over: None,
             hex_elements_over: Some(100),
         }
@@ -88,6 +96,10 @@ pub struct Printer<'a> {
     /// The body whose operations are being written.
     body: Option<&'a Body>,
     names: Names,
+    /// Gives the names, if they don't come from the module alone.
+    given: Option<&'a mut GiveName<'a>>,
+    /// Whether to check each operation before its own syntax is used.
+    checks_each: bool,
     aliases: Aliases,
     /// Is there on the first way through.
     collector: Option<Collector>,
@@ -104,9 +116,11 @@ pub struct Printer<'a> {
 pub fn print_op(cx: &Context, op: OpRef<'_>, options: &PrintOptions) -> String {
     let mut options = options.clone();
     // An operation's own syntax can leave out what is wrong with it, or fail to show it.
-    options.generic |= !options.assume_verified && !options.generic && !is_right(cx, op);
+    let is_wrong = !options.assume_verified && !options.generic && !is_right(cx, op);
+    options.generic |= is_wrong && !options.keep_syntax_of_right_ones;
     let options = &options;
     let mut printer = Printer::new(cx, options.clone());
+    printer.checks_each = is_wrong;
     if !options.local_scope {
         printer.collector = Some(Collector::default());
         printer.collect_op(op);
@@ -119,6 +133,24 @@ pub fn print_op(cx: &Context, op: OpRef<'_>, options: &PrintOptions) -> String {
     printer.full_op(op.body, op.id);
     printer.text("\n");
     printer.list_aliases(true);
+    printer.out
+}
+
+/// Writes a part of a body for a larger text, which gives the names. No attribute or type gets a short
+/// name.
+pub fn print_part<'a>(
+    cx: &'a Context,
+    body: &'a Body,
+    options: PrintOptions,
+    name: &'a mut GiveName<'a>,
+    write: impl FnOnce(&mut Printer<'a>),
+) -> String {
+    let mut printer = Printer::new(cx, options);
+    printer.stand_in = Some(cx.name(STAND_IN));
+    printer.body = Some(body);
+    printer.given = Some(name);
+    printer.checks_each = true;
+    write(&mut printer);
     printer.out
 }
 
@@ -153,6 +185,13 @@ impl Context {
         printer.attr(attr);
         printer.out
     }
+    /// An attribute as text, without its type.
+    #[must_use]
+    pub fn show_attr_without_type(&self, attr: Attr) -> String {
+        let mut printer = Printer::new(self, PrintOptions::default());
+        printer.attr_with(attr, TypeSuffix::Omit);
+        printer.out
+    }
     /// A type as text.
     #[must_use]
     pub fn show_type(&self, ty: Type) -> String {
@@ -176,6 +215,8 @@ impl<'a> Printer<'a> {
             indent: 0,
             body: None,
             names: Names::default(),
+            given: None,
+            checks_each: false,
             aliases: Aliases::default(),
             collector: None,
             distinct: FxHashMap::default(),
@@ -231,6 +272,10 @@ impl<'a> Printer<'a> {
             }
             each(self, item);
         }
+    }
+    /// Begins the lines that follow further in, or with a negative number less far in.
+    pub fn indent(&mut self, by: isize) {
+        self.indent = self.indent.saturating_add_signed(by);
     }
     /// Ends a line inside an operation.
     pub fn line_inside(&mut self) {
@@ -324,8 +369,9 @@ impl<'a> Printer<'a> {
         if self.options.locations {
             self.collect(Item::Attr(op.loc().to_attr(self.cx)), true, TypeSuffix::Write);
         }
-        if !self.options.generic
-            && let Some(print) = op.def(self.cx).and_then(|def| def.print.as_ref())
+        let own = op.def(self.cx).filter(|def| !def.print_is_foreign);
+        if let Some(print) = own.and_then(|def| def.print.as_ref())
+            && !self.is_generic(op)
         {
             let around = self.body.replace(op.body);
             print(self, op);
@@ -346,13 +392,16 @@ impl<'a> Printer<'a> {
     }
     fn collect_region(&mut self, body: &'a Body, region: RegionId, with_args: bool) {
         for (index, block) in body.region_blocks(region).enumerate() {
-            let args = if with_args || index > 0 { body.args(block) } else { &[] };
-            for (index, &arg) in args.iter().enumerate() {
-                self.ty(body.type_of(arg));
-                self.collect_loc(body.arg_loc(block, index));
-            }
-            body.block_ops(block).for_each(|op| self.collect_op(body.op(op)));
+            self.collect_block(body, block, with_args || index > 0);
         }
+    }
+    fn collect_block(&mut self, body: &'a Body, block: BlockId, with_args: bool) {
+        let args = if with_args { body.args(block) } else { &[] };
+        for (index, &arg) in args.iter().enumerate() {
+            self.ty(body.type_of(arg));
+            self.collect_loc(body.arg_loc(block, index));
+        }
+        body.block_ops(block).for_each(|op| self.collect_op(body.op(op)));
     }
     fn collect_loc(&mut self, loc: Loc) {
         if self.options.locations {
@@ -936,6 +985,11 @@ impl<'a> Printer<'a> {
 
     // ---- Operations -----------------------------------------------------------------------------
 
+    /// The body that holds what is being written.
+    #[must_use]
+    pub fn body(&self) -> Option<&'a Body> {
+        self.body
+    }
     /// Writes `%name`.
     pub fn value(&mut self, value: ValueId) {
         self.value_part(value, true);
@@ -950,7 +1004,7 @@ impl<'a> Printer<'a> {
         for (&arg, value) in args.iter().zip(values) {
             let name = self.text_of(|p| p.value(value));
             if let Some(name) = name.strip_prefix('%') {
-                self.names.rename(body, arg, name);
+                self.names.give(body, Named::Value(arg), name);
             }
         }
     }
@@ -959,12 +1013,22 @@ impl<'a> Printer<'a> {
         let is_stand_in = |name| body.maker(value).is_some_and(|op| body.name(op) == name);
         self.stand_in.is_some_and(is_stand_in)
     }
+    /// Asks for the name of something that has none yet, if something else gives the names.
+    fn ask_name(&mut self, body: &Body, about: Named) {
+        if let Some(give) = self.given.as_mut().filter(|_| !self.names.has(body, about)) {
+            self.names.give(body, about, &give(body, about));
+        }
+    }
     fn value_part(&mut self, value: ValueId, with_number: bool) {
         if self.collector.is_some() {
             return;
         }
         let Some(body) = self.body else { return };
-        let (head, number) = self.names.head(body, value);
+        self.ask_name(body, Named::Value(value));
+        let (head, number) = match self.given {
+            Some(_) => (value, None),
+            None => self.names.head(body, value),
+        };
         match self.names.value(body, head) {
             Some(ValueName::Number(number)) => {
                 let _ = write!(self.out, "%{number}");
@@ -982,6 +1046,7 @@ impl<'a> Printer<'a> {
     /// Writes `^name`.
     pub fn block_name(&mut self, block: BlockId) {
         let Some(body) = self.body else { return };
+        self.ask_name(body, Named::Block(block));
         // Not all of `self` may be borrowed while the name is, so this writes to `out` itself.
         let _ = match self.names.block(body, block) {
             Some((_, Some(name))) => write!(self.out, "^{name}"),
@@ -1002,10 +1067,13 @@ impl<'a> Printer<'a> {
         self.types(values.iter().map(|&value| body.type_of(value)));
         self.text(")");
     }
-    /// Writes a line: the results, the operation, and where it came from.
+    /// Writes an operation of the body: its results, the operation itself, and where it came from.
+    pub fn nested_op(&mut self, id: OpId) {
+        let Some(body) = self.body else { return };
+        if self.is_collecting() { self.collect_op(body.op(id)) } else { self.full_op(body, id) }
+    }
     fn full_op(&mut self, body: &'a Body, id: OpId) {
         let around = self.body.replace(body);
-        self.spaces();
         self.result_names(body, id);
         let op = body.op(id);
         self.body = Some(op.body);
@@ -1022,6 +1090,7 @@ impl<'a> Printer<'a> {
         if body.result_count(op) == 0 {
             return;
         }
+        body.results(op).for_each(|value| self.ask_name(body, Named::Value(value)));
         let groups = self.names.groups(body, op);
         self.list(groups, |p, (head, count)| {
             p.value_part(head, false);
@@ -1031,13 +1100,18 @@ impl<'a> Printer<'a> {
         });
         self.text(" = ");
     }
+    /// Whether an operation is written in the generic form, by choice or because it is wrong.
+    fn is_generic(&self, op: OpRef<'_>) -> bool {
+        let is_foreign = op.def(self.cx).is_some_and(|def| def.print_is_foreign);
+        let may_be_wrong = self.checks_each && !is_foreign;
+        self.options.generic || may_be_wrong && verify_alone(self.cx, op, &[]).is_err()
+    }
     fn op(&mut self, op: OpRef<'a>) {
-        if !self.options.generic
-            && let Some(print) = op.def(self.cx).and_then(|def| def.print.as_ref())
-        {
+        let is_generic = self.is_generic(op);
+        if !is_generic && let Some(print) = op.def(self.cx).and_then(|def| def.print.as_ref()) {
             self.op_name(op);
             print(self, op);
-        } else if !self.options.generic && self.can_format(op) {
+        } else if !is_generic && self.can_format(op) {
             self.op_name(op);
             self.by_format(op);
         } else {
@@ -1062,7 +1136,9 @@ impl<'a> Printer<'a> {
             self.list(op.successors(), |p, &block| p.block_name(block));
             self.text("]");
         }
-        if let Some(properties) = op.body.properties(op.id) {
+        let as_attributes = self.options.properties_as_attributes;
+        let properties = op.body.properties(op.id);
+        if let Some(properties) = properties.filter(|_| !as_attributes) {
             self.text(" <");
             self.attr(properties);
             self.text(">");
@@ -1072,7 +1148,11 @@ impl<'a> Printer<'a> {
             self.list(op.regions(), |p, &region| p.region(region, true, true, true));
             self.text(")");
         }
-        self.optional_dict(self.cx.entries(op.body.attrs(op.id)), false, &[]);
+        let mut attrs = self.cx.entries(op.body.attrs(op.id)).to_vec();
+        if let Some(properties) = properties.filter(|_| as_attributes) {
+            attrs.extend(self.cx.entries(properties));
+        }
+        self.optional_dict(&attrs, false, &[]);
         self.text(" : (");
         self.list(op.operands(), |p, value| match p.is_nothing(op.body, value) {
             true => p.text("<<NULL TYPE>>"),
@@ -1132,6 +1212,22 @@ impl<'a> Printer<'a> {
         self.spaces();
         self.text("}");
     }
+    /// Writes a block of the body, without the braces of its region. Its name with its arguments, and
+    /// its terminator, can be left out.
+    pub fn block(&mut self, block: BlockId, head: bool, terminator: bool) {
+        let Some(body) = self.body else { return };
+        let region = body.region_of(block);
+        let is_entry = region.and_then(|region| body.entry(region)) == Some(block);
+        if self.is_collecting() {
+            return self.collect_block(body, block, head);
+        }
+        if head {
+            let mut predecessors = region.map(|region| body.predecessors(region));
+            let before = predecessors.as_mut().and_then(|all| all.remove(&block));
+            self.block_head(body, block, is_entry, &before.unwrap_or_default());
+        }
+        self.block_ops(body, block, terminator);
+    }
     fn block_head(&mut self, body: &'a Body, block: BlockId, is_entry: bool, before: &[BlockId]) {
         self.spaces();
         self.block_name(block);
@@ -1178,6 +1274,7 @@ impl<'a> Printer<'a> {
             if !terminator && body.next(op).is_none() && ends(op) {
                 break;
             }
+            self.spaces();
             self.full_op(body, op);
             self.new_line();
         }

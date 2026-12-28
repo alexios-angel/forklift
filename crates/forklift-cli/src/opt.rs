@@ -128,6 +128,7 @@ impl Print {
             assume_verified: self.assume_verified,
             elide_elements_over: self.elide_elements_over,
             hex_elements_over: usize::try_from(self.hex_elements_over).ok(),
+            ..PrintOptions::default()
         }
     }
 }

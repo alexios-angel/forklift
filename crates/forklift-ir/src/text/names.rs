@@ -49,6 +49,19 @@ pub(super) struct Names {
     bodies: FxHashMap<*const Body, BodyNames>,
 }
 
+/// Something that has a name in the text.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Named {
+    /// A value.
+    Value(ValueId),
+    /// A block.
+    Block(BlockId),
+}
+
+/// Gives a value or a block of a body its name, without the `%` or `^`. It is asked about each once,
+/// when the text first needs the name.
+pub type GiveName<'n> = dyn FnMut(&Body, Named) -> String + 'n;
+
 #[derive(Clone, Copy, Default)]
 struct Counters {
     value: u32,
@@ -77,15 +90,42 @@ impl Names {
             used: FxHashSet::default(),
             log: Vec::new(),
         };
-        namer.add_body(op.body);
+        namer.names.add_body(op.body);
+        namer.name_op(op.body, op.id);
+        namer.name_outside(op);
+        if op.id == op.body.root() {
+            // What is in a module is counted from the start, as in MLIR.
+            namer.next = Counters::default();
+        }
         let mut open = Vec::new();
         namer.open_regions(op, &mut open);
-        namer.name_op(op.body, op.id);
         while let Some(region) = open.pop() {
             namer.visit(&region, &mut open);
         }
-        namer.name_outside(op);
         namer.names
+    }
+    fn add_body(&mut self, body: &Body) -> &mut BodyNames {
+        let (values, blocks) = body.table_sizes();
+        self.bodies.entry(body).or_insert_with(|| BodyNames {
+            values: vec![0; values],
+            blocks: vec![0; blocks],
+            ..Default::default()
+        })
+    }
+    /// Whether something has a name of its own.
+    pub(super) fn has(&self, body: &Body, about: Named) -> bool {
+        match about {
+            Named::Value(value) => self.value(body, value).is_some(),
+            Named::Block(block) => self.block(body, block).is_some_and(|name| name.1.is_some()),
+        }
+    }
+    /// Gives something its name.
+    pub(super) fn give(&mut self, body: &Body, about: Named, name: &str) {
+        let names = self.add_body(body);
+        match about {
+            Named::Value(value) => names.values[value.row()] = names.add_text(name.into()),
+            Named::Block(block) => drop(names.block_texts.insert(block, name.into())),
+        }
     }
     fn body(&self, body: &Body) -> Option<&BodyNames> {
         self.bodies.get(&std::ptr::from_ref(body))
@@ -100,11 +140,6 @@ impl Names {
             true => ValueName::Text(&names.texts[number as usize]),
             false => ValueName::Number(number),
         })
-    }
-    /// Gives a value another name, whether it is free or not.
-    pub(super) fn rename(&mut self, body: &Body, value: ValueId, name: &str) {
-        let Some(names) = self.bodies.get_mut(&std::ptr::from_ref(body)) else { return };
-        names.values[value.row()] = names.add_text(name.into());
     }
     /// The result that carries the name, and the number of this one after it.
     pub(super) fn head(&self, body: &Body, value: ValueId) -> (ValueId, Option<usize>) {
@@ -162,16 +197,10 @@ impl Namer<'_> {
         for op in body.region_blocks(at.region).flat_map(|block| body.block_ops(block)) {
             let inner = body.op(op);
             if !std::ptr::eq(inner.body, body) {
-                self.add_body(inner.body);
+                self.names.add_body(inner.body);
             }
             self.open_regions(inner, open);
         }
-    }
-    fn add_body(&mut self, body: &Body) {
-        let (values, blocks) = body.table_sizes();
-        let names =
-            BodyNames { values: vec![0; values], blocks: vec![0; blocks], ..Default::default() };
-        self.names.bodies.insert(body, names);
     }
     fn names(&mut self, body: &Body) -> &mut BodyNames {
         self.names.bodies.get_mut(&std::ptr::from_ref(body)).expect("a body that was added")
@@ -215,14 +244,20 @@ impl Namer<'_> {
         }
     }
     /// Names the values and blocks that an operation uses and that are outside of it. There are some
-    /// if it is written alone.
+    /// if it is written alone. What is inside comes later, so that it gets other names.
     fn name_outside(&mut self, op: OpRef<'_>) {
         let body = op.body;
         let is_open = op.def(self.cx).is_none_or(|def| !def.has(Trait::IsolatedFromAbove));
         let regions = op.regions().iter().filter(|_| is_open);
         let inside = regions.flat_map(|&region| body.ops_inside(region));
+        let is_outside = |value: &ValueId| {
+            let region = body.home(*value).and_then(|block| body.region_of(block));
+            let around = region.and_then(|region| body.owner(region));
+            !around.is_some_and(|around| body.encloses(op.id, around))
+        };
         for user in std::iter::once(op.id).chain(inside) {
-            body.operands(user).for_each(|value| self.name_if_new(body, value));
+            let outside = body.operands(user).filter(is_outside);
+            outside.for_each(|value| self.name_if_new(body, value));
         }
         match op.successors().first().and_then(|&block| body.region_of(block)) {
             Some(region) => {

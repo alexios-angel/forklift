@@ -270,6 +270,9 @@ pub struct OpDef {
     pub verify_regions: Option<Verify>,
     /// The operation's own syntax. Without one, the generic form is used.
     pub print: Option<Print>,
+    /// Whether `print` is code in another language. That is asked once for each operation, right or
+    /// wrong. Rust's isn't asked about a wrong one, which is written in the generic form.
+    pub print_is_foreign: bool,
     /// Reads the operation's own syntax.
     pub parse: Option<Parse>,
     /// What it answers to questions that can be asked about any operation.

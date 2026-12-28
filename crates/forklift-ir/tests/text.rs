@@ -5,7 +5,7 @@ use forklift_ir::body::{Body, OpId, OpState, Place, RegionId, ValueId};
 use forklift_ir::data::{Attr, Type};
 use forklift_ir::float::FloatKind;
 use forklift_ir::location::Loc;
-use forklift_ir::text::{OpReader, PrintOptions, parse, print_op};
+use forklift_ir::text::{Named, OpReader, PrintOptions, parse, print_op, print_part};
 use forklift_ir::verify::verify;
 use proptest::prelude::*;
 
@@ -135,6 +135,46 @@ fn an_operation_written_alone_names_what_is_outside() {
     let options = PrintOptions { generic: true, ..PrintOptions::default() };
     let shown = print_op(&cx, body.op(inner), &options);
     assert_eq!(shown, "%0 = \"a.d\"(%1, %2#1)[^bb2] : (i1, i1) -> i1\n");
+}
+
+#[test]
+fn a_part_of_a_body_gets_its_names_from_outside() {
+    let cx = context();
+    let text = "%0:2 = \"a.b\"() : () -> (i1, i1)\n\"a.c\"(%0#1) ({\n^bb0(%x: i1):\n  \
+                \"a.d\"(%0#1)[^bb1] : (i1) -> ()\n^bb1:\n  \"a.e\"() : () -> ()\n}) : (i1) -> ()";
+    let body = read(&cx, text).unwrap();
+    let module = body.entry(body.regions(body.root())[0]).unwrap();
+    let mut asked = Vec::new();
+    let mut give = |_: &Body, about: Named| {
+        assert!(!asked.contains(&about), "each name is asked for once");
+        asked.push(about);
+        format!("n{}", asked.len())
+    };
+    let user = body.last_op(module).unwrap();
+    let shown = print_part(&cx, &body, PrintOptions::default(), &mut give, |p| {
+        p.region(body.regions(user)[0], true, true, true);
+        p.text(" ");
+        p.nested_op(body.first_op(module).unwrap());
+        p.text(" ");
+        p.nested_op(user);
+    });
+    let region = "{\n^n1(%n2: i1):\n  \"a.d\"(%n3)[^n4] : (i1) -> ()\n^n4:  // pred: ^n1\n  \
+                  \"a.e\"() : () -> ()\n}";
+    let maker = "%n5, %n3 = \"a.b\"() : () -> (i1, i1)";
+    assert_eq!(shown, format!("{region} {maker} \"a.c\"(%n3) ({region}) : (i1) -> ()"));
+}
+
+#[test]
+fn an_operation_alone_names_what_is_outside_first() {
+    let cx = context();
+    let text = "%0 = \"a.b\"() : () -> i1\n%1 = \"a.b\"() : () -> i1\n%2 = \"a.c\"(%1) ({\n  \
+                %3 = \"a.d\"(%0) : (i1) -> i1\n  \"a.e\"(%3) : (i1) -> ()\n}) : (i1) -> i1";
+    let body = read(&cx, text).unwrap();
+    let module = body.entry(body.regions(body.root())[0]).unwrap();
+    let alone = body.op(body.last_op(module).unwrap());
+    let shown = "%0 = \"a.c\"(%1) ({\n  %3 = \"a.d\"(%2) : (i1) -> i1\n  \
+                 \"a.e\"(%3) : (i1) -> ()\n}) : (i1) -> i1\n";
+    assert_eq!(print_op(&cx, alone, &PrintOptions::default()), shown);
 }
 
 #[test]
