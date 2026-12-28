@@ -10,10 +10,12 @@ is = "!token"
 [attr_constraint.StrAttr]
 summary = "string attribute"
 is = "string"
+type = "none"
 
 [attr_constraint.SymbolNameAttr]
 summary = "string attribute"
 is = "string"
+type = "none"
 
 [op.module]
 summary = "A top level container operation"

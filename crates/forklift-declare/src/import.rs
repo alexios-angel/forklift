@@ -141,29 +141,45 @@ fn put(table: &mut Table, name: String, text: String) -> Result<String, String> 
     }
 }
 
-/// The type that the `builderCall` of a constraint makes.
-fn built_type(call: &str) -> Option<String> {
+/// The type that the `builderCall` of a constraint makes, if it has one.
+fn built_type(call: &str) -> Result<Option<String>, String> {
     let call = call.trim();
-    let width = call
-        .strip_prefix("$_builder.getIntegerType(")
-        .and_then(|rest| rest.strip_suffix(')'))
-        .filter(|rest| rest.bytes().all(|byte| byte.is_ascii_digit()));
-    if let Some(width) = width {
-        return Some(format!("i{width}"));
+    if call.is_empty() {
+        return Ok(None);
     }
-    Some(
-        match call {
-            "$_builder.getIndexType()" => "index",
-            "$_builder.getF16Type()" => "f16",
-            "$_builder.getBF16Type()" => "bf16",
-            "$_builder.getF32Type()" => "f32",
-            "$_builder.getF64Type()" => "f64",
-            "$_builder.getType<::mlir::TokenType>()" => "token",
-            "::mlir::LLVM::LLVMMetadataType::get($_builder.getContext())" => "!llvm.metadata",
-            _ => return None,
+    let unknown = || format!("the type '{call}' isn't known");
+    if let Some(args) = call.strip_prefix("$_builder.getIntegerType(") {
+        let args = args.strip_suffix(')').ok_or_else(unknown)?;
+        let (width, sign) = args.split_once(", /*isSigned=*/").unwrap_or((args, ""));
+        let sign = match sign {
+            "" => "i",
+            "true" => "si",
+            "false" => "ui",
+            _ => return Err(unknown()),
+        };
+        return width
+            .parse()
+            .map(|width: u32| Some(format!("{sign}{width}")))
+            .map_err(|_| unknown());
+    }
+    // Such as `getF32Type()` and `getType<Float8E4M3FNType>()`.
+    let float = call.strip_prefix("$_builder.get").and_then(|rest| {
+        let rest = rest.strip_prefix("Type<Float").or(rest.strip_prefix('F'))?;
+        rest.strip_suffix("Type>()").or(rest.strip_suffix("Type()"))
+    });
+    Ok(Some(match (call, float) {
+        (_, Some("TF32")) => "tf32".to_owned(),
+        (_, Some(kind)) => format!("f{kind}"),
+        ("$_builder.getType<BFloat16Type>()", _) => "bf16".to_owned(),
+        ("$_builder.getIndexType()", _) => "index".to_owned(),
+        ("$_builder.getType<::mlir::NoneType>()", _) => "none".to_owned(),
+        ("$_builder.getType<::mlir::TokenType>()", _) => "token".to_owned(),
+        ("::mlir::LLVM::LLVMMetadataType::get($_builder.getContext())", _) => {
+            "!llvm.metadata".to_owned()
         }
-        .to_owned(),
-    )
+        ("$_builder.getType<::mlir::LLVM::LLVMPointerType>(0)", _) => "!llvm.ptr".to_owned(),
+        _ => return Err(unknown()),
+    }))
 }
 
 impl Importer<'_> {
@@ -190,7 +206,7 @@ impl Importer<'_> {
         } else {
             record.def("valueType").and_then(|ty| ty.text("builderCall"))
         };
-        if let Some(ty) = builder.and_then(built_type) {
+        if let Some(ty) = built_type(builder.unwrap_or_default())? {
             let _ = writeln!(text, "type = {}", quoted(&ty));
         }
         let name =
@@ -246,10 +262,12 @@ impl Importer<'_> {
             let case = case.ok_or_else(unknown)?.number("value").unwrap_or(0);
             return Ok(format!("{case} : i{}", of.number("bitwidth").unwrap_or(32)));
         }
-        let ty = of.def("valueType").and_then(|ty| built_type(ty.text("builderCall")?));
-        match ty.as_deref() {
+        let builder = of.def("valueType").and_then(|ty| ty.text("builderCall"));
+        match built_type(builder.unwrap_or_default())?.as_deref() {
             Some("i1") if matches!(cpp, "true" | "false") => Ok(cpp.to_owned()),
-            Some(ty) if ty != "i1" && cpp.parse::<i64>().is_ok() => Ok(format!("{cpp} : {ty}")),
+            Some(ty) if !["i1", "none"].contains(&ty) && cpp.parse::<i64>().is_ok() => {
+                Ok(format!("{cpp} : {ty}"))
+            }
             // An interface of poison, whose only builtin form is the one of `ub`.
             _ if of.name() == "PoisonAttrInterface" && cpp == "{}" => Ok("#ub.poison".to_owned()),
             _ => Err(unknown()),
