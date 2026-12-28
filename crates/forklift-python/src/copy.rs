@@ -26,7 +26,7 @@ pub fn copy_op(py: Python<'_>, op: &Operation, how: &Copying) -> PyResult<Py<Ope
     }
     let (arena, id) = op.place(py)?;
     gather(py, &arena)?;
-    if arena.get().is_body_of(id) {
+    if arena.get().is_body_of(py, id) {
         // The copy shares the body until one of them changes.
         let copy = Arena::of_body(py, arena.get().share(py)?)?;
         return Arena::handle(&copy, py, OpId::new(0));

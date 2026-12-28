@@ -418,16 +418,15 @@ two behind it:
 
 | For each of 20,000 operations | xDSL 0.79.0 | Forklift | Times as good |
 |---|---:|---:|---:|
-| read | 379,221 ns | 4,316 ns | 87.9 |
-| print | 35,782 ns | 1,769 ns | 20.2 |
-| copy a module, and change the copy | 21,445 ns | 25 ns | 859.1 |
-| walk, and look at each operand | 1,645 ns | 1,020 ns | 1.6 |
-| check | 28,014 ns | 26,867 ns | 1.0 |
-| walk | 322 ns | 412 ns | 0.8 |
-| memory | 1,686 bytes | 468 bytes | 3.6 |
+| read | 481,556 ns | 5,708 ns | 84.4 |
+| print | 41,175 ns | 1,361 ns | 30.2 |
+| copy a module, and change the copy | 33,521 ns | 28 ns | 1205.2 |
+| walk, and look at each operand | 2,155 ns | 565 ns | 3.8 |
+| check | 28,434 ns | 30,343 ns | 0.9 |
+| walk | 306 ns | 94 ns | 3.3 |
+| memory | 1,700 bytes | 487 bytes | 3.5 |
 
-Checking and plain loops are work that is left. What a class in Python declares is still checked in
-Python, and a loop in Python costs what Python costs.
+Checking is work that is left: what a class in Python declares is still checked in Python.
 
 Both tables are from one busy laptop, with the programs taking turns. Repeat them with
 [bench/opt.py](bench/opt.py) and [bench/python.py](bench/python.py).

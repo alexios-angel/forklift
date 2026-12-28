@@ -5,7 +5,7 @@
 //! The Rust crates have no global state.
 
 use std::cell::Cell;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock};
 
 use forklift_ir::context::Context;
 use forklift_ir::data::{Attr, OpName, Type};
@@ -16,7 +16,9 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::PyType;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
+
+use crate::gil::Gil;
 
 static CONTEXT: LazyLock<Context> = LazyLock::new(|| {
     let context = Context::new(forklift_all::dialects()).with_unregistered(true);
@@ -29,7 +31,6 @@ pub fn cx() -> &'static Context {
 }
 
 /// The classes and objects that stand for what the context has. They live as long as the process.
-#[derive(Default)]
 struct Known {
     types: FxHashMap<Type, Py<PyAny>>,
     attrs: FxHashMap<Attr, Py<PyAny>>,
@@ -47,26 +48,31 @@ impl Known {
     }
 }
 
-static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Mutex::default);
-
-fn with<T>(use_it: impl FnOnce(&mut Known) -> T) -> T {
-    use_it(&mut KNOWN.lock().unwrap_or_else(PoisonError::into_inner))
-}
+static KNOWN: Gil<Known> = Gil::new(Known {
+    types: FxHashMap::with_hasher(FxBuildHasher),
+    attrs: FxHashMap::with_hasher(FxBuildHasher),
+    ops: FxHashMap::with_hasher(FxBuildHasher),
+    checked: FxHashSet::with_hasher(FxBuildHasher),
+    type_classes: FxHashMap::with_hasher(FxBuildHasher),
+    attr_classes: FxHashMap::with_hasher(FxBuildHasher),
+});
 
 pub fn known_type(py: Python<'_>, ty: Type) -> Option<Py<PyAny>> {
-    with(|known| known.types.get(&ty).map(|found| found.clone_ref(py)))
+    KNOWN.borrow(py).types.get(&ty).map(|found| found.clone_ref(py))
 }
 pub fn known_attr(py: Python<'_>, attr: Attr) -> Option<Py<PyAny>> {
-    with(|known| known.attrs.get(&attr).map(|found| found.clone_ref(py)))
+    KNOWN.borrow(py).attrs.get(&attr).map(|found| found.clone_ref(py))
 }
 /// Remembers Python's object for an attribute, or for the type that it is. The newest counts, so
 /// that a class declared again gets objects of its own.
 pub fn remember(py: Python<'_>, attr: Attr, object: &Py<PyAny>) {
     let ty = cx().as_type(attr);
-    with(|known| {
+    let old = {
+        let known = &mut *KNOWN.borrow_mut(py);
         let old_type = ty.and_then(|ty| known.types.insert(ty, object.clone_ref(py)));
         (known.attrs.insert(attr, object.clone_ref(py)), old_type)
-    }); // The old objects go after the lock does: Python code may run then.
+    };
+    drop(old); // Python code may run now, so nothing may be open.
 }
 
 /// Declares a kind of operation, which is not known by its name before a [`Names`] is told so.
@@ -78,20 +84,31 @@ pub fn declare(def: OpDef) -> OpName {
 }
 /// The class for operations of a kind, if one was declared in Python.
 pub fn op_class(py: Python<'_>, name: OpName) -> Option<Py<PyType>> {
-    with(|known| known.ops.get(&name).map(|class| class.clone_ref(py)))
+    KNOWN.borrow(py).ops.get(&name).map(|class| class.clone_ref(py))
 }
-pub fn set_op_class(name: OpName, class: Py<PyType>, checks: bool) {
-    with(|known| {
-        known.ops.insert(name, class);
-        if checks { known.checked.insert(name) } else { known.checked.remove(&name) }
-    });
+pub fn set_op_class(py: Python<'_>, name: OpName, class: Py<PyType>, checks: bool) {
+    let old = {
+        let known = &mut *KNOWN.borrow_mut(py);
+        if checks {
+            known.checked.insert(name)
+        } else {
+            known.checked.remove(&name)
+        };
+        known.ops.insert(name, class)
+    };
+    drop(old);
 }
 /// Which kinds of operation Python code checks too.
-pub fn checked_in_python() -> FxHashSet<OpName> {
-    with(|known| known.checked.clone())
+pub fn checked_in_python(py: Python<'_>) -> FxHashSet<OpName> {
+    KNOWN.borrow(py).checked.clone()
 }
 /// Declares a type or attribute, which is not known by its name before a [`Names`] is told so.
-pub fn declare_params(dialect: &str, def: ParamDef, is_type: bool, class: Py<PyType>) -> u32 {
+pub fn declare_params(
+    dialect: &str,
+    def: ParamDef,
+    is_type: bool,
+    class: &Bound<'_, PyType>,
+) -> u32 {
     let (dialect, name) = (dialect.to_owned(), def.name.clone());
     let (types, attrs) = if is_type { (vec![def], vec![]) } else { (vec![], vec![def]) };
     let mut own = cx().beside();
@@ -99,12 +116,12 @@ pub fn declare_params(dialect: &str, def: ParamDef, is_type: bool, class: Py<PyT
     let number =
         if is_type { own.type_number(&dialect, &name) } else { own.attr_number(&dialect, &name) };
     let number = number.expect("it was just declared");
-    with(|known| known.classes(is_type).insert(number, class));
+    KNOWN.borrow_mut(class.py()).classes(is_type).insert(number, class.clone().unbind());
     number
 }
 /// The class for a type or attribute that was declared in Python.
 pub fn attr_class(py: Python<'_>, definition: u32, is_type: bool) -> Option<Py<PyType>> {
-    with(|known| known.classes(is_type).get(&definition).map(|class| class.clone_ref(py)))
+    KNOWN.borrow_mut(py).classes(is_type).get(&definition).map(|class| class.clone_ref(py))
 }
 /// Runs something that needs no Python, so that other threads can use Python meanwhile.
 pub fn without_python<T: Send>(py: Python<'_>, work: impl FnOnce() -> T + Send) -> T {
@@ -184,17 +201,17 @@ pub fn verify_error(py: Python<'_>, problem: &Diagnostic) -> PyErr {
 
 /// A context of Python: which operations, types and attributes are known by which name.
 #[pyclass(frozen, module = "forklift._native", name = "Names")]
-pub struct Names(Mutex<Arc<Context>>);
+pub struct Names(Gil<Arc<Context>>);
 
 impl Names {
     pub fn of(context: &Context) -> Self {
-        Self(Mutex::new(Arc::new(context.clone())))
+        Self(Gil::new(Arc::new(context.clone())))
     }
-    pub fn context(&self) -> Arc<Context> {
-        Arc::clone(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    pub fn context(&self, py: Python<'_>) -> Arc<Context> {
+        Arc::clone(&self.0.borrow(py))
     }
-    fn change(&self, change: impl FnOnce(&mut Context)) {
-        change(Arc::make_mut(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner)));
+    fn change(&self, py: Python<'_>, change: impl FnOnce(&mut Context)) {
+        change(Arc::make_mut(&mut self.0.borrow_mut(py)));
     }
 }
 
@@ -202,27 +219,27 @@ impl Names {
 impl Names {
     #[new]
     fn new() -> Self {
-        Self(Mutex::new(Arc::new(cx().beside())))
+        Self(Gil::new(Arc::new(cx().beside())))
     }
     /// A copy that can learn more names.
-    fn copy(&self) -> Self {
-        Self(Mutex::new(self.context()))
+    fn copy(&self, py: Python<'_>) -> Self {
+        Self(Gil::new(self.context(py)))
     }
     /// Makes one kind of operation known.
-    fn know_op(&self, kind: u32) -> PyResult<()> {
+    fn know_op(&self, py: Python<'_>, kind: u32) -> PyResult<()> {
         let name = cx().op_numbered(kind).ok_or_else(unknown_number)?;
-        self.change(|cx| cx.know_op(name));
+        self.change(py, |cx| cx.know_op(name));
         Ok(())
     }
     /// Makes one type or attribute known that was declared in Python.
     fn know_attribute(&self, py: Python<'_>, number: u32, is_type: bool) -> PyResult<()> {
         attr_class(py, number, is_type).ok_or_else(unknown_number)?;
-        self.change(|cx| if is_type { cx.know_type(number) } else { cx.know_attr(number) });
+        self.change(py, |cx| if is_type { cx.know_type(number) } else { cx.know_attr(number) });
         Ok(())
     }
     /// Says whether what isn't known is let in.
-    fn allow_unregistered(&self, allow: bool) {
-        self.change(|cx| cx.allow_unregistered(allow));
+    fn allow_unregistered(&self, py: Python<'_>, allow: bool) {
+        self.change(py, |cx| cx.allow_unregistered(allow));
     }
 }
 

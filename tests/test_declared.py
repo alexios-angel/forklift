@@ -117,6 +117,24 @@ def test_an_error_in_the_text_of_an_attribute_has_its_place():
         parser(TEXT.replace("mark", "name")).parse_module()
 
 
+def test_a_parser_reads_one_thing_at_a_time():
+    @irdl_attr_definition
+    class Greedy(Data[int]):
+        name = "shop.greedy"
+
+        @classmethod
+        def parse_parameter(cls, parser):
+            return outer.parse_integer()
+
+        def print_parameter(self, printer): ...
+
+    context = Context()
+    context.load_attr_or_type(Greedy)
+    outer = Parser(context, "#shop.greedy 7")
+    with pytest.raises(RuntimeError, match="reading something else"):
+        outer.parse_attribute()
+
+
 def test_two_classes_can_have_one_name():
     @irdl_attr_definition
     class Other(Data[int]):

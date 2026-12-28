@@ -304,8 +304,8 @@ class SSAValues(tuple[SSAValueCovT, ...], Generic[SSAValueCovT]):
     def __getitem__(self, idx: slice) -> SSAValues[SSAValueCovT]: ...
     def __getitem__(self, idx: Any) -> Any:  # ty: ignore[incompatible-method-override]
         """Give one value, or some as `SSAValues`."""
-        found = super().__getitem__(idx)
-        return SSAValues(found) if isinstance(idx, slice) else found
+        found = tuple.__getitem__(self, idx)
+        return SSAValues(found) if type(idx) is slice else found
 
 
 # Rust's views don't inherit from anything, but they have all that a sequence has.

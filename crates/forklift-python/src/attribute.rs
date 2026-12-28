@@ -136,7 +136,7 @@ pub fn declare_attribute(
         print: Some(Arc::new(|out, params| out.text(params_text(params)))),
         ..ParamDef::default()
     };
-    state::declare_params(dialect, def, is_type, class)
+    state::declare_params(dialect, def, is_type, class.bind(py))
 }
 
 /// The text that Rust keeps for parameters that Python writes.

@@ -15,8 +15,9 @@ use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 use std::sync::OnceLock;
 
-use crate::ErasedError;
-use crate::arena::{Arena, Handles, Home, Row, blank, current, join, lend, read_alive, seen_from};
+use crate::arena::{
+    Arena, Handles, Home, Row, Table, Wanted, blank, current, join, lend, read_alive, seen_from,
+};
 use crate::attribute::{read_attr, read_type, show_attr, show_type};
 use crate::block::{Block, uses_erased};
 use crate::copy::{Copying, copy_op, open_op};
@@ -47,8 +48,8 @@ impl Row for OpId {
     fn moved(self, by: Shift) -> Self {
         by.op(self)
     }
-    fn table(handles: &mut Handles) -> &mut Vec<Option<Py<Operation>>> {
-        &mut handles.ops
+    fn table(handles: &Handles) -> &Table<Self> {
+        &handles.ops
     }
     fn home(handle: &Operation) -> &Home<Self> {
         &handle.home
@@ -60,10 +61,10 @@ impl Row for OpId {
         if is_stub {
             let child = Arena::child(arena, py, self)?;
             let root = Self::new(0);
-            new.get().home.set(child.clone_ref(py), root);
+            new.get().home.set(py, child.clone_ref(py), root);
             Arena::keep(&child, py, root, &new);
         } else {
-            new.get().home.set(arena.clone_ref(py), self);
+            new.get().home.set(py, arena.clone_ref(py), self);
         }
         Ok(new)
     }
@@ -80,25 +81,25 @@ fn class_of(py: Python<'_>, name: OpName) -> PyResult<Bound<'_, PyAny>> {
         return LOAD.get(py)?.call1((text,));
     }
     let class = UNREGISTERED.get(py)?.call_method1("with_name", (text,))?;
-    state::set_op_class(name, class.cast::<PyType>()?.clone().unbind(), false);
+    state::set_op_class(py, name, class.cast::<PyType>()?.clone().unbind(), false);
     Ok(class)
 }
 
 /// The number of the kind of operation that Rust declares with this name, if there is one. From now
 /// on its operations are of the class, and `checks` says whether Python has something to check too.
 #[pyfunction]
-pub fn rust_kind(class: Py<PyType>, name: &str, checks: bool) -> Option<u32> {
+pub fn rust_kind(py: Python<'_>, class: Py<PyType>, name: &str, checks: bool) -> Option<u32> {
     let kind = cx().name(name);
     cx().op_def(kind)?;
-    state::set_op_class(kind, class, checks);
+    state::set_op_class(py, kind, class, checks);
     Some(kind.number())
 }
 
 /// The number of the kind of operation that has only a name.
 #[pyfunction]
-pub fn bare_kind(class: Py<PyType>, name: &str, checks: bool) -> u32 {
+pub fn bare_kind(py: Python<'_>, class: Py<PyType>, name: &str, checks: bool) -> u32 {
     let kind = cx().beside().name(name);
-    state::set_op_class(kind, class, checks);
+    state::set_op_class(py, kind, class, checks);
     kind.number()
 }
 
@@ -106,6 +107,7 @@ pub fn bare_kind(class: Py<PyType>, name: &str, checks: bool) -> u32 {
 /// is another kind.
 #[pyfunction]
 pub fn declare_operation(
+    py: Python<'_>,
     class: Py<PyType>,
     name: &str,
     properties: Vec<String>,
@@ -115,7 +117,7 @@ pub fn declare_operation(
     let traits = traits.iter().filter_map(|name| Trait::from_name(name)).collect();
     let def = OpDef { name: name.to_owned(), properties, traits, ..OpDef::default() };
     let kind = state::declare(def);
-    state::set_op_class(kind, class, checks);
+    state::set_op_class(py, kind, class, checks);
     kind.number()
 }
 
@@ -165,18 +167,23 @@ impl Operation {
     fn find_outside<J: Row>(
         &self,
         py: Python<'_>,
-        find: impl FnOnce(&Body, OpId) -> Option<J>,
+        find: impl Fn(&Body, OpId) -> Option<J>,
     ) -> PyResult<Option<Py<J::Handle>>> {
-        let (arena, id) = self.place(py)?;
-        let found = read_alive(py, &arena, id, find)?;
-        found.map(|id| Arena::handle(&arena, py, id)).transpose()
+        let found = self.home.look(py, |spot| match spot.is_root() {
+            true => None,
+            false => Some(find(spot.body, spot.id).map(|id| spot.handle(py, id))),
+        })?;
+        let found = match found {
+            Some(found) => found,
+            None => {
+                let (arena, id) = self.place(py)?;
+                read_alive(py, &arena, id, find)?.map(|id| Wanted::New(arena, id))
+            }
+        };
+        found.map(|wanted| wanted.get(py)).transpose()
     }
     fn map(slf: &Bound<'_, Self>, properties: bool) -> AttributeMap {
         AttributeMap { op: slf.clone().unbind(), properties }
-    }
-    /// Fails with a message if the operation was erased.
-    pub fn ensure_alive(&self, py: Python<'_>, message: &'static str) -> PyResult<()> {
-        if self.is_erased(py) { Err(ErasedError::new_err(message)) } else { Ok(()) }
     }
     /// The region after so many others, from the front or from the end.
     pub fn region_at(
@@ -207,7 +214,7 @@ impl Operation {
     /// there. A function goes with its own arena.
     pub fn bring(&self, py: Python<'_>, block: &Home<BlockId>) -> PyResult<OpId> {
         let (arena, id) = self.home.get(py)?;
-        if arena.get().is_body_of(id) {
+        if arena.get().is_body_of(py, id) {
             return Arena::settle(&arena, py, &block.get(py)?.0);
         }
         join(py, &arena, &block.get(py)?.0)?;
@@ -322,7 +329,7 @@ impl Operation {
         state.successors = ids(py, &successors)?;
         state.regions = ids(py, &regions)?;
         let id = arena.get().write(py, |body| body.create(state))?;
-        slf.get().home.set(arena.clone_ref(py), id);
+        slf.get().home.set(py, arena.clone_ref(py), id);
         Arena::keep(&arena, py, id, slf.as_unbound());
         Ok(())
     }
@@ -441,7 +448,8 @@ impl Operation {
     /// Its regions.
     #[getter]
     fn regions<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        PyTuple::new(py, self.home.find_all(py, |body, id| body.regions(id).to_vec())?)
+        let regions = |body: &Body, id| SmallVec::<[_; 4]>::from_slice(body.regions(id));
+        PyTuple::new(py, self.home.find_all(py, regions)?)
     }
     /// Adds a region that belongs to no operation yet.
     fn add_region(&self, py: Python<'_>, region: &Bound<'_, Region>) -> PyResult<()> {
@@ -537,7 +545,7 @@ impl Operation {
     /// The operations in it that have something to check in Python, it among them.
     #[pyo3(name = "_checked_in_python")]
     fn checked_in_python(&self, py: Python<'_>) -> PyResult<Vec<Py<Self>>> {
-        let kinds = state::checked_in_python();
+        let kinds = state::checked_in_python(py);
         let mut found = Vec::new();
         if !kinds.is_empty() {
             find_kinds(py, self.home.get(py)?, &kinds, &mut found)?;

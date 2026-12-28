@@ -5,29 +5,29 @@
 //! smaller one find their way by the note it leaves. The body of a function has an arena too: the
 //! arena around it holds a stub in its place.
 //!
-//! Locks are only held for a moment, never while Python code can run, and always that of the inner
-//! arena before that of the outer one. A body that something else shares, such as a copy of it, is
-//! copied before it changes.
+//! An arena is only open for a moment, never while Python code can run, and always the inner one
+//! before the outer one. A body that something else shares, such as a copy of it, is copied before it
+//! changes.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::cell::RefCell;
+use std::sync::Arc;
 
 use forklift_ir::body::{BlockId, Body, OpId, OpRef, RegionId, Shift, ValueId};
 use forklift_ir::ids::Id;
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
-use pyo3::{PyClass, PyTraverseError, PyVisit};
+use pyo3::types::{PyTuple, PyType};
+use pyo3::{PyClass, PyTraverseError, PyVisit, ffi};
+use smallvec::SmallVec;
 
-use crate::block::Block;
-use crate::operation::Operation;
-use crate::region::Region;
-use crate::value::SSAValue;
+use crate::gil::Gil;
 use crate::{ErasedError, state};
 
 /// An arena and the handles into it.
 #[pyclass(frozen, module = "forklift._native")]
-pub struct Arena(Mutex<Inner>);
+pub struct Arena(Gil<Inner>);
 
-pub struct Inner {
+struct Inner {
     held: Held,
     /// Whether it is the body of the operation in its first row, and of nothing else.
     is_body: bool,
@@ -49,13 +49,16 @@ enum Held {
     Gone,
 }
 
+/// The handles of one kind that were given out, by the number of what they stand for.
+pub type Table<I> = RefCell<Vec<Option<Py<<I as Row>::Handle>>>>;
+
 /// The handles that were given out, one for each thing, so that `is` works on them.
 #[derive(Default)]
 pub struct Handles {
-    pub ops: Vec<Option<Py<Operation>>>,
-    pub values: Vec<Option<Py<SSAValue>>>,
-    pub blocks: Vec<Option<Py<Block>>>,
-    pub regions: Vec<Option<Py<Region>>>,
+    pub ops: Table<OpId>,
+    pub values: Table<ValueId>,
+    pub blocks: Table<BlockId>,
+    pub regions: Table<RegionId>,
 }
 
 /// The number of something in an arena that has handles in Python.
@@ -69,7 +72,7 @@ pub trait Row: Id {
     /// The new number after the arena went into another one.
     fn moved(self, by: Shift) -> Self;
     /// The handles of its kind.
-    fn table(handles: &mut Handles) -> &mut Vec<Option<Py<Self::Handle>>>;
+    fn table(handles: &Handles) -> &Table<Self>;
     /// Makes a handle.
     fn handle(self, py: Python<'_>, arena: &Py<Arena>) -> PyResult<Py<Self::Handle>>;
     /// Where a handle keeps what it stands for.
@@ -78,52 +81,115 @@ pub trait Row: Id {
 
 /// Where the thing is that a handle stands for: the arena, and the number in it. Empty until the
 /// thing is made.
-pub struct Home<I>(Mutex<Option<(Py<Arena>, I)>>);
+pub struct Home<I>(Gil<Option<(Py<Arena>, I)>>);
+
+/// What there is to see where a handle points.
+pub struct Spot<'a, I> {
+    pub body: &'a Body,
+    pub id: I,
+    arena: &'a Py<Arena>,
+    inner: &'a Inner,
+}
+
+/// The handle for something: the one that was given out before, or else what to make one for. That
+/// can only be done when the arena isn't open any more.
+pub enum Wanted<I: Row> {
+    Known(Py<I::Handle>),
+    New(Py<Arena>, I),
+}
 
 pub fn erased(what: &str) -> PyErr {
     ErasedError::new_err(format!("this {what} was erased"))
 }
 
-/// A new object of a class that Python code adds to, without what its constructor does.
+/// A new object of a class that Python code adds to, without what its constructor does. It is
+/// `class.__new__(class)`.
+#[allow(unsafe_code)]
 pub fn blank<T: PyClass>(class: &Bound<'_, PyAny>) -> PyResult<Py<T>> {
-    Ok(class.call_method1("__new__", (class,))?.cast_into::<T>()?.unbind())
+    let (py, class) = (class.py(), class.cast::<PyType>()?.as_type_ptr());
+    let nothing = PyTuple::empty(py);
+    // SAFETY: `Py_tp_new` names a slot that holds a `newfunc` or nothing. It gets a class, which is the
+    // one that it was taken from, and a tuple of arguments. It gives a new object, or null and sets an
+    // exception.
+    let made = unsafe {
+        let new = ffi::PyType_GetSlot(class, ffi::Py_tp_new);
+        let new = std::mem::transmute::<*mut std::ffi::c_void, Option<ffi::newfunc>>(new);
+        let new = new.ok_or_else(|| PyTypeError::new_err("this class can't have objects"))?;
+        Bound::from_owned_ptr_or_err(py, new(class, nothing.as_ptr(), std::ptr::null_mut()))?
+    };
+    Ok(made.cast_into::<T>()?.unbind())
+}
+
+impl<I: Row> Wanted<I> {
+    pub fn get(self, py: Python<'_>) -> PyResult<Py<I::Handle>> {
+        match self {
+            Self::Known(handle) => Ok(handle),
+            Self::New(arena, id) => Arena::handle(&arena, py, id),
+        }
+    }
+}
+
+impl<I: Row> Spot<'_, I> {
+    /// The handle for something in the same arena.
+    pub fn handle<J: Row>(&self, py: Python<'_>, id: J) -> Wanted<J> {
+        match J::table(&self.inner.handles).borrow().get(id.row()) {
+            Some(Some(handle)) => Wanted::Known(handle.clone_ref(py)),
+            _ => Wanted::New(self.arena.clone_ref(py), id),
+        }
+    }
+    /// Whether it is an operation with a body of its own, so that a stub in another arena says where
+    /// it is.
+    pub fn is_root(&self) -> bool {
+        self.inner.is_body && self.id.row() == 0
+    }
 }
 
 impl<I: Row> Home<I> {
+    pub const fn empty() -> Self {
+        Self(Gil::new(None))
+    }
     pub fn new(arena: Py<Arena>, id: I) -> Self {
-        Self(Mutex::new(Some((arena, id))))
+        Self(Gil::new(Some((arena, id))))
     }
-    pub fn empty() -> Self {
-        Self(Mutex::new(None))
+    pub fn set(&self, py: Python<'_>, arena: Py<Arena>, id: I) {
+        let old = self.0.borrow_mut(py).replace((arena, id));
+        drop(old); // Now that the cell isn't open, since this may run Python code.
     }
-    pub fn set(&self, arena: Py<Arena>, id: I) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((arena, id));
+    /// Looks at the thing. Like all that follow, this fails if it was erased. No handles can be made
+    /// meanwhile.
+    pub fn look<T>(&self, py: Python<'_>, look: impl FnOnce(&Spot<'_, I>) -> T) -> PyResult<T> {
+        if let Some((arena, id)) = &*self.0.borrow(py) {
+            let inner = &*arena.get().0.borrow(py);
+            if let Some(body) = inner.here(*id)? {
+                return Ok(look(&Spot { body, id: *id, arena, inner }));
+            }
+        }
+        self.go_on(py)?;
+        self.look(py, look)
     }
-    /// Goes to the arena, and on to the one that took it in.
-    fn enter<T>(&self, py: Python<'_>, go: impl FnOnce(&Py<Arena>, I) -> T) -> PyResult<T> {
-        let mut home = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    /// Goes on to the arena where the thing is now, and gets the body for it.
+    fn go_on(&self, py: Python<'_>) -> PyResult<()> {
+        let mut home = self.0.borrow_mut(py);
         let Some((arena, id)) = home.as_mut() else {
             return Err(PyRuntimeError::new_err("the constructor of the base class wasn't called"));
         };
         while let Some((next, by)) = arena.get().moved(py) {
-            *id = id.moved(by);
-            *arena = next;
+            (*arena, *id) = (next, id.moved(by));
         }
-        Ok(go(arena, *id))
+        arena.get().0.borrow_mut(py).fetch(py)
     }
-    /// The arena, and the number in it. Like all that follow, this fails if the thing was erased.
+    /// The arena, and the number in it.
     pub fn get(&self, py: Python<'_>) -> PyResult<(Py<Arena>, I)> {
-        self.enter(py, |arena, id| read_alive(py, arena, id, |_, id| (arena.clone_ref(py), id)))?
+        self.look(py, |spot| (spot.arena.clone_ref(py), spot.id))
     }
-    /// Reads from the body. No handles can be made meanwhile, so the function gives numbers.
+    /// Reads from the body.
     pub fn read<T>(&self, py: Python<'_>, read: impl FnOnce(&Body, I) -> T) -> PyResult<T> {
-        self.enter(py, |arena, id| read_alive(py, arena, id, read))?
+        self.look(py, |spot| read(spot.body, spot.id))
     }
     /// Changes the body.
     pub fn write<T>(&self, py: Python<'_>, write: impl FnOnce(&mut Body, I) -> T) -> PyResult<T> {
-        let write = |body: &mut Body, id: I| id.is_alive(body).then(|| write(body, id));
-        self.enter(py, |arena, id| arena.get().write(py, |body| write(body, id)))??
-            .ok_or_else(|| erased(I::WHAT))
+        let (arena, id) = self.get(py)?;
+        arena.get().write(py, |body| write(body, id))
     }
     /// The handle of what a function finds.
     pub fn find<J: Row>(
@@ -131,19 +197,24 @@ impl<I: Row> Home<I> {
         py: Python<'_>,
         find: impl FnOnce(&Body, I) -> Option<J>,
     ) -> PyResult<Option<Py<J::Handle>>> {
-        let (arena, id) = self.enter(py, |arena, id| (arena.clone_ref(py), id))?;
-        let found = read_alive(py, &arena, id, find)?;
-        found.map(|id| Arena::handle(&arena, py, id)).transpose()
+        let found = self.look(py, |spot| Some(spot.handle(py, find(spot.body, spot.id)?)))?;
+        found.map(|wanted| wanted.get(py)).transpose()
     }
     /// The handles of all that a function finds.
     pub fn find_all<J: Row, F: IntoIterator<Item = J>>(
         &self,
         py: Python<'_>,
         find: impl FnOnce(&Body, I) -> F,
-    ) -> PyResult<Vec<Py<J::Handle>>> {
-        let (arena, id) = self.enter(py, |arena, id| (arena.clone_ref(py), id))?;
-        let found = read_alive(py, &arena, id, find)?;
-        found.into_iter().map(|id| Arena::handle(&arena, py, id)).collect()
+    ) -> PyResult<SmallVec<[Py<J::Handle>; 4]>> {
+        let found = self.look(py, |spot| {
+            let found = find(spot.body, spot.id).into_iter();
+            found.map(|id| spot.handle(py, id)).collect::<SmallVec<[_; 4]>>()
+        })?;
+        found.into_iter().map(|wanted| wanted.get(py)).collect()
+    }
+    /// Tells Python's search for garbage about the arena.
+    pub fn traverse(&self, visit: &PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(self.0.visited(visit).as_deref().and_then(Option::as_ref).map(|home| &home.0))
     }
 }
 
@@ -161,7 +232,7 @@ pub fn read_alive<I: Row, T>(
 impl Arena {
     fn holding(body: Held, is_body: bool, outer: Option<(Py<Self>, OpId)>) -> Self {
         let (children, handles) = (Vec::new(), Handles::default());
-        Self(Mutex::new(Inner { held: body, is_body, outer, children, handles }))
+        Self(Gil::new(Inner { held: body, is_body, outer, children, handles }))
     }
     /// An arena for things that Python makes.
     pub fn empty(py: Python<'_>) -> PyResult<Py<Self>> {
@@ -173,25 +244,20 @@ impl Arena {
     }
     /// The body itself, to be read later or elsewhere.
     pub fn share(&self, py: Python<'_>) -> PyResult<Arc<Body>> {
-        Ok(Arc::clone(self.lock().body(py)?))
-    }
-    fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        Ok(Arc::clone(self.0.borrow_mut(py).body(py)?))
     }
     /// The arena that took this one in, and where the things are there.
     pub fn moved(&self, py: Python<'_>) -> Option<(Py<Self>, Shift)> {
-        match &self.lock().held {
+        match &self.0.borrow(py).held {
             Held::Moved(to, by) => Some((to.clone_ref(py), *by)),
             _ => None,
         }
     }
     pub fn read<T>(&self, py: Python<'_>, read: impl FnOnce(&Body) -> T) -> PyResult<T> {
-        let mut inner = self.lock();
-        Ok(read(inner.body(py)?))
+        Ok(read(self.0.borrow_mut(py).body(py)?))
     }
     pub fn write<T>(&self, py: Python<'_>, write: impl FnOnce(&mut Body) -> T) -> PyResult<T> {
-        let mut inner = self.lock();
-        let inner = &mut *inner;
+        let inner = &mut *self.0.borrow_mut(py);
         if Arc::get_mut(inner.body(py)?).is_none()
             && let Some((outer, stub)) = &inner.outer
         {
@@ -205,8 +271,9 @@ impl Arena {
     }
     /// The handle of a thing in the arena. There is only one.
     pub fn handle<I: Row>(arena: &Py<Self>, py: Python<'_>, id: I) -> PyResult<Py<I::Handle>> {
-        if let Some(Some(handle)) = I::table(&mut arena.get().lock().handles).get(id.row()) {
-            return Ok(handle.clone_ref(py));
+        let known = |table: &Table<I>| Some(table.borrow().get(id.row())?.as_ref()?.clone_ref(py));
+        if let Some(handle) = known(I::table(&arena.get().0.borrow(py).handles)) {
+            return Ok(handle);
         }
         let new = id.handle(py, arena)?;
         Self::keep(arena, py, id, &new);
@@ -214,8 +281,8 @@ impl Arena {
     }
     /// Remembers the handle of a thing.
     pub fn keep<I: Row>(arena: &Py<Self>, py: Python<'_>, id: I, handle: &Py<I::Handle>) {
-        let mut inner = arena.get().lock();
-        let table = I::table(&mut inner.handles);
+        let inner = arena.get().0.borrow(py);
+        let mut table = I::table(&inner.handles).borrow_mut();
         if table.len() <= id.row() {
             table.resize_with(id.row() + 1, || None);
         }
@@ -226,23 +293,24 @@ impl Arena {
     pub fn child(arena: &Py<Self>, py: Python<'_>, stub: OpId) -> PyResult<Py<Self>> {
         let outer = Some((arena.clone_ref(py), stub));
         let child = Py::new(py, Self::holding(Held::Outside, true, outer))?;
-        arena.get().lock().children.push((stub, child.clone_ref(py)));
+        arena.get().0.borrow_mut(py).children.push((stub, child.clone_ref(py)));
         Ok(child)
     }
     /// The arena and the stub that stand for an operation outside, if it has a body of its own.
     pub fn stub(&self, py: Python<'_>, id: OpId) -> PyResult<Option<(Py<Self>, OpId)>> {
-        let mut inner = self.lock();
-        let is_root = inner.is_body && id.row() == 0;
-        let Some((outer, stub)) = inner.outer.as_mut().filter(|_| is_root) else { return Ok(None) };
+        if !self.is_body_of(py, id) {
+            return Ok(None);
+        }
+        let mut inner = self.0.borrow_mut(py);
+        let Some((outer, stub)) = inner.outer.as_mut() else { return Ok(None) };
         while let Some((next, by)) = outer.get().moved(py) {
-            *stub = by.op(*stub);
-            *outer = next;
+            (*outer, *stub) = (next, by.op(*stub));
         }
         Ok(Some((outer.clone_ref(py), *stub)))
     }
     /// Whether the arena is the body of this operation.
-    pub fn is_body_of(&self, id: OpId) -> bool {
-        self.lock().is_body && id.row() == 0
+    pub fn is_body_of(&self, py: Python<'_>, id: OpId) -> bool {
+        id.row() == 0 && self.0.borrow(py).is_body
     }
     /// Makes a stub in another arena for the operation whose body this is, and gives its number.
     /// The one it had elsewhere goes.
@@ -254,13 +322,13 @@ impl Arena {
             if outer.is(&to) {
                 return Ok(stub);
             }
-            outer.get().lock().children.retain(|(other, _)| *other != stub);
+            outer.get().0.borrow_mut(py).children.retain(|(other, _)| *other != stub);
             outer.get().write(py, |body| body.erase(stub))?;
         }
         let body = arena.get().share(py)?;
         let stub = to.get().write(py, |to| to.create_stub(body))?;
-        arena.get().lock().outer = Some((to.clone_ref(py), stub));
-        to.get().lock().children.push((stub, arena.clone_ref(py)));
+        arena.get().0.borrow_mut(py).outer = Some((to.clone_ref(py), stub));
+        to.get().0.borrow_mut(py).children.push((stub, arena.clone_ref(py)));
         Self::keep(&to, py, stub, &handle);
         Ok(stub)
     }
@@ -282,13 +350,26 @@ pub fn seen_from(
 }
 
 impl Inner {
-    /// The body, which may first have to be asked from the stub outside.
-    fn body(&mut self, py: Python<'_>) -> PyResult<&mut Arc<Body>> {
-        if let (Held::Outside, Some((outer, stub))) = (&self.held, &self.outer) {
-            let alive = |body: &Body| body.is_alive(*stub).then(|| body.share_child(*stub))?;
-            let body = outer.get().read(py, alive)?;
-            self.held = body.map_or(Held::Gone, Held::Here);
+    /// The body, if it is here. Fails if the thing with this number was erased.
+    fn here<I: Row>(&self, id: I) -> PyResult<Option<&Body>> {
+        match &self.held {
+            Held::Here(body) if id.is_alive(body) => Ok(Some(body)),
+            Held::Here(_) | Held::Gone => Err(erased(I::WHAT)),
+            Held::Outside | Held::Moved(..) => Ok(None),
         }
+    }
+    /// Gets the body from the stub outside, if it isn't here.
+    fn fetch(&mut self, py: Python<'_>) -> PyResult<()> {
+        if let Held::Outside = self.held {
+            let share = |body: &Body, stub| body.is_alive(stub).then(|| body.share_child(stub))?;
+            let outer = self.outer.as_ref();
+            let body = outer.map(|(outer, stub)| outer.get().read(py, |body| share(body, *stub)));
+            self.held = body.transpose()?.flatten().map_or(Held::Gone, Held::Here);
+        }
+        Ok(())
+    }
+    fn body(&mut self, py: Python<'_>) -> PyResult<&mut Arc<Body>> {
+        self.fetch(py)?;
         match &mut self.held {
             Held::Here(body) => Ok(body),
             Held::Gone => Err(erased("operation")),
@@ -323,7 +404,7 @@ pub fn join(py: Python<'_>, a: &Py<Arena>, b: &Py<Arena>) -> PyResult<()> {
 fn outermost(py: Python<'_>, arena: &Py<Arena>) -> (Py<Arena>, usize) {
     let (mut arena, mut depth) = (arena.clone_ref(py), 0);
     loop {
-        let outer = arena.get().lock().outer.as_ref().map(|outer| outer.0.clone_ref(py));
+        let outer = arena.get().0.borrow(py).outer.as_ref().map(|outer| outer.0.clone_ref(py));
         let Some(outer) = outer else { return (arena, depth) };
         (arena, depth) = (current(py, &outer), depth + 1);
     }
@@ -349,38 +430,39 @@ fn take_in(py: Python<'_>, to: &Py<Arena>, from: &Py<Arena>) -> PyResult<()> {
 /// Puts the body of a function back among the operations around it.
 pub fn dissolve(py: Python<'_>, arena: &Py<Arena>) -> PyResult<()> {
     let Some((outer, stub)) = arena.get().stub(py, OpId::new(0))? else { return Ok(()) };
-    let body = std::mem::take(arena.get().lock().body(py)?);
-    let root = outer.get().lock().handles.ops.get_mut(stub.row()).and_then(Option::take);
+    let body = std::mem::take(arena.get().0.borrow_mut(py).body(py)?);
+    let take = |ops: &Table<OpId>| ops.borrow_mut().get_mut(stub.row()).and_then(Option::take);
+    let root = take(&outer.get().0.borrow(py).handles.ops);
     let by = outer.get().write(py, |outer| {
         outer.put_child(stub, body);
         outer.absorb_child(stub).expect("the body was just put there")
     })?;
-    outer.get().lock().children.retain(|(other, _)| *other != stub);
+    outer.get().0.borrow_mut(py).children.retain(|(other, _)| *other != stub);
     drop(root); // The same handle comes back with those of the body.
     move_handles(py, &outer, arena, by);
     Ok(())
 }
 
 fn move_handles(py: Python<'_>, to: &Py<Arena>, from: &Py<Arena>, by: Shift) {
-    let mut old = from.get().lock();
-    let mut new = to.get().lock();
-    append(&mut new.handles, &mut old.handles, by.op(OpId::new(0)));
-    append(&mut new.handles, &mut old.handles, by.value(ValueId::new(0)));
-    append(&mut new.handles, &mut old.handles, by.block(BlockId::new(0)));
-    append(&mut new.handles, &mut old.handles, by.region(RegionId::new(0)));
+    let mut old = from.get().0.borrow_mut(py);
+    let mut new = to.get().0.borrow_mut(py);
+    append(&new.handles, &old.handles, by.op(OpId::new(0)));
+    append(&new.handles, &old.handles, by.value(ValueId::new(0)));
+    append(&new.handles, &old.handles, by.block(BlockId::new(0)));
+    append(&new.handles, &old.handles, by.region(RegionId::new(0)));
     for (stub, child) in old.children.drain(..) {
-        child.get().lock().outer = Some((to.clone_ref(py), by.op(stub)));
+        child.get().0.borrow_mut(py).outer = Some((to.clone_ref(py), by.op(stub)));
         new.children.push((by.op(stub), child));
     }
     (old.held, old.outer) = (Held::Moved(to.clone_ref(py), by), None);
 }
 
-fn append<I: Row>(to: &mut Handles, from: &mut Handles, start: I) {
-    let from = I::table(from);
+fn append<I: Row>(to: &Handles, from: &Handles, start: I) {
+    let mut from = I::table(from).borrow_mut();
     if !from.is_empty() {
-        let to = I::table(to);
+        let mut to = I::table(to).borrow_mut();
         to.resize_with(start.row(), || None);
-        to.append(from);
+        to.append(&mut from);
     }
 }
 
@@ -388,7 +470,7 @@ fn append<I: Row>(to: &mut Handles, from: &mut Handles, start: I) {
 
 /// Gives every stub inside an arena its body back.
 pub fn gather(py: Python<'_>, arena: &Py<Arena>) -> PyResult<()> {
-    let children = std::mem::take(&mut arena.get().lock().children);
+    let children = std::mem::take(&mut arena.get().0.borrow_mut(py).children);
     for (stub, child) in &children {
         if !arena.get().read(py, |body| body.is_alive(*stub))? {
             continue;
@@ -399,7 +481,7 @@ pub fn gather(py: Python<'_>, arena: &Py<Arena>) -> PyResult<()> {
             arena.get().write(py, |outer| outer.put_child(*stub, body))?;
         }
     }
-    arena.get().lock().children = children;
+    arena.get().0.borrow_mut(py).children = children;
     Ok(())
 }
 
@@ -416,35 +498,32 @@ pub fn lend<T: Send>(
     Ok(state::without_python(py, || work(body.op(id))))
 }
 
+impl Handles {
+    fn visit<I: Row>(&self, visit: &PyVisit<'_>) -> Result<(), PyTraverseError> {
+        let Ok(table) = I::table(self).try_borrow() else { return Ok(()) };
+        table.iter().try_for_each(|handle| visit.call(handle))
+    }
+}
+
 #[pymethods]
 impl Arena {
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        // Python can look for garbage at any moment. An arena that is in use isn't garbage.
-        let Ok(inner) = self.0.try_lock() else { return Ok(()) };
+        let Some(inner) = self.0.visited(&visit) else { return Ok(()) };
         if let Held::Moved(to, _) = &inner.held {
             visit.call(to)?;
         }
         visit.call(inner.outer.as_ref().map(|outer| &outer.0))?;
         inner.children.iter().try_for_each(|(_, child)| visit.call(child))?;
-        let handles = &inner.handles;
-        handles.ops.iter().try_for_each(|handle| visit.call(handle))?;
-        handles.values.iter().try_for_each(|handle| visit.call(handle))?;
-        handles.blocks.iter().try_for_each(|handle| visit.call(handle))?;
-        handles.regions.iter().try_for_each(|handle| visit.call(handle))
+        inner.handles.visit::<OpId>(&visit)?;
+        inner.handles.visit::<ValueId>(&visit)?;
+        inner.handles.visit::<BlockId>(&visit)?;
+        inner.handles.visit::<RegionId>(&visit)
     }
     fn __clear__(&self) {
-        let (handles, children) = {
-            let mut inner = self.lock();
+        // They go when the arena isn't open any more, since this may run Python code.
+        drop(Python::attach(|py| {
+            let mut inner = self.0.borrow_mut(py);
             (std::mem::take(&mut inner.handles), std::mem::take(&mut inner.children))
-        };
-        drop((handles, children));
-    }
-}
-
-impl<I: Row> Home<I> {
-    /// Tells Python's search for garbage about the arena.
-    pub fn traverse(&self, visit: &PyVisit<'_>) -> Result<(), PyTraverseError> {
-        let Ok(home) = self.0.try_lock() else { return Ok(()) };
-        visit.call(home.as_ref().map(|home| &home.0))
+        }));
     }
 }

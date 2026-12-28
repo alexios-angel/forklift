@@ -12,6 +12,7 @@ mod arena;
 mod attribute;
 mod block;
 mod copy;
+mod gil;
 mod names;
 mod operation;
 mod parser;
@@ -35,8 +36,15 @@ fn alias(class: &Bound<'_, PyType>, item: &Bound<'_, PyAny>) -> PyResult<Py<PyAn
 }
 
 /// The compiled half of the package.
-#[pymodule]
+#[pymodule(gil_used = true)]
 mod _native {
+    use pyo3::prelude::*;
+
+    #[pymodule_init]
+    fn init(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        crate::gil::ensure_lock(module.py())
+    }
+
     #[pymodule_export]
     use super::ErasedError;
     #[pymodule_export]

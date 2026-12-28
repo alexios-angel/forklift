@@ -6,8 +6,9 @@ use pyo3::exceptions::{PyIndexError, PyKeyError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyInt, PyIterator, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
+use smallvec::SmallVec;
 
-use crate::arena::erased;
+use crate::ErasedError;
 use crate::attribute::{read_attr, show_attr};
 use crate::block::Block;
 use crate::operation::{Operation, SSA_VALUES, read_dict};
@@ -25,15 +26,19 @@ pub struct OpOperands {
 
 impl OpOperands {
     fn all<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        let values = |body: &Body, id| body.operands(id).collect::<Vec<_>>();
+        let values = |body: &Body, id| body.operands(id).collect::<SmallVec<[_; 4]>>();
         PyTuple::new(py, self.op.get().home.find_all(py, values)?)
     }
-    fn at(&self, py: Python<'_>, index: isize) -> PyResult<usize> {
-        let count = self.__len__(py)?;
-        let at = if index < 0 { index + count as isize } else { index };
-        let at = usize::try_from(at).ok().filter(|&at| at < count);
-        at.ok_or_else(|| PyIndexError::new_err("operand index out of range"))
-    }
+}
+
+/// The place that an index in Python means, which counts from the end if it is negative.
+fn place(index: isize, count: usize) -> Option<usize> {
+    let at = if index < 0 { index + count as isize } else { index };
+    usize::try_from(at).ok().filter(|&at| at < count)
+}
+
+fn out_of_range() -> PyErr {
+    PyIndexError::new_err("operand index out of range")
 }
 
 #[pymethods]
@@ -53,12 +58,16 @@ impl OpOperands {
             let part = self.all(py)?.as_any().get_item(index)?;
             return Ok(SSA_VALUES.get(py)?.call1((part,))?.unbind());
         }
-        let at = self.at(py, index.extract()?)?;
-        let value = self.op.get().home.find(py, |body, id| Some(body.operand(id, at)))?;
-        Ok(value.ok_or_else(|| erased("value"))?.into_any())
+        let index = index.extract()?;
+        let value =
+            self.op.get().home.find(py, |body, id| {
+                Some(body.operand(id, place(index, body.operand_count(id))?))
+            })?;
+        Ok(value.ok_or_else(out_of_range)?.into_any())
     }
     fn __setitem__(&self, py: Python<'_>, index: isize, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        set_operand(py, self.op.get(), self.at(py, index)?, read_value(value)?.get())
+        let index = place(index, self.__len__(py)?).ok_or_else(out_of_range)?;
+        set_operand(py, self.op.get(), index, read_value(value)?.get())
     }
     fn __iter__<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyIterator>> {
         self.all(py)?.try_iter()
@@ -265,8 +274,11 @@ impl Siblings {
     fn step(&mut self, py: Python<'_>) -> PyResult<Option<Py<Operation>>> {
         let Some(op) = self.next.take() else { return Ok(None) };
         let this = op.get();
-        this.ensure_alive(py, "the operation that comes next in a loop was erased")?;
-        self.next = if self.reverse { this.prev_op(py)? } else { this.next_op(py)? };
+        let next = if self.reverse { this.prev_op(py) } else { this.next_op(py) };
+        self.next = next.map_err(|error| match this.is_erased(py) {
+            true => ErasedError::new_err("the operation that comes next in a loop was erased"),
+            false => error,
+        })?;
         Ok(Some(op))
     }
 }
@@ -335,15 +347,17 @@ impl Walk {
                 Ok(self.enter_op(py, op))
             }
             Level::Give(op) => Ok(Some(op)),
-            // The loop may erase what it was given.
-            Level::Inside(op, _) if op.get().is_erased(py) => Ok(None),
-            Level::Inside(op, begun) => {
-                if let Some(region) = op.get().region_at(py, begun, self.reverse)? {
+            Level::Inside(op, begun) => match op.get().region_at(py, begun, self.reverse) {
+                Ok(Some(region)) => {
                     self.levels.push(Level::Inside(op, begun + 1));
                     self.enter_region(py, region.get())?;
+                    Ok(None)
                 }
-                Ok(None)
-            }
+                Ok(None) => Ok(None),
+                // The loop may erase what it was given.
+                Err(_) if op.get().is_erased(py) => Ok(None),
+                Err(error) => Err(error),
+            },
             Level::Blocks(None) => Ok(None),
             Level::Blocks(Some(block)) => {
                 let this = block.get();
@@ -364,7 +378,7 @@ impl Walk {
         let mut walk = Self { levels: Vec::new(), reverse, region_first };
         if let Ok(op) = start.cast::<Operation>() {
             walk.levels.push(Level::Ops(Siblings { next: None, reverse }));
-            op.get().ensure_alive(py, "this operation was erased")?;
+            op.get().home.get(py)?; // It fails if the operation was erased.
             let first = walk.enter_op(py, op.clone().unbind());
             // It is given by the first step like any other.
             walk.levels.extend(first.map(Level::Give));

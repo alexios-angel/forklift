@@ -6,7 +6,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::arena::{Arena, Handles, Home, Row, blank, join};
+use crate::arena::{Arena, Handles, Home, Row, Table, blank, join};
 use crate::block::Block;
 use crate::copy::{Copying, open};
 use crate::operation::Operation;
@@ -29,15 +29,15 @@ impl Row for RegionId {
     fn moved(self, by: Shift) -> Self {
         by.region(self)
     }
-    fn table(handles: &mut Handles) -> &mut Vec<Option<Py<Region>>> {
-        &mut handles.regions
+    fn table(handles: &Handles) -> &Table<Self> {
+        &handles.regions
     }
     fn home(handle: &Region) -> &Home<Self> {
         &handle.home
     }
     fn handle(self, py: Python<'_>, arena: &Py<Arena>) -> PyResult<Py<Region>> {
         let new = blank::<Region>(CLASS.get(py)?)?;
-        new.get().home.set(arena.clone_ref(py), self);
+        new.get().home.set(py, arena.clone_ref(py), self);
         Ok(new)
     }
 }
@@ -69,7 +69,7 @@ impl Region {
         let py = slf.py();
         let arena = Arena::empty(py)?;
         let id = arena.get().write(py, Body::new_region)?;
-        slf.get().home.set(arena.clone_ref(py), id);
+        slf.get().home.set(py, arena.clone_ref(py), id);
         Arena::keep(&arena, py, id, slf.as_unbound());
         Ok(())
     }

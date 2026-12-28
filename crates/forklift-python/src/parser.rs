@@ -1,7 +1,7 @@
 //! Reading a text piece by piece, for syntax that is written in Python.
 
 use std::mem::take;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use forklift_ir::body::OpId;
 use forklift_ir::context::Context;
@@ -15,6 +15,7 @@ use pyo3::types::{PyBytes, PyDict, PyTuple};
 use crate::arena::{Arena, Row, join};
 use crate::attribute::{read_attr, read_type, show_attr, show_type};
 use crate::block::Block;
+use crate::gil::Gil;
 use crate::names;
 use crate::operation::Operation;
 use crate::region::Region;
@@ -23,7 +24,7 @@ use crate::value::SSAValue;
 
 /// Reads a text. `forklift.parser.Parser` adds to it what can be written with the rest.
 #[pyclass(frozen, subclass, module = "forklift._native", name = "Reader")]
-pub struct TextReader(Mutex<Option<Reading>>);
+pub struct TextReader(Gil<Option<Reading>>);
 
 struct Reading {
     /// It borrows from `known`, so it has to be dropped first.
@@ -93,15 +94,29 @@ fn kind_name(kind: Kind) -> &'static str {
 }
 
 impl TextReader {
-    fn with<T>(&self, use_it: impl FnOnce(&mut Reading) -> PyResult<T>) -> PyResult<T> {
-        match self.0.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+    /// Uses what reads. The classes of attributes can run Python code meanwhile, which can't use it
+    /// too.
+    fn with<T>(
+        &self,
+        py: Python<'_>,
+        use_it: impl FnOnce(&mut Reading) -> PyResult<T>,
+    ) -> PyResult<T> {
+        let fail = |message| Err(PyRuntimeError::new_err(message));
+        let Some(mut reading) = self.0.try_borrow_mut(py) else {
+            return fail("this parser is reading something else");
+        };
+        match reading.as_mut() {
             Some(reading) => use_it(reading),
-            None => Err(PyRuntimeError::new_err("the constructor of the base class wasn't called")),
+            None => fail("the constructor of the base class wasn't called"),
         }
     }
     /// Asks about the next token, or goes past it.
-    fn tokens<T>(&self, ask: impl FnOnce(&mut OpReader<'static>) -> T) -> PyResult<T> {
-        self.with(|reading| Ok(ask(&mut reading.reader)))
+    fn tokens<T>(
+        &self,
+        py: Python<'_>,
+        ask: impl FnOnce(&mut OpReader<'static>) -> T,
+    ) -> PyResult<T> {
+        self.with(py, |reading| Ok(ask(&mut reading.reader)))
     }
     /// Reads something and gives the handle for it.
     fn thing<I: Row>(
@@ -110,7 +125,7 @@ impl TextReader {
         read: impl FnOnce(&mut OpReader<'static>) -> Checked<I>,
     ) -> PyResult<Py<I::Handle>> {
         let (id, arena) =
-            self.with(|reading| Ok((reading.read(py, read)?, reading.arena.clone_ref(py))))?;
+            self.with(py, |reading| Ok((reading.read(py, read)?, reading.arena.clone_ref(py))))?;
         Arena::handle(&arena, py, id)
     }
 }
@@ -120,35 +135,35 @@ impl TextReader {
     #[new]
     #[pyo3(signature = (*_args, **_kwargs))]
     fn new(_args: &Bound<'_, PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>) -> Self {
-        Self(Mutex::new(None))
+        Self(Gil::new(None))
     }
     /// Begins to read.
     fn start(&self, py: Python<'_>, names: &Names, text: &str, file: &str) -> PyResult<()> {
-        let reading = Reading::new(py, names.context(), text, file)?;
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(reading);
+        let reading = Reading::new(py, names.context(py), text, file)?;
+        drop(self.0.borrow_mut(py).replace(reading));
         Ok(())
     }
 
     // ---- Tokens ---------------------------------------------------------------------------------
 
     /// The kind and the text of the next token, and where it begins and ends, in bytes.
-    fn token(&self) -> PyResult<(&'static str, &'static str, usize, usize)> {
-        self.tokens(|reader| {
+    fn token(&self, py: Python<'_>) -> PyResult<(&'static str, &'static str, usize, usize)> {
+        self.tokens(py, |reader| {
             let (text, start) = (reader.text.spelling(), reader.text.place());
             (kind_name(reader.text.kind()), text, start, start + text.len())
         })
     }
     /// Goes past the next token.
-    fn advance(&self) -> PyResult<()> {
-        self.tokens(|reader| reader.text.advance())
+    fn advance(&self, py: Python<'_>) -> PyResult<()> {
+        self.tokens(py, |reader| reader.text.advance())
     }
     /// Goes on at another place, where a token begins.
-    fn go_to(&self, place: usize) -> PyResult<()> {
-        self.tokens(|reader| reader.text.go_to(place))
+    fn go_to(&self, py: Python<'_>, place: usize) -> PyResult<()> {
+        self.tokens(py, |reader| reader.text.go_to(place))
     }
     /// Goes past the next token if this is its text.
-    fn accept(&self, text: &str) -> PyResult<bool> {
-        self.tokens(|reader| {
+    fn accept(&self, py: Python<'_>, text: &str) -> PyResult<bool> {
+        self.tokens(py, |reader| {
             let seen = reader.text.spelling() == text;
             if seen {
                 reader.text.advance();
@@ -157,8 +172,8 @@ impl TextReader {
         })
     }
     /// Goes past the next token if it is of this kind, and gives its text.
-    fn accept_kind(&self, kind: &str) -> PyResult<Option<&'static str>> {
-        self.tokens(|reader| {
+    fn accept_kind(&self, py: Python<'_>, kind: &str) -> PyResult<Option<&'static str>> {
+        self.tokens(py, |reader| {
             let text = reader.text.spelling();
             let seen = kind_name(reader.text.kind()) == kind;
             if seen {
@@ -169,7 +184,7 @@ impl TextReader {
     }
     /// Reads a text in quotes, or the name in `@name`, if one is next.
     fn accept_text<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyBytes>>> {
-        let text = self.tokens(|reader| match reader.text.kind() {
+        let text = self.tokens(py, |reader| match reader.text.kind() {
             Kind::At => reader
                 .optional_symbol_name()
                 .map(|name| reader.text.context().text(name).to_owned()),
@@ -180,7 +195,7 @@ impl TextReader {
     /// The exception for a problem at a place, or at the next token.
     #[pyo3(signature = (message, place = None))]
     fn error(&self, py: Python<'_>, message: &str, place: Option<usize>) -> PyResult<Py<PyAny>> {
-        let problem = self.tokens(|reader| {
+        let problem = self.tokens(py, |reader| {
             let place = place.unwrap_or_else(|| reader.text.place());
             reader.text.refuse_at::<()>(place, message)
         })?;
@@ -190,14 +205,14 @@ impl TextReader {
 
     // ---- What Rust reads ------------------------------------------------------------------------
 
-    fn sees_type(&self) -> PyResult<bool> {
-        self.tokens(|reader| reader.text.sees_type())
+    fn sees_type(&self, py: Python<'_>) -> PyResult<bool> {
+        self.tokens(py, |reader| reader.text.sees_type())
     }
-    fn sees_attribute(&self) -> PyResult<bool> {
-        self.tokens(|reader| reader.text.sees_attr())
+    fn sees_attribute(&self, py: Python<'_>) -> PyResult<bool> {
+        self.tokens(py, |reader| reader.text.sees_attr())
     }
     fn read_type(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        show_type(py, self.with(|reading| reading.read(py, |reader| reader.text.ty()))?)
+        show_type(py, self.with(py, |reading| reading.read(py, |reader| reader.text.ty()))?)
     }
     /// Reads an attribute. With a type, it is one of that type, which the text doesn't say then.
     #[pyo3(signature = (r#type = None))]
@@ -207,11 +222,11 @@ impl TextReader {
         r#type: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         let ty = r#type.map(read_type).transpose()?;
-        show_attr(py, self.with(|reading| reading.read(py, |reader| reader.text.attr_of(ty)))?)
+        show_attr(py, self.with(py, |reading| reading.read(py, |reader| reader.text.attr_of(ty)))?)
     }
     /// Reads `{name = attribute}`.
     fn read_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let entries = self.with(|reading| {
+        let entries = self.with(py, |reading| {
             let entries = reading.read(py, |reader| reader.text.dict())?;
             let named = |(name, attr)| (reading.known.text(name).to_owned(), attr);
             Ok(entries.into_iter().map(named).collect::<Vec<_>>())
@@ -228,7 +243,7 @@ impl TextReader {
             let loc = reading.read(py, OpReader::trailing_loc)?;
             Ok(loc.map(|loc| loc.to_attr(&reading.known)))
         };
-        self.with(read)?.map(|loc| show_attr(py, loc)).transpose()
+        self.with(py, read)?.map(|loc| show_attr(py, loc)).transpose()
     }
     /// Reads an operation, which is in no block then.
     fn read_operation(&self, py: Python<'_>) -> PyResult<Py<Operation>> {
@@ -281,7 +296,7 @@ impl TextReader {
         value: &Bound<'_, SSAValue>,
     ) -> PyResult<()> {
         let home = &value.get().home;
-        self.with(|reading| {
+        self.with(py, |reading| {
             join(py, &reading.arena, &home.get(py)?.0)?;
             let id = home.get(py)?.1;
             reading.read(py, |reader| {
@@ -292,7 +307,7 @@ impl TextReader {
     }
     /// Reads all that is left, as a module. If that is one module, it is that one.
     fn read_rest(&self, py: Python<'_>) -> PyResult<Py<Operation>> {
-        let (known, source, place) = self.with(|reading| {
+        let (known, source, place) = self.with(py, |reading| {
             let place = reading.reader.text.place();
             let end = reading.known.source(reading.source).text.len();
             reading.reader.text.go_to(end);

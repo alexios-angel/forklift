@@ -10,7 +10,7 @@ use pyo3::types::{PyDict, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 use rustc_hash::FxHashSet;
 
-use crate::arena::{Arena, Handles, Home, Row, blank, erased, seen_from};
+use crate::arena::{Arena, Handles, Home, Row, Table, blank, erased, seen_from};
 use crate::attribute::{read_attr, read_type};
 use crate::copy::open_op;
 use crate::names;
@@ -36,15 +36,15 @@ impl Row for BlockId {
     fn moved(self, by: Shift) -> Self {
         by.block(self)
     }
-    fn table(handles: &mut Handles) -> &mut Vec<Option<Py<Block>>> {
-        &mut handles.blocks
+    fn table(handles: &Handles) -> &Table<Self> {
+        &handles.blocks
     }
     fn home(handle: &Block) -> &Home<Self> {
         &handle.home
     }
     fn handle(self, py: Python<'_>, arena: &Py<Arena>) -> PyResult<Py<Block>> {
         let new = blank::<Block>(CLASS.get(py)?)?;
-        new.get().home.set(arena.clone_ref(py), self);
+        new.get().home.set(py, arena.clone_ref(py), self);
         Ok(new)
     }
 }
@@ -98,14 +98,13 @@ pub fn replace_with_erased(body: &mut Body, value: ValueId) {
 impl Block {
     /// The operations that can jump to it, with the index of the successor, the newest first.
     pub fn all_uses(&self, py: Python<'_>) -> PyResult<Vec<Use>> {
-        let uses = self.home.read(py, |body, id| body.block_uses(id).collect::<Vec<_>>())?;
-        let ops =
-            self.home.find_all(py, |_, _| uses.iter().map(|one| one.0).collect::<Vec<_>>())?;
-        Ok(ops
-            .into_iter()
-            .zip(uses)
-            .map(|(op, one)| Use { op, index: one.1, is_block: true })
-            .collect())
+        let mut indices = Vec::new();
+        let ops = self.home.find_all(py, |body, id| {
+            let uses = body.block_uses(id);
+            uses.map(|(op, index)| (indices.push(index), op).1).collect::<Vec<_>>()
+        })?;
+        let uses = ops.into_iter().zip(indices);
+        Ok(uses.map(|(op, index)| Use { op, index, is_block: true }).collect())
     }
     /// Puts the functions in the block back among the operations around them. What was taken out of
     /// one lives on in its arena, so that can't be erased with it.
@@ -152,7 +151,7 @@ impl Block {
             }
             block
         })?;
-        slf.get().home.set(arena.clone_ref(py), id);
+        slf.get().home.set(py, arena.clone_ref(py), id);
         Arena::keep(&arena, py, id, slf.as_unbound());
         Ok(())
     }

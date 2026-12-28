@@ -7,7 +7,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyTuple, PyType};
 use pyo3::{IntoPyObjectExt as _, PyTraverseError, PyVisit};
 
-use crate::arena::{Arena, Handles, Home, Row, erased, join};
+use crate::arena::{Arena, Handles, Home, Row, Table, erased, join};
 use crate::attribute::{read_attr, read_type, show_attr, show_type};
 use crate::block::{Block, replace_with_erased, still_used};
 use crate::names;
@@ -49,8 +49,8 @@ impl Row for ValueId {
     fn moved(self, by: Shift) -> Self {
         by.value(self)
     }
-    fn table(handles: &mut Handles) -> &mut Vec<Option<Py<SSAValue>>> {
-        &mut handles.values
+    fn table(handles: &Handles) -> &Table<Self> {
+        &handles.values
     }
     fn home(handle: &SSAValue) -> &Home<Self> {
         &handle.home
@@ -91,14 +91,13 @@ pub fn read_value(given: &Bound<'_, PyAny>) -> PyResult<Py<SSAValue>> {
 impl SSAValue {
     /// The operations that use it, with the index of the operand, the newest first.
     fn all_uses(&self, py: Python<'_>) -> PyResult<Vec<Use>> {
-        let uses = self.home.read(py, |body, id| body.uses(id).collect::<Vec<_>>())?;
-        let ops =
-            self.home.find_all(py, |_, _| uses.iter().map(|one| one.0).collect::<Vec<_>>())?;
-        Ok(ops
-            .into_iter()
-            .zip(uses)
-            .map(|(op, one)| Use { op, index: one.1, is_block: false })
-            .collect())
+        let mut indices = Vec::new();
+        let ops = self.home.find_all(py, |body, id| {
+            let uses = body.uses(id);
+            uses.map(|(op, index)| (indices.push(index), op).1).collect::<Vec<_>>()
+        })?;
+        let uses = ops.into_iter().zip(indices);
+        Ok(uses.map(|(op, index)| Use { op, index, is_block: false }).collect())
     }
     fn hint(&self, py: Python<'_>) -> PyResult<Option<forklift_ir::data::Str>> {
         self.home.read(py, Body::value_name)
@@ -181,7 +180,13 @@ impl SSAValue {
     /// The newest use.
     #[getter]
     fn first_use(&self, py: Python<'_>) -> PyResult<Option<Use>> {
-        Ok(self.all_uses(py)?.into_iter().next())
+        let mut index = 0;
+        let op = self.home.find(py, |body, id| {
+            let (op, at) = body.uses(id).next()?;
+            index = at;
+            Some(op)
+        })?;
+        Ok(op.map(|op| Use { op, index, is_block: false }))
     }
     /// Whether exactly one operand is this value.
     fn has_one_use(&self, py: Python<'_>) -> PyResult<bool> {
@@ -193,7 +198,7 @@ impl SSAValue {
     }
     /// The only use, if there is exactly one.
     fn get_unique_use(&self, py: Python<'_>) -> PyResult<Option<Use>> {
-        Ok(Some(self.all_uses(py)?).filter(|uses| uses.len() == 1).and_then(|mut uses| uses.pop()))
+        if self.has_one_use(py)? { self.first_use(py) } else { Ok(None) }
     }
     /// The operation of the only use, if there is exactly one.
     fn get_user_of_unique_use(&self, py: Python<'_>) -> PyResult<Option<Py<Operation>>> {

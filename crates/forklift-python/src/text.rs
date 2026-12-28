@@ -35,7 +35,7 @@ pub fn read_text(
     file: &str,
     is_module: bool,
 ) -> PyResult<Py<Operation>> {
-    let known = names.get().context();
+    let known = names.get().context(py);
     let body = without_python(py, || {
         let source = known.add_source(file, text);
         let read = if is_module { parse } else { parse_file };
@@ -48,13 +48,13 @@ pub fn read_text(
 /// Reads one attribute.
 #[pyfunction]
 pub fn read_attribute(py: Python<'_>, names: &Bound<'_, Names>, text: &str) -> PyResult<Py<PyAny>> {
-    let attr = parse_attr(&names.get().context(), text);
+    let attr = parse_attr(&names.get().context(py), text);
     show_attr(py, attr.map_err(|problem| parse_error(py, &[*problem]))?)
 }
 
 /// Reads one type.
 #[pyfunction]
 pub fn read_type(py: Python<'_>, names: &Bound<'_, Names>, text: &str) -> PyResult<Py<PyAny>> {
-    let ty = parse_type(&names.get().context(), text);
+    let ty = parse_type(&names.get().context(py), text);
     show_type(py, ty.map_err(|problem| parse_error(py, &[*problem]))?)
 }
