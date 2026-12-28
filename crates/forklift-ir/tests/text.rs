@@ -5,7 +5,7 @@ use forklift_ir::body::{Body, OpId, OpState, Place, RegionId, ValueId};
 use forklift_ir::data::{Attr, Type};
 use forklift_ir::float::FloatKind;
 use forklift_ir::location::Loc;
-use forklift_ir::text::{PrintOptions, parse, print_op};
+use forklift_ir::text::{OpReader, PrintOptions, parse, print_op};
 use forklift_ir::verify::verify;
 use proptest::prelude::*;
 
@@ -135,6 +135,21 @@ fn an_operation_written_alone_names_what_is_outside() {
     let options = PrintOptions { generic: true, ..PrintOptions::default() };
     let shown = print_op(&cx, body.op(inner), &options);
     assert_eq!(shown, "%0 = \"a.d\"(%1, %2#1)[^bb2] : (i1, i1) -> i1\n");
+}
+
+#[test]
+fn a_map_can_be_about_values() {
+    let cx = context();
+    let read = |text: &str| {
+        let source = cx.add_source("t", text);
+        let mut reader = OpReader::new(&cx, source, 0..text.len());
+        let (map, places) = reader.text.affine_map_of_values().map_err(|e| e.message.clone())?;
+        Ok::<_, String>((map.to_string(), places))
+    };
+    let map = "()[s0, s1] -> (s0 + 1, s1, s0 - 4)".to_owned();
+    assert_eq!(read("[%i + 1, %j, %i - 4]"), Ok((map, vec![1, 9])));
+    assert_eq!(read("[]"), Ok(("() -> ()".to_owned(), vec![])));
+    assert!(read("[%i +]").unwrap_err().contains("missing right operand"));
 }
 
 #[test]

@@ -91,6 +91,11 @@ impl Loc {
     pub fn offset(self) -> Option<usize> {
         (self.source < LATE).then_some(self.at as usize)
     }
+    /// The number of the text that it is a place in, and how many bytes come before it there.
+    #[must_use]
+    pub fn in_text(self) -> Option<(u32, usize)> {
+        self.offset().map(|at| (self.source, at))
+    }
     /// Whether the location is `loc(unknown)`.
     #[must_use]
     pub fn is_unknown(self) -> bool {

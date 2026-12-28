@@ -92,6 +92,16 @@ fn parse_all<'a, T>(
     Ok(result)
 }
 
+/// Where the token ends that begins at a place in a text. If none does, that is the place itself.
+#[must_use]
+pub fn token_end(text: &str, at: usize) -> usize {
+    if !text.is_char_boundary(at) {
+        return at;
+    }
+    let token = Lexer::new(text, at).next();
+    if token.start == at { token.end } else { at }
+}
+
 impl<'a> Reader<'a> {
     pub(super) fn new(cx: &'a Context, source: u32, part: Range<usize>) -> Self {
         let mut lexer = Lexer::new(&cx.source(source).text[..part.end], part.start);

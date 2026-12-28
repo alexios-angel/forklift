@@ -31,6 +31,16 @@ impl<'a> Reader<'a> {
     pub(super) fn dense(&mut self, ty: Option<Type>) -> Checked<Attr> {
         let at = self.token.start;
         self.advance();
+        self.dense_from(at, ty)
+    }
+    /// Reads what follows `dense`. If the type is known, the text doesn't have it.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn dense_elements(&mut self, ty: Option<Type>) -> Checked<Attr> {
+        self.dense_from(self.token.start, ty)
+    }
+    fn dense_from(&mut self, at: usize, ty: Option<Type>) -> Checked<Attr> {
         self.expect("<", "expected '<' after 'dense'")?;
         // `(` begins a complex number here, not a type.
         if self.sees_type() && !self.sees("(") {

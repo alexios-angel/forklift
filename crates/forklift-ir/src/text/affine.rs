@@ -9,36 +9,53 @@ use crate::location::Checked;
 /// Deeper expressions could use up the stack where they are printed.
 const MAX_EXPR_DEPTH: usize = 256;
 
-/// The names of the dimensions and symbols.
-type Names<'a> = Vec<(&'a str, AffineExpr)>;
+/// What the names in an expression stand for.
+#[derive(Default)]
+struct Names<'a> {
+    known: Vec<(&'a str, AffineExpr)>,
+    /// Where each value was named first, if the names are those of values.
+    values: Option<Vec<usize>>,
+}
 
 impl<'a> Reader<'a> {
     /// Reads `(d0)[s0] -> (d0 + s0)`.
     pub fn affine_map(&mut self) -> Checked<AffineMap> {
         let at = self.token.start;
-        let (names, dims, symbols) = self.affine_names()?;
+        let (mut names, dims, symbols) = self.affine_names()?;
         if !self.accept("->") {
             self.expect(":", "expected '->' or ':'")?;
-            self.constraints(&names)?;
+            self.constraints(&mut names)?;
             return self.fail_at(at, "expected AffineMap, but got IntegerSet");
         }
-        let results = self.map_results(&names)?.into();
+        let results = self.map_results(Brackets::Round, &mut names)?.into();
         Ok(AffineMap { dims, symbols, results })
+    }
+    /// Reads `[%i + 1, %j]`. Each value is a symbol of the map, and where it is named first is given
+    /// in the order of the symbols.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn affine_map_of_values(&mut self) -> Checked<(AffineMap, Vec<usize>)> {
+        let mut names = Names { values: Some(Vec::new()), ..Names::default() };
+        let results = self.map_results(Brackets::Square, &mut names)?.into();
+        let values = names.values.unwrap_or_default();
+        let symbols = u32::try_from(values.len()).expect("fewer than the text has bytes");
+        Ok((AffineMap { dims: 0, symbols, results }, values))
     }
     /// Reads `(d0)[s0] : (d0 - s0 >= 0)`.
     pub fn integer_set(&mut self) -> Checked<IntegerSet> {
         let at = self.token.start;
-        let (names, dims, symbols) = self.affine_names()?;
+        let (mut names, dims, symbols) = self.affine_names()?;
         if self.accept("->") {
-            self.map_results(&names)?;
+            self.map_results(Brackets::Round, &mut names)?;
             return self.fail_at(at, "expected IntegerSet, but got AffineMap");
         }
         self.expect(":", "expected '->' or ':'")?;
-        let constraints = self.constraints(&names)?.into();
+        let constraints = self.constraints(&mut names)?.into();
         Ok(IntegerSet { dims, symbols, constraints })
     }
     fn affine_names(&mut self) -> Checked<(Names<'a>, u32, u32)> {
-        let (mut names, mut dims, mut symbols) = (Names::new(), 0, 0);
+        let (mut names, mut dims, mut symbols) = (Names::default(), 0, 0);
         self.list_in(Brackets::Round, " in dimensional identifier list", |r| {
             dims += 1;
             r.affine_name(&mut names, AffineExpr::Dim(dims - 1))
@@ -56,21 +73,25 @@ impl<'a> Reader<'a> {
             return self.wrong_token("expected bare identifier");
         }
         let name = self.spelling();
-        if names.iter().any(|entry| entry.0 == name) {
+        if names.known.iter().any(|entry| entry.0 == name) {
             return self.fail(format!("redefinition of identifier '{name}'"));
         }
         self.advance();
-        names.push((name, expr));
+        names.known.push((name, expr));
         Ok(())
     }
-    fn map_results(&mut self, names: &Names<'a>) -> Checked<Vec<AffineExpr>> {
+    fn map_results(
+        &mut self,
+        brackets: Brackets,
+        names: &mut Names<'a>,
+    ) -> Checked<Vec<AffineExpr>> {
         let mut results = Vec::new();
-        self.list_in(Brackets::Round, " in affine map range", |r| {
+        self.list_in(brackets, " in affine map range", |r| {
             r.affine_sum(names).map(|expr| results.push(expr))
         })?;
         Ok(results)
     }
-    fn constraints(&mut self, names: &Names<'a>) -> Checked<Vec<(AffineExpr, bool)>> {
+    fn constraints(&mut self, names: &mut Names<'a>) -> Checked<Vec<(AffineExpr, bool)>> {
         let mut constraints = Vec::new();
         self.list_in(Brackets::Round, " in integer set constraint list", |r| {
             let left = r.affine_sum(names)?;
@@ -93,7 +114,7 @@ impl<'a> Reader<'a> {
         Ok(constraints)
     }
     /// Reads a sum of products.
-    fn affine_sum(&mut self, names: &Names<'a>) -> Checked<AffineExpr> {
+    fn affine_sum(&mut self, names: &mut Names<'a>) -> Checked<AffineExpr> {
         let first = self.affine_operand(names, false)?;
         let mut sum = self.affine_product(names, first)?;
         loop {
@@ -108,7 +129,7 @@ impl<'a> Reader<'a> {
         }
     }
     /// Reads the rest of a product.
-    fn affine_product(&mut self, names: &Names<'a>, first: AffineExpr) -> Checked<AffineExpr> {
+    fn affine_product(&mut self, names: &mut Names<'a>, first: AffineExpr) -> Checked<AffineExpr> {
         let mut product = first;
         loop {
             let at = self.token.start;
@@ -137,7 +158,7 @@ impl<'a> Reader<'a> {
             product = self.not_too_deep(product.combine(op, factor))?;
         }
     }
-    fn affine_operand(&mut self, names: &Names<'a>, has_left: bool) -> Checked<AffineExpr> {
+    fn affine_operand(&mut self, names: &mut Names<'a>, has_left: bool) -> Checked<AffineExpr> {
         self.nested(|r| match r.token.kind {
             Kind::Integer => {
                 let value = u64_value(r.spelling()).and_then(|value| i64::try_from(value).ok());
@@ -159,10 +180,11 @@ impl<'a> Reader<'a> {
                 let operand = r.affine_operand(names, has_left)?;
                 Ok(AffineExpr::Constant(-1) * operand)
             }
-            Kind::Percent => r.wrong_token("unexpected ssa identifier"),
-            _ if r.sees_word() => {
+            Kind::Percent if names.values.is_none() => r.wrong_token("unexpected ssa identifier"),
+            Kind::Percent => Ok(r.value_in_map(names)),
+            _ if r.sees_word() && names.values.is_none() => {
                 let name = r.spelling();
-                let Some(entry) = names.iter().find(|entry| entry.0 == name) else {
+                let Some(entry) = names.known.iter().find(|entry| entry.0 == name) else {
                     return r.wrong_token("use of undeclared identifier");
                 };
                 r.advance();
@@ -172,6 +194,20 @@ impl<'a> Reader<'a> {
             Kind::Mark("+" | "*") => r.fail("missing left operand of binary operator"),
             _ => r.fail("expected affine expression"),
         })
+    }
+    /// The symbol for the value that is named next.
+    fn value_in_map(&mut self, names: &mut Names<'a>) -> AffineExpr {
+        let (name, place) = (self.spelling(), self.place());
+        self.advance();
+        if let Some(entry) = names.known.iter().find(|entry| entry.0 == name) {
+            return entry.1.clone();
+        }
+        let values = names.values.get_or_insert_default();
+        let symbol =
+            AffineExpr::Symbol(u32::try_from(values.len()).expect("a text is short enough"));
+        values.push(place);
+        names.known.push((name, symbol.clone()));
+        symbol
     }
     fn not_too_deep(&self, expr: AffineExpr) -> Checked<AffineExpr> {
         if expr.depth() > MAX_EXPR_DEPTH {

@@ -17,7 +17,7 @@ pub use lists::{Assignments, IndexList};
 pub use ops::{Argument, OpReader, Operand, ParsedOp, parse, parse_file};
 pub(crate) use print::show_op;
 pub use print::{PrintOptions, Printer, TypeSuffix, print_op};
-pub use read::{Brackets, Reader, parse_attr, parse_type};
+pub use read::{Brackets, Reader, parse_attr, parse_type, token_end};
 
 /// Private characters that stand for bytes which aren't UTF-8, as Python's `surrogateescape` does.
 /// MLIR's strings hold any bytes, and ours have to be text.
