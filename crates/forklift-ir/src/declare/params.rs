@@ -313,7 +313,7 @@ impl Reader<'_> {
                 Some(text) => Ok(cx.string(&text)),
                 None => self.refuse("expected string"),
             },
-            ParamKind::Float => self.attr(),
+            ParamKind::Float => self.float_param(),
             ParamKind::Type(condition) => self.type_param(condition),
             ParamKind::Attr(condition) => self.attr_param(condition),
             ParamKind::DeclaredType(of, name) => {
@@ -330,6 +330,16 @@ impl Reader<'_> {
                 Ok(cx.array(&items))
             }
         }
+    }
+    fn float_param(&mut self) -> Checked<Attr> {
+        let at = self.place();
+        let attr = self.attr()?;
+        let cx = self.context();
+        if cx.as_float(attr).is_some() {
+            return Ok(attr);
+        }
+        let wanted = "expected attribute of type 'builtin.float'";
+        self.refuse_at(at, format!("{wanted}, but found attribute '{}'", cx.show_attr(attr)))
     }
     fn type_param(&mut self, condition: &Condition) -> Checked<Attr> {
         let at = self.place();

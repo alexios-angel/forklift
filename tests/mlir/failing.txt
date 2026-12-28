@@ -211,7 +211,6 @@ Dialect/UB/canonicalize.mlir
 Dialect/UB/inlining.mlir
 IR/affine-walk.mlir
 IR/check-help-output.mlir
-IR/dense-elements-type-interface.mlir
 IR/dense-resource-elements-attr.mlir
 IR/diagnostic-handler-filter.mlir
 IR/diagnostic-handler-metadata.mlir
@@ -225,7 +224,6 @@ IR/generic-visitors-interrupt.mlir
 IR/generic-visitors.mlir
 IR/greedy-pattern-rewrite-driver-bottom-up.mlir
 IR/greedy-pattern-rewrite-driver-top-down.mlir
-IR/invalid-custom-print-parse.mlir
 IR/invalid-file-metadata.mlir
 IR/op-stats-json.mlir
 IR/op-stats.mlir

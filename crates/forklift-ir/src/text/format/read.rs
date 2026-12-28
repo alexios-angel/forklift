@@ -704,7 +704,10 @@ fn kept_properties(
     }
     let is_known = |name: &str| slots.iter().any(|slot| slot.name == name);
     match entries.iter().map(|entry| cx.text(entry.0)).find(|name| !is_known(name)) {
-        Some(unknown) => Err(format!("unknown key '{unknown}' when parsing properties dictionary")),
+        Some(unknown) => {
+            let unknown = cx.show_attr(cx.string(unknown));
+            Err(format!("unknown key '{unknown}' when parsing properties dictionary"))
+        }
         None => Ok(kept),
     }
 }

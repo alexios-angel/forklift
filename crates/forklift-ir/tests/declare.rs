@@ -56,6 +56,9 @@ format = "`<` (`a` $a^ `,`)? $b `>`"
 [attr.spot]
 params = { x = "int(64)", y = "int(64)?" }
 format = "`<` struct(params) `>`"
+[attr.real]
+params = { value = "float" }
+format = "`<` $value `>`"
 [attr.pair]
 params = { a = "int(64)", b = "int(64)", c = "int(64)" }
 format = "`<` struct($a, $b) `,` $c `>`"
@@ -205,6 +208,7 @@ fn formats_come_back() {
         "toy.maybe empty {a = #toy.note<4>, b = #toy.note<a 3,4>}",
         "toy.maybe empty {a = #toy.spot<x = 1, y = 2>, b = #toy.spot<x = 3>}",
         "toy.maybe empty {a = #toy.pair<a = 1, b = 2, 3>}",
+        "toy.maybe empty {a = #toy.real<1.500000e+00>}",
         "toy.hold {\n  toy.jump ^bb1 or ^bb2, ^bb2\n^bb1:  // pred: ^bb0\n  toy.jump ^bb2\n\
          ^bb2:  // 3 preds: ^bb0, ^bb0, ^bb1\n  toy.end\n}",
     ];
@@ -223,7 +227,7 @@ fn defaults_are_filled_in() {
 }
 
 /// What is wrong, and the error.
-const ERRORS: [(&str, &str); 29] = [
+const ERRORS: [(&str, &str); 30] = [
     ("toy.add %0#0 : i32", "2:13: error: expected ','"),
     (
         "%1 = toy.add %0#0, %0#1 : f32",
@@ -262,6 +266,10 @@ const ERRORS: [(&str, &str); 29] = [
         "2:37: error: struct is missing required parameter: x",
     ),
     ("toy.maybe empty {a = #toy.pair<b = 1>}", "2:37: error: expected ','"),
+    (
+        "toy.maybe empty {a = #toy.real<5>}",
+        "2:32: error: expected attribute of type 'builtin.float', but found attribute '5 : i64'",
+    ),
     (
         "toy.hold {\n  toy.jump ^c\n^b:\n  toy.jump ^c\n^c:\n  toy.end\n}",
         "3:3: error: 'toy.jump' op successor #0 ('on') failed to verify constraint: the \
