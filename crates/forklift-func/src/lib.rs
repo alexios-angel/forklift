@@ -8,11 +8,12 @@ mod ops;
 use std::sync::Arc;
 
 use forklift_ir::Context;
-use forklift_ir::body::OpRef;
+use forklift_ir::body::{OpId, OpRef};
 use forklift_ir::data::{Signature, Type, TypeData};
 use forklift_ir::dialect::{Dialect, Trait};
 use forklift_ir::interfaces::Next;
 use forklift_ir::location::Checked;
+use forklift_ir::rewrite::{Pattern, Rewriter};
 use forklift_ir::symbol::{SymbolTable, symbol_name};
 
 pub use ops::*;
@@ -37,7 +38,28 @@ pub fn dialect() -> Dialect {
     constant.interfaces.symbol_uses = Some(verify_constant);
     constant.interfaces.result_names =
         Some(|_, op, set| op.results().for_each(|value| set(value, "f")));
+    constant.fold = Some(Arc::new(|this| Some(this.this().attr(this.cx, "value")?.into())));
+    let direct = Pattern::new("CallIndirectOfConstant", "func.call_indirect", call_directly);
+    dialect.op_mut("call_indirect").canonicalize.push(direct);
+    dialect.materialize = Some(Arc::new(|rewriter, value, ty, loc| {
+        let cx = rewriter.cx;
+        let is_function = matches!(cx.type_data(ty), TypeData::Function { .. });
+        let is_flat = cx.as_symbol(value).is_some_and(|(_, nested)| nested.is_empty());
+        (is_function && is_flat).then(|| rewriter.insert(ConstantOp::make(cx, loc, ty, value)))
+    }));
     dialect
+}
+
+/// Calls a function by its name if a constant says which one it is.
+fn call_directly(rewriter: &mut Rewriter<'_>, op: OpId) -> Option<()> {
+    let cx = rewriter.cx;
+    let callee = rewriter.body.constant(cx, rewriter.body.operand(op, 0))?;
+    cx.as_symbol(callee)?;
+    let operands: Vec<_> = rewriter.body.operands(op).skip(1).collect();
+    let results: Vec<_> = rewriter.op(op).result_types().collect();
+    let state = CallOp::make(cx, rewriter.body.loc(op), &operands, &results, callee);
+    rewriter.replace_with(op, state);
+    Some(())
 }
 
 fn signature(cx: &Context, func: OpRef<'_>) -> Option<Signature> {

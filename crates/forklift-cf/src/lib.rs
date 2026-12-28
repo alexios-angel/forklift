@@ -5,6 +5,7 @@
 
 #[rustfmt::skip]
 mod ops;
+mod patterns;
 
 use std::sync::Arc;
 
@@ -16,6 +17,7 @@ use forklift_ir::dialect::{Dialect, Directive};
 use forklift_ir::int::Int;
 use forklift_ir::interfaces::Passed;
 use forklift_ir::location::Checked;
+use forklift_ir::rewrite::Pattern;
 use forklift_ir::text::{FormatState, OpReader, ParsedOp, Printer};
 
 pub use ops::*;
@@ -39,6 +41,11 @@ pub fn dialect() -> Dialect {
         print: Some(print_cases),
         ..Directive::default()
     });
+    for (op, pattern) in patterns::patterns() {
+        dialect.op_mut(op).canonicalize.push(pattern);
+    }
+    let same = Pattern::any("SimplifyUniformBlockArguments", patterns::use_what_all_pass);
+    dialect.canonicalize.push(same);
     dialect
 }
 

@@ -125,8 +125,6 @@ Dialect/Arith/value-bounds-op-interface-impl.mlir
 Dialect/Builtin/Bytecode/attrs.mlir
 Dialect/Builtin/Bytecode/builtin_fixed.mlir
 Dialect/Builtin/Bytecode/types.mlir
-Dialect/Builtin/canonicalize.mlir
-Dialect/ControlFlow/canonicalize.mlir
 Dialect/ControlFlow/value-bounds-op-interface-impl.mlir
 Dialect/Func/duplicate-function-elimination.mlir
 Dialect/LLVMIR/add-debuginfo-func-scope.mlir

@@ -7,6 +7,7 @@ use crate::context::Context;
 use crate::declare::load;
 use crate::dialect::{Dialect, Trait};
 use crate::location::Checked;
+use crate::rewrite::{Folded, Folding, Outcome};
 
 /// The dialect, which every context has.
 ///
@@ -18,8 +19,25 @@ pub fn dialect() -> Dialect {
     let module = dialect.op_mut("module");
     module.traits.push(Trait::DefaultDialect);
     module.verify = Some(Arc::new(verify_module));
-    dialect.op_mut("unrealized_conversion_cast").verify = Some(Arc::new(verify_cast));
+    let cast = dialect.op_mut("unrealized_conversion_cast");
+    cast.verify = Some(Arc::new(verify_cast));
+    cast.fold = Some(Arc::new(fold_cast));
     dialect
+}
+
+/// A cast to the same types gives its operands, and one back gives those of the first cast. This
+/// follows `mlir/lib/IR/BuiltinDialect.cpp` of LLVM 23.1.4.
+fn fold_cast(this: &mut Folding<'_>) -> Option<Outcome> {
+    let op = this.this();
+    let known = |op: OpRef<'_>| Some(Outcome::Known(op.operands().map(Folded::Value).collect()));
+    if op.operand_types().eq(op.result_types()) {
+        return known(op);
+    }
+    let first = op.body.op(op.body.maker(op.operands().next()?)?);
+    let is_way_back = first.name() == op.name()
+        && first.results().eq(op.operands())
+        && first.operand_types().eq(op.result_types());
+    is_way_back.then(|| known(first))?
 }
 
 fn verify_module(cx: &Context, op: OpRef<'_>) -> Checked {

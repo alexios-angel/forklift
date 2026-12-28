@@ -267,7 +267,9 @@ dependencies = [
 name = "forklift-cf"
 version = "0.1.0"
 dependencies = [
+ "forklift-arith",
  "forklift-ir",
+ "forklift-ub",
 ]
 
 [[package]]
