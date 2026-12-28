@@ -29,8 +29,10 @@ impl Source {
         let line = self.lines.partition_point(|&start| start <= at);
         (u32::try_from(line).unwrap_or(u32::MAX), at - self.lines[line - 1] + 1)
     }
+    /// The text of a line, which is counted from 1.
     fn line(&self, number: u32) -> Option<&str> {
-        self.text.lines().nth((number as usize).checked_sub(1)?)
+        let start = *self.lines.get((number as usize).checked_sub(1)?)?;
+        self.text[start as usize..].split(['\n', '\r']).next()
     }
 }
 
@@ -49,7 +51,12 @@ impl Loc {
     /// `loc(unknown)`.
     pub const UNKNOWN: Self = Self { source: ATTRIBUTE, at: 4 };
 
-    pub(crate) fn place(source: u32, at: usize) -> Self {
+    /// A place in a source, counted in bytes.
+    ///
+    /// # Panics
+    /// If it is 4 GB or more from the start. The reader refuses such a source.
+    #[must_use]
+    pub fn place(source: u32, at: usize) -> Self {
         Self { source, at: u32::try_from(at).expect("the reader refuses longer texts") }
     }
     pub(crate) fn new_late(number: usize) -> Self {
@@ -140,16 +147,38 @@ impl Diagnostic {
         self.notes.push((loc, message.into()));
         self
     }
-    /// Writes the message as compilers do: file, line and column, then the line of the source.
+    /// Writes the message as compilers do: file, line and column, then the line of the source. After
+    /// that come the places from which inlined code was called, and the notes.
     #[must_use]
     pub fn render(&self, cx: &Context) -> String {
+        /// How many calls are followed.
+        const CALLS: usize = 10;
         let mut out = String::new();
-        render_one(cx, &mut out, self.severity, self.loc, &self.message);
+        render_one(cx, &mut out, self.severity, self.loc, &self.message, true);
+        let mut last = self.loc.to_attr(cx);
+        for _ in 0..CALLS {
+            let Some(call) = caller(cx, last) else { break };
+            render_one(cx, &mut out, Severity::Note, Loc::attribute(call), "called from", true);
+            last = call;
+        }
         for (loc, message) in &self.notes {
-            render_one(cx, &mut out, Severity::Note, *loc, message);
+            let at = loc.to_attr(cx);
+            // Nobody needs to see the same line twice in a row.
+            render_one(cx, &mut out, Severity::Note, *loc, message, at != last);
+            last = at;
         }
         out.extend(self.more.iter().map(|other| other.render(cx)));
         out
+    }
+}
+
+/// The place from which inlined code was called.
+fn caller(cx: &Context, attr: Attr) -> Option<Attr> {
+    match cx.location(attr)? {
+        Location::CallSite { caller, .. } => Some(*caller),
+        Location::Name { child, .. } => caller(cx, *child),
+        Location::Fused { parts, .. } => parts.iter().find_map(|&part| caller(cx, part)),
+        Location::Unknown | Location::File { .. } => None,
     }
 }
 
@@ -166,7 +195,14 @@ pub(crate) fn file_place(cx: &Context, attr: Attr) -> Option<(String, u32, u32)>
     }
 }
 
-fn render_one(cx: &Context, out: &mut String, severity: Severity, loc: Loc, message: &str) {
+fn render_one(
+    cx: &Context,
+    out: &mut String,
+    severity: Severity,
+    loc: Loc,
+    message: &str,
+    show_source: bool,
+) {
     let word = match severity {
         Severity::Error => "error",
         Severity::Warning => "warning",
@@ -175,19 +211,38 @@ fn render_one(cx: &Context, out: &mut String, severity: Severity, loc: Loc, mess
     };
     let attr = loc.to_attr(cx);
     let Some((name, line, column)) = file_place(cx, attr) else {
-        let _ = writeln!(out, "{}: {word}: {message}", cx.show_attr(attr));
+        let place = if loc.is_unknown() { String::new() } else { cx.show_attr(attr) + ": " };
+        let _ = writeln!(out, "<unknown>:0: {word}: {place}{message}");
         return;
     };
     let _ = writeln!(out, "{name}:{line}:{column}: {word}: {message}");
-    let source = if loc.source == ATTRIBUTE {
-        cx.sources().find(|source| source.name == name)
-    } else {
-        Some(cx.source(loc.source))
+    let source = match loc.source {
+        _ if !show_source => None,
+        ATTRIBUTE => cx.sources().find(|source| source.name == name),
+        source => Some(cx.source(source)),
     };
-    if let Some(text) = source.and_then(|source| source.line(line)) {
-        // Tabs stay tabs, so that the mark stands under what it points at.
-        let before = text.chars().take(column.saturating_sub(1) as usize);
-        let space: String = before.map(|c| if c == '\t' { '\t' } else { ' ' }).collect();
-        let _ = writeln!(out, "{text}\n{space}^");
+    let text = source.and_then(|source| source.line(line));
+    let before = (column as usize).checked_sub(1);
+    if let (Some(text), Some(before)) = (text, before)
+        && before <= text.len()
+    {
+        show_line(out, text, before);
+    }
+}
+
+/// Writes a line of a source, with a mark below the place that comes after `before` bytes.
+fn show_line(out: &mut String, line: &str, before: usize) {
+    const TAB: usize = 8;
+    let (mut shown, mut marks) = (String::new(), String::new());
+    for (at, c) in line.char_indices() {
+        let width = if c == '\t' { TAB - shown.len() % TAB } else { 1 };
+        shown += &if c == '\t' { " ".repeat(width) } else { c.to_string() };
+        marks += &if at == before { "^" } else { " " }.repeat(width);
+    }
+    let _ = writeln!(out, "{shown}");
+    // How wide other letters are is not known here.
+    if line.is_ascii() {
+        let end = if before == line.len() { "^" } else { "" };
+        let _ = writeln!(out, "{}", (marks + end).trim_end());
     }
 }

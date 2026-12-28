@@ -19,6 +19,7 @@ Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm
   crates/forklift-ir/src/declare/format.rs  mlir/tools/mlir-tblgen/FormatGen.cpp, OpFormatGen.cpp
   crates/forklift-ir/src/declare/params.rs  mlir/tools/mlir-tblgen/AttrOrTypeFormatGen.cpp
   crates/forklift-ir/src/dominance.rs     mlir/lib/IR/Dominance.cpp
+  crates/forklift-ir/src/location.rs      mlir/lib/IR/Diagnostics.cpp, llvm/lib/Support/SourceMgr.cpp
   crates/forklift-ir/src/text/*.rs        mlir/lib/AsmParser/*.cpp, mlir/lib/IR/AsmPrinter.cpp
   crates/forklift-ir/src/text/format/*.rs mlir/tools/mlir-tblgen/OpFormatGen.cpp
   crates/forklift-ir/src/verify.rs        mlir/lib/IR/Verifier.cpp
