@@ -1,0 +1,33 @@
+# The `builtin` dialect of MLIR 23.1.4. forklift-declare wrote this from its TableGen records, so don't
+# edit it: see crates/forklift-declare/import.sh.
+
+name = "builtin"
+
+[type_constraint.AnyType]
+summary = "any non-token type"
+is = "!token"
+
+[attr_constraint.StrAttr]
+summary = "string attribute"
+is = "string"
+
+[attr_constraint.SymbolNameAttr]
+summary = "string attribute"
+is = "string"
+
+[op.module]
+summary = "A top level container operation"
+attributes = { sym_name = "SymbolNameAttr?", sym_visibility = "StrAttr?" }
+regions = { bodyRegion = "1" }
+traits = ["AffineScope", "IsolatedFromAbove", "NoRegionArguments", "SymbolTable", "NoTerminator", "SingleBlock", "GraphRegion"]
+interfaces = ["SymbolOpInterface", "OpAsmOpInterface", "RegionKindInterface"]
+by_hand = ["verify"]
+format = "($sym_name^)? attr-dict-with-keyword $bodyRegion"
+
+[op.unrealized_conversion_cast]
+summary = "An unrealized conversion from one set of types to another"
+operands = { inputs = "AnyType*" }
+results = { outputs = "AnyType*" }
+traits = ["Pure"]
+by_hand = ["verify", "fold"]
+format = "($inputs^ `:` type($inputs))? `to` type($outputs) attr-dict"
