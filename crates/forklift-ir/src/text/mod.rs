@@ -12,7 +12,7 @@ mod read;
 
 pub use format::FormatState;
 pub use lex::{Kind, Token};
-pub use ops::{OpReader, Operand, ParsedOp, parse, parse_file};
+pub use ops::{Argument, OpReader, Operand, ParsedOp, parse, parse_file};
 pub(crate) use print::show_op;
 pub use print::{PrintOptions, Printer, TypeSuffix, print_op};
 pub use read::{Brackets, Reader, parse_attr, parse_type};

@@ -31,10 +31,21 @@ pub struct FormatState<'a> {
     pub successors: Vec<Vec<BlockId>>,
     /// All operands, where the format has them in one place.
     all_operands: Vec<Operand<'a>>,
+    /// Where they begin. Without such a place, where the operation begins.
+    all_operands_at: usize,
     all_operand_types: Vec<Type>,
     all_result_types: Vec<Type>,
     /// Where the operands begin.
     places: Vec<usize>,
+}
+
+impl FormatState<'_> {
+    /// Notes where a part begins, if it is an operand.
+    fn set_place(&mut self, part: &Element, place: usize) {
+        if let Element::Operand(at) = part {
+            self.places[*at] = place;
+        }
+    }
 }
 
 /// What stays the same while an operation is read or printed.

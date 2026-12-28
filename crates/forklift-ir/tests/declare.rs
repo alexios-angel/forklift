@@ -158,7 +158,11 @@ fn defaults_are_filled_in() {
 /// What is wrong, and the error.
 const ERRORS: [(&str, &str); 17] = [
     ("toy.add %0#0 : i32", "2:13: error: expected ','"),
-    ("%1 = toy.add %0#0, %0#1 : f32", "2:27: error: invalid kind of type specified"),
+    (
+        "%1 = toy.add %0#0, %0#1 : f32",
+        "2:27: error: custom op 'toy.add' invalid kind of type specified: expected \
+         builtin.integer, but found 'f32'",
+    ),
     (
         "%1 = toy.add %0#0, %0#1 : si32",
         "2:14: error: use of value '%0' expects different type than prior uses: 'si32' vs \
@@ -166,7 +170,7 @@ const ERRORS: [(&str, &str); 17] = [
     ),
     (
         "%1 = toy.add %0#0, %0#1 mode <best> : i32",
-        "2:31: error: expected Speed to be one of: slow, fast",
+        "2:31: error: custom op 'toy.add' expected Speed to be one of: slow, fast",
     ),
     ("%1 = toy.add %0#0, %0#1 mode <fast : i32", "2:35: error: expected '>'"),
     ("toy.nothing", "2:1: error: custom op 'toy.nothing' is unknown"),
@@ -206,7 +210,10 @@ const ERRORS: [(&str, &str); 17] = [
 
 #[test]
 fn errors_name_the_place() {
-    for (text, error) in ERRORS {
-        assert_eq!(read(text, false), Err(format!("t:{error}")), "{text}");
-    }
+    let wrong = ERRORS.iter().filter_map(|&(text, error)| {
+        let got = read(text, false);
+        (got != Err(format!("t:{error}")))
+            .then(|| format!("{text}\n  want {error}\n  got {got:?}\n"))
+    });
+    assert_eq!(wrong.collect::<String>(), "");
 }

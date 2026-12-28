@@ -195,6 +195,30 @@ impl Condition {
         }
         Err(format!("expected '&', '|' or the end of the condition before '{}'", reader.rest))
     }
+    /// What MLIR calls the kind of type for which it holds, if there is one such kind.
+    pub(crate) fn type_name(&self) -> Option<String> {
+        let kind = match self {
+            Self::Declared(dialect, name) => return Some(format!("{dialect}.{name}")),
+            Self::Plain(kind) => kind,
+            _ => return None,
+        };
+        let name = match kind {
+            Kind::Token => "token",
+            Kind::None => "none",
+            Kind::Index => "index",
+            Kind::Integer => "integer",
+            Kind::Complex => "complex",
+            Kind::Tuple => "tuple",
+            Kind::Function => "function",
+            Kind::Vector => "vector",
+            Kind::RankedTensor => "tensor",
+            Kind::UnrankedTensor => "unranked_tensor",
+            Kind::MemRef => "memref",
+            Kind::UnrankedMemRef => "unranked_memref",
+            _ => return None,
+        };
+        Some(format!("builtin.{name}"))
+    }
     /// Whether it holds. `cases` tells whether a number is a case of an enum.
     pub fn holds(
         &self,

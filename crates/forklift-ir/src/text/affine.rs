@@ -151,7 +151,7 @@ impl<'a> Reader<'a> {
                     return r.fail("no expression inside parentheses");
                 }
                 let expr = r.affine_sum(names)?;
-                r.expect(")", "expected ')'")?;
+                r.literal(")")?;
                 Ok(expr)
             }
             Kind::Mark("-") => {

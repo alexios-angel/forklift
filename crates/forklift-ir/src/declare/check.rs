@@ -51,10 +51,10 @@ impl Needed {
 
 impl Shape {
     /// Checks what can be known from the declaration, but not what a region ends with.
-    pub(crate) fn check(&self, cx: &Context, op: OpRef<'_>) -> Checked {
+    pub(crate) fn check(&self, cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked {
         self.counts(op).map_or(Ok(()), |message| Err(op.op_error(cx, &message)))?;
         for rule in self.rules.iter().filter(|rule| rule.is_structural()) {
-            self.structure(cx, op, rule)?;
+            self.structure(cx, op, rule, around)?;
         }
         let dialect = cx.op_dialect(op.name());
         let attr = |name: &str| op.attr(cx, name);
@@ -139,7 +139,13 @@ impl Shape {
             fixed => format!("expected {fixed}{} operands, but found {got}", more(&operands)),
         })
     }
-    fn structure(&self, cx: &Context, op: OpRef<'_>, rule: &Rule) -> Checked {
+    fn structure(
+        &self,
+        cx: &Context,
+        op: OpRef<'_>,
+        rule: &Rule,
+        around: Option<OpRef<'_>>,
+    ) -> Checked {
         let message = match rule {
             Rule::Trait(Trait::OperandSegments) => {
                 segments(cx, op, "operandSegmentSizes", "operand", op.operands().len())
@@ -149,7 +155,7 @@ impl Shape {
             }
             Rule::Trait(Trait::NoRegionArguments) => region_arguments(op),
             Rule::Trait(Trait::SingleBlock) | Rule::ImplicitEnd(_) => single_blocks(op, self),
-            Rule::Parent(names) => parent(cx, op, names),
+            Rule::Parent(names) => parent(cx, around, names),
             _ => None,
         };
         message.map_or(Ok(()), |message| Err(op.op_error(cx, &message)))
@@ -171,6 +177,26 @@ impl Shape {
             "attribute '{}' failed to satisfy constraint: {}",
             wrong.name, wrong.constraint.summary
         ))
+    }
+    /// What is wrong with a dictionary of properties, if something is. As in MLIR, only the kind of
+    /// each attribute is looked at. The rest is checked together with the operation.
+    pub(crate) fn wrong_property(&self, cx: &Context, given: Attr) -> Option<String> {
+        for slot in &self.attrs {
+            let Some(value) = cx.entry(given, &slot.name) else { continue };
+            let class = slot.constraint.class.as_ref();
+            if class.is_some_and(|class| !class.holds_in(cx, None, Subject::Attr(value))) {
+                let (name, value) = (&slot.name, cx.show_attr(value));
+                return Some(format!("Invalid attribute `{name}` in property conversion: {value}"));
+            }
+        }
+        self.segments().find_map(|(name, want)| {
+            let problem = match cx.entry(given, name).map(|sizes| cx.i32_count(sizes))? {
+                Some(got) if got == want => return None,
+                Some(got) => format!("size mismatch in attribute conversion: {got} vs {want}"),
+                None => "expected DenseI32ArrayAttr".to_owned(),
+            };
+            Some(format!("for `{name}`: {problem}"))
+        })
     }
     fn values(&self, cx: &Context, op: OpRef<'_>, dialect: Option<&Dialect>) -> Checked {
         let operands: Vec<_> = op.operand_types().collect();
@@ -368,8 +394,8 @@ fn single_blocks(op: OpRef<'_>, shape: &Shape) -> Option<String> {
     None
 }
 
-fn parent(cx: &Context, op: OpRef<'_>, names: &[String]) -> Option<String> {
-    let around = op.parent().map(|around| cx.op_name(around.name()));
+fn parent(cx: &Context, around: Option<OpRef<'_>>, names: &[String]) -> Option<String> {
+    let around = around.map(|around| cx.op_name(around.name()));
     if around.is_some_and(|around| names.iter().any(|name| name == around)) {
         return None;
     }

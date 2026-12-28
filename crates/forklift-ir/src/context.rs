@@ -81,12 +81,15 @@ impl Context {
     fn find_defaults(&mut self) {
         let mut all = FxHashMap::default();
         for def in self.dialects.iter().flat_map(|dialect| &dialect.ops) {
-            let slots = def.shape.iter().flat_map(|shape| &shape.attrs);
+            let Some(shape) = &def.shape else { continue };
             let read = |slot: &crate::declare::AttrSlot| {
                 let value = crate::text::parse_attr(self, slot.default.as_deref()?).ok()?;
                 Some((self.str(&slot.name), value, slot.optional))
             };
-            let defaults: Vec<_> = slots.filter_map(read).collect();
+            let mut defaults: Vec<_> = shape.attrs.iter().filter_map(read).collect();
+            for (name, count) in shape.segments() {
+                defaults.push((self.str(name), self.i32_array(&vec![0; count]), false));
+            }
             if !defaults.is_empty() {
                 all.insert(self.name(&def.name), defaults);
             }
@@ -428,6 +431,13 @@ impl Context {
             if *width == 1 { value.as_u64()?.try_into().ok() } else { value.as_i64() }
         };
         bytes.chunks(size).map(one).collect()
+    }
+    /// How many numbers an `array<i32: ...>` attribute has.
+    pub(crate) fn i32_count(&self, attr: Attr) -> Option<usize> {
+        match self.attr_data(attr) {
+            AttrData::DenseArray { element: Type::I32, count, .. } => Some(*count),
+            _ => None,
+        }
     }
     /// The first and the further names of a symbol reference.
     #[must_use]

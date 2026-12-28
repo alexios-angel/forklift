@@ -13,7 +13,8 @@ use super::lex::{Kind, string_value};
 use super::read::{Brackets, Reader, u64_value};
 use crate::body::{BlockId, Body, OpId, OpState, Place, RegionId, ValueId};
 use crate::context::Context;
-use crate::data::{Attr, AttrData, Location, OpName, Str, Type, TypeData};
+use crate::data::{Attr, AttrData, Location, OpName, Signature, Str, Type, TypeData};
+use crate::declare::Shape;
 use crate::dialect::{OpDef, Trait};
 use crate::location::{Checked, Diagnostic, Loc};
 
@@ -24,6 +25,18 @@ pub struct Operand<'a> {
     /// Which of the results that share the name.
     number: u32,
     at: usize,
+}
+
+/// An argument of a region that the text names before the region: `%a: i32 {x.y} loc(...)`.
+#[derive(Clone, Debug)]
+pub struct Argument<'a> {
+    /// The name, if it has one.
+    pub name: Option<Operand<'a>>,
+    /// The type. Without one in the text, `none` stands here until it is known.
+    pub ty: Type,
+    /// The attributes.
+    pub attrs: Vec<(Str, Attr)>,
+    loc: Option<Loc>,
 }
 
 /// What has been read of an operation.
@@ -359,6 +372,11 @@ impl<'a> OpReader<'a> {
     pub fn op_loc(&self) -> Loc {
         self.current.map_or(Loc::UNKNOWN, |current| current.1)
     }
+    /// An error about the whole operation whose own syntax is being read.
+    #[must_use]
+    pub fn refuse_op(&self, message: &str) -> Box<Diagnostic> {
+        Diagnostic::error(self.op_loc(), self.text.with_op(message.to_owned()))
+    }
     /// The operation that an operand is for.
     fn user(&self, operand: Operand<'a>) -> (OpName, Loc) {
         let module = || (self.cx().name("builtin.module"), self.text.loc_at(operand.at));
@@ -392,7 +410,7 @@ impl<'a> OpReader<'a> {
     ) -> Checked {
         if operands.len() != types.len() {
             let (got, types) = (operands.len(), types.len());
-            return self.text.fail_at(at, format!(
+            return self.text.refuse_at(at, format!(
                 "number of operands and types do not match: got {got} operands and {types} types"
             ));
         }
@@ -499,7 +517,22 @@ impl<'a> OpReader<'a> {
         }
         self.text.expect(":", "expected ':' followed by operation type")?;
         self.generic_types(&operands, &mut op)?;
+        if op.properties.is_none() {
+            self.check_attrs(name, loc, &op)?;
+        }
         self.finish_op(name, loc, op)
+    }
+    /// Checks attributes that the operation's declaration knows. In `<{...}>` they are checked when
+    /// they become properties.
+    fn check_attrs(&self, name: OpName, loc: Loc, op: &ParsedOp) -> Checked {
+        let cx = self.cx();
+        let Some(shape) = cx.op_def(name).and_then(|def| def.shape.as_ref()) else { return Ok(()) };
+        match shape.wrong_attr(cx, &|name| op.attr(cx, name), cx.op_dialect(name)) {
+            Some(message) => {
+                Err(Diagnostic::error(loc, format!("'{}' op {message}", cx.op_name(name))))
+            }
+            None => Ok(()),
+        }
     }
     fn generic_name(&mut self) -> Checked<OpName> {
         let spelled = string_value(self.text.spelling());
@@ -531,7 +564,9 @@ impl<'a> OpReader<'a> {
     }
     fn generic_types(&mut self, operands: &[Operand<'a>], op: &mut ParsedOp) -> Checked {
         let at = self.text.token.start;
-        let (inputs, results) = self.text.signature()?;
+        let Ok((inputs, results)) = self.text.signature()? else {
+            return self.text.fail_at(at, "expected function type");
+        };
         if inputs.len() != operands.len() {
             let plural = if operands.len() == 1 { "" } else { "s" };
             let (want, got) = (operands.len(), inputs.len());
@@ -582,31 +617,51 @@ impl<'a> OpReader<'a> {
         blocks.awaited.insert(block, at);
         Ok(block)
     }
+    /// Reads `^name(%a : i32)`: a block to jump to, and what it gets with the types of that.
+    pub fn jump(&mut self) -> Checked<(BlockId, Vec<Operand<'a>>, Vec<Type>)> {
+        let block = self.successor()?;
+        if !self.text.accept("(") {
+            return Ok((block, Vec::new(), Vec::new()));
+        }
+        let operands = self.operands()?;
+        self.text.literal(":")?;
+        let types = self.text.types()?;
+        self.text.literal(")")?;
+        Ok((block, operands, types))
+    }
     fn block_names(&mut self) -> &mut BlockNames<'a> {
         self.blocks.last_mut().expect("a scope that is open")
     }
     fn custom_op(&mut self) -> Checked<OpId> {
         let cx = self.cx();
-        let loc = self.text.loc_at(self.text.token.start);
+        let at = self.text.token.start;
+        let loc = self.text.loc_at(at);
         let (name, def) = self.custom_name()?;
         let full = cx.op_name(name);
         if def.parse.is_none() && def.format.is_none() {
             let message = format!("'{full}' op has no custom assembly form");
             return Err(Diagnostic::error(loc, message));
         }
-        let own = full.split('.').next().filter(|_| def.has(Trait::DefaultDialect));
-        self.default_dialects.push(own.unwrap_or(""));
         self.current = Some((name, loc));
         if def.owns_body() {
             self.open_body(name, loc);
         }
+        let op = self.own_syntax(full, def, at)?;
+        self.finish_op(name, loc, op)
+    }
+    /// Reads what follows the name of an operation, as its dialect writes it.
+    fn own_syntax(&mut self, full: &'a str, def: &'a OpDef, at: usize) -> Checked<ParsedOp> {
+        let own = full.split('.').next().filter(|_| def.has(Trait::DefaultDialect));
+        self.default_dialects.push(own.unwrap_or(""));
+        let around = self.text.own_syntax_of.replace(full);
         let mut op = ParsedOp::default();
         match &def.parse {
             Some(parse) => parse(self, &mut op)?,
-            None => self.by_format(def, &mut op)?,
+            None => self.by_format(def, &mut op, at)?,
         }
+        self.text.own_syntax_of = around;
         self.default_dialects.pop();
-        self.finish_op(name, loc, op)
+        Ok(op)
     }
     /// Finds the operation that a name without quotes stands for. The dialect's name can be left
     /// out inside some operations.
@@ -704,12 +759,20 @@ impl<'a> OpReader<'a> {
 
     /// Reads `{...}`. If its names are isolated, they can be the same as names around it.
     pub fn region(&mut self, isolated_names: bool) -> Checked<RegionId> {
+        self.region_with(&[], isolated_names)
+    }
+    /// Reads `{...}`, whose first block gets arguments that were read before.
+    pub fn region_with(
+        &mut self,
+        args: &[Argument<'a>],
+        isolated_names: bool,
+    ) -> Checked<RegionId> {
         self.text.expect("{", "expected '{' to begin a region")?;
         let region = self.body().new_region();
-        if !self.text.sees("}") {
+        if !self.text.sees("}") || !args.is_empty() {
             self.text.enter()?;
             self.open_scope(isolated_names);
-            self.block(region, true)?;
+            self.entry_with(region, args)?;
             while !self.text.sees("}") {
                 self.block(region, false)?;
             }
@@ -723,6 +786,39 @@ impl<'a> OpReader<'a> {
         }
         self.text.advance();
         Ok(region)
+    }
+    /// Reads the first block of a region, whose arguments may have been read before.
+    fn entry_with(&mut self, region: RegionId, args: &[Argument<'a>]) -> Checked {
+        if args.first().is_some_and(|arg| arg.name.is_some()) {
+            return self.named_entry(region, args);
+        }
+        self.block(region, true)?;
+        let entry = self.body().entry(region);
+        let read = entry.map_or(0, |entry| self.body().args(entry).len());
+        if !args.is_empty() && read > args.len() {
+            return self.text.wrong_token("entry block arguments were already defined");
+        }
+        Ok(())
+    }
+    /// Reads the first block of a region whose arguments have their names already.
+    fn named_entry(&mut self, region: RegionId, args: &[Argument<'a>]) -> Checked {
+        if self.text.token.kind == Kind::Caret {
+            return self.text.fail("invalid block name in region with named arguments");
+        }
+        let block = self.body().append_block(region);
+        for arg in args {
+            let Some(name) = arg.name else { continue };
+            if let Some(before) = self.names().values.get(&(name.name, name.number)).copied() {
+                let message = format!("region entry argument '{}' is already in use", name.name);
+                let error = self.text.error_at(name.at, message);
+                let note = "previously referenced here";
+                return Err(error.note(self.text.loc_at(before.at), note));
+            }
+            let loc = arg.loc.unwrap_or(self.text.loc_at(name.at));
+            let value = self.body().add_arg(block, arg.ty, loc);
+            self.define(name, value)?;
+        }
+        self.block_ops(block)
     }
     fn block(&mut self, region: RegionId, may_be_unnamed: bool) -> Checked {
         let at = self.text.token.start;
@@ -767,7 +863,7 @@ impl<'a> OpReader<'a> {
                 break;
             }
         }
-        self.text.expect(")", "expected ')'")
+        self.text.literal(")")
     }
     fn block_ops(&mut self, block: BlockId) -> Checked {
         while self.text.token.kind != Kind::Caret && !self.text.sees("}") {
@@ -777,6 +873,40 @@ impl<'a> OpReader<'a> {
     }
 
     // ---- For operations with a syntax of their own ----------------------------------------------
+
+    /// Whether the name of a value is next.
+    #[must_use]
+    pub fn sees_value(&self) -> bool {
+        self.text.token.kind == Kind::Percent
+    }
+    /// Reads `%a`, or `%a: i32 {x.y}` if it is described in full, and a location if there is one.
+    pub fn argument(&mut self, in_full: bool) -> Checked<Argument<'a>> {
+        let at = self.text.token.start;
+        let name = self.text.expect_kind(Kind::Percent, "expected SSA operand")?;
+        if self.text.token.kind == Kind::Hash {
+            return self.text.fail("result number not allowed in argument list");
+        }
+        let name = Some(Operand { name, number: 0, at });
+        if !in_full {
+            return Ok(Argument {
+                name,
+                ty: Type::NONE,
+                attrs: Vec::new(),
+                loc: self.trailing_loc()?,
+            });
+        }
+        self.text.literal(":")?;
+        self.argument_rest(name)
+    }
+    /// Reads `i32 {x.y}`, where a function without a body has an argument.
+    pub fn argument_without_name(&mut self) -> Checked<Argument<'a>> {
+        self.argument_rest(None)
+    }
+    fn argument_rest(&mut self, name: Option<Operand<'a>>) -> Checked<Argument<'a>> {
+        let ty = self.text.ty()?;
+        let attrs = if self.text.sees("{") { self.text.dict()? } else { Vec::new() };
+        Ok(Argument { name, ty, attrs, loc: self.trailing_loc()? })
+    }
 
     /// Reads `{...}`, if it is there. With a keyword, `attributes` has to be before it.
     pub fn optional_dict(&mut self, keyword: bool, op: &mut ParsedOp) -> Checked {
@@ -809,20 +939,20 @@ impl Reader<'_> {
         self.advance();
         Ok(count)
     }
-    /// Reads a function type and gives its parts, without keeping the type.
-    pub(super) fn signature(&mut self) -> Checked<(Vec<Type>, Vec<Type>)> {
+    /// Reads a function type and gives its parts, without keeping the type. Any other type is given
+    /// back.
+    pub(super) fn signature(&mut self) -> Checked<Result<Signature, Type>> {
         if self.sees("(") {
             let mut inputs = Vec::new();
             self.list_in(Brackets::Round, "", |r| r.ty().map(|ty| inputs.push(ty)))?;
             self.expect("->", "expected '->' in function type")?;
-            return Ok((inputs, self.function_results()?));
+            return Ok(Ok((inputs, self.function_results()?)));
         }
-        let at = self.token.start;
         let ty = self.ty()?;
-        match self.cx.type_data(ty) {
+        Ok(match self.cx.type_data(ty) {
             TypeData::Function { inputs, results } => Ok((inputs.to_vec(), results.to_vec())),
-            _ => self.fail_at(at, "expected function type"),
-        }
+            _ => Err(ty),
+        })
     }
 }
 
@@ -841,18 +971,47 @@ fn split_attrs(
     let Some(def) = def else { return Ok((given, cx.dict(attrs))) };
     let is_property = |entry: &(Str, Attr)| def.properties.iter().any(|p| p == cx.text(entry.0));
     let (mut properties, others): (Vec<_>, Vec<_>) = attrs.into_iter().partition(is_property);
+    let shape = def.shape.as_deref();
+    // Sizes that can't be right are dropped here, as in MLIR.
+    for (name, count) in shape.into_iter().flat_map(Shape::segments) {
+        properties
+            .retain(|&(key, sizes)| cx.text(key) != name || cx.i32_count(sizes) == Some(count));
+    }
     if let Some(given) = given {
-        let AttrData::Dict(entries) = cx.attr_data(given) else {
-            let message = format!(
-                "invalid properties {} for op {}: expected DictionaryAttr to set properties",
-                cx.show_attr(given),
-                cx.op_name(name)
-            );
-            return Err(Diagnostic::error(loc, message));
+        let given = with_new_names(cx, given);
+        let problem = if def.properties.is_empty() {
+            Some("this operation has empty properties".to_owned())
+        } else if !matches!(cx.attr_data(given), AttrData::Dict(_)) {
+            Some("expected DictionaryAttr to set properties".to_owned())
+        } else {
+            shape.and_then(|shape| shape.wrong_property(cx, given))
         };
-        properties.extend(entries.iter().copied().filter(is_property));
+        if let Some(problem) = problem {
+            let (given, name) = (cx.show_attr(given), cx.op_name(name));
+            let message = format!("invalid properties {given} for op {name}: {problem}");
+            return Err(Diagnostic::error(loc, message));
+        }
+        properties.extend(cx.entries(given).iter().copied().filter(is_property));
     }
     cx.add_defaults(name, &mut properties);
     let properties = Some(cx.dict(properties)).filter(|&all| all != Attr::EMPTY);
     Ok((properties, cx.dict(others)))
+}
+
+/// Older files call the sizes of segments by other names.
+fn with_new_names(cx: &Context, given: Attr) -> Attr {
+    let old = [
+        ("operand_segment_sizes", "operandSegmentSizes"),
+        ("result_segment_sizes", "resultSegmentSizes"),
+    ];
+    let renamed = |name: Str| old.iter().find(|(old, _)| cx.text(name) == *old);
+    let entries = cx.entries(given);
+    if !entries.iter().any(|entry| renamed(entry.0).is_some()) {
+        return given;
+    }
+    let rename = |&(name, value): &(Str, Attr)| match renamed(name) {
+        Some((_, new)) => (cx.str(new), value),
+        None => (name, value),
+    };
+    cx.dict(entries.iter().map(rename).collect())
 }

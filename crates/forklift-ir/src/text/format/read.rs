@@ -3,18 +3,24 @@
 use super::super::{Kind, OpReader, Operand, ParsedOp, parse_type};
 use super::{Declared, FormatState, unit_anchor, unit_attr};
 use crate::body::{BlockId, OpState, Place, RegionId};
-use crate::data::{Attr, Type};
+use crate::context::Context;
+use crate::data::{Attr, AttrData, Type};
 use crate::declare::format::{Element, Group, TypeSource};
-use crate::declare::{AttrSlot, Condition, Count, Derived, Shape, Slot, Subject};
-use crate::dialect::{Dialect, OpDef, Trait};
-use crate::location::Checked;
+use crate::declare::{AttrSlot, Condition, Count, Derived, Shape, Subject};
+use crate::dialect::{OpDef, Trait};
+use crate::location::{Checked, Diagnostic};
 
 impl<'a> OpReader<'a> {
-    /// Reads an operation by its declared format, after its name.
-    pub(in crate::text) fn by_format(&mut self, def: &OpDef, op: &mut ParsedOp) -> Checked {
+    /// Reads an operation by its declared format, after its name, which begins at `at`.
+    pub(in crate::text) fn by_format(
+        &mut self,
+        def: &OpDef,
+        op: &mut ParsedOp,
+        at: usize,
+    ) -> Checked {
         let cx = self.text.context();
         let Some(declared) = Declared::of(cx, def) else {
-            return self.text.fail(format!("'{}' op has no custom assembly form", def.name));
+            return self.text.refuse(format!("'{}' op has no custom assembly form", def.name));
         };
         let shape = declared.shape;
         let mut state = FormatState {
@@ -24,15 +30,15 @@ impl<'a> OpReader<'a> {
             result_types: vec![Vec::new(); shape.results.len()],
             regions: vec![Vec::new(); shape.regions.len()],
             successors: vec![Vec::new(); shape.successors.len()],
-            places: vec![self.text.place(); shape.operands.len()],
+            places: vec![at; shape.operands.len()],
+            all_operands_at: at,
             ..FormatState::default()
         };
-        let at = self.text.place();
         self.elements(&declared.format.elements, declared, &mut state, op)?;
         op.regions.extend(state.regions.iter().flatten().copied());
         op.successors.extend(state.successors.iter().flatten().copied());
         self.finish_segments(declared, &state, op);
-        self.finish_types(declared, &mut state, op, at)
+        self.finish_types(declared, &mut state, op)
     }
     fn elements(
         &mut self,
@@ -41,7 +47,15 @@ impl<'a> OpReader<'a> {
         state: &mut FormatState<'a>,
         op: &mut ParsedOp,
     ) -> Checked {
-        elements.iter().try_for_each(|element| self.element(element, declared, state, op))
+        for element in elements {
+            // An attribute that can be missing is read only if it is there. In a group it has to be.
+            let can_miss =
+                matches!(element, Element::Attr(at) if declared.shape.attrs[*at].optional);
+            if !can_miss || self.group_is_next(element, declared) {
+                self.element(element, declared, state, op)?;
+            }
+        }
+        Ok(())
     }
     fn element(
         &mut self,
@@ -52,7 +66,7 @@ impl<'a> OpReader<'a> {
     ) -> Checked {
         let shape = declared.shape;
         match element {
-            Element::Literal(text) => self.text.expect(text, &format!("expected '{text}'")),
+            Element::Literal(text) => self.text.literal(text),
             Element::Attr(at) => self.attr_slot(&shape.attrs[*at], false, declared, op),
             Element::Qualified(inner) => match &**inner {
                 Element::Attr(at) => self.attr_slot(&shape.attrs[*at], true, declared, op),
@@ -82,8 +96,10 @@ impl<'a> OpReader<'a> {
             Element::Custom(name, parts) => {
                 let directive = declared.dialect.directive(name);
                 let Some(read) = directive.and_then(|directive| directive.read) else {
-                    return self.text.fail(format!("custom<{name}> isn't supported yet"));
+                    return self.text.refuse(format!("custom<{name}> isn't supported yet"));
                 };
+                let place = self.text.place();
+                parts.iter().for_each(|part| state.set_place(part, place));
                 read(self, parts, state, op)
             }
             _ => self.body_part(element, declared, state, op),
@@ -97,7 +113,13 @@ impl<'a> OpReader<'a> {
         state: &mut FormatState<'a>,
     ) -> Checked {
         let at = self.text.place();
-        let (from, to) = self.text.signature()?;
+        let (from, to) = match self.text.signature()? {
+            Ok(signature) => signature,
+            Err(ty) => {
+                let function = Condition::Plain(crate::declare::condition::Kind::Function);
+                return self.wrong_kind(at, &function, ty);
+            }
+        };
         self.set_types(inputs, from, shape, state, at)?;
         self.set_types(results, to, shape, state, at)
     }
@@ -112,7 +134,10 @@ impl<'a> OpReader<'a> {
         let shape = declared.shape;
         match element {
             Element::Operand(at) => self.operand_slot(*at, shape, state)?,
-            Element::Operands => state.all_operands = self.operands()?,
+            Element::Operands => {
+                state.all_operands_at = self.text.place();
+                state.all_operands = self.operands()?;
+            }
             Element::Region(at) => {
                 state.regions[*at] = self.region_slot(shape.regions[*at].many, declared)?;
             }
@@ -134,7 +159,6 @@ impl<'a> OpReader<'a> {
     ) -> Checked {
         let mut seen = vec![false; clauses.len()];
         loop {
-            let at = self.text.place();
             let next = clauses.iter().position(|clause| self.text.sees(&clause.0));
             let Some(next) = next else { return Ok(()) };
             self.text.advance();
@@ -144,7 +168,7 @@ impl<'a> OpReader<'a> {
                     "`{word}` clause can appear at most once in the expansion of the oilist \
                      directive"
                 );
-                return self.text.fail_at(at, message);
+                return Err(self.refuse_op(&message));
             }
             match unit_attr(parts, declared.shape) {
                 Some(slot) => op.attrs.push((self.text.context().str(&slot.name), Attr::UNIT)),
@@ -244,10 +268,10 @@ impl<'a> OpReader<'a> {
             self.enum_attr(slot, name, declared)?
         } else if constraint.is_symbol_name() {
             let Some(name) = self.optional_symbol_name() else {
-                return self.text.wrong_token("expected valid '@'-identifier for symbol name");
+                return self.text.refuse("expected valid '@'-identifier for symbol name");
             };
             cx.string(cx.text(name))
-        } else if constraint.is_numbers() && self.text.sees("[") {
+        } else if constraint.is_numbers() && self.text.token.kind != Kind::Hash {
             self.text.numbers(constraint.number_type(cx))?
         } else if let Some((dialect, name)) = constraint.declared().filter(|_| !qualified) {
             self.text.short_attr(dialect, name, None)?
@@ -258,7 +282,7 @@ impl<'a> OpReader<'a> {
         if !matches!(constraint.condition, Condition::Enum(_))
             && !constraint.is_of_kind(cx, Subject::Attr(value))
         {
-            return self.text.fail_at(at, "invalid kind of attribute specified");
+            return self.text.refuse_at(at, "invalid kind of attribute specified");
         }
         op.attrs.push((cx.str(&slot.name), value));
         Ok(())
@@ -267,7 +291,7 @@ impl<'a> OpReader<'a> {
     fn enum_attr(&mut self, slot: &AttrSlot, name: &str, declared: Declared<'_>) -> Checked<Attr> {
         let at = self.text.place();
         let Some(cases) = declared.dialect.cases(name) else {
-            return self.text.fail(format!("the enum '{name}' isn't declared"));
+            return self.text.refuse(format!("the enum '{name}' isn't declared"));
         };
         let word = self.text.sees_word().then(|| self.text.spelling());
         let text = match word.filter(|word| cases.number(word).is_some()) {
@@ -279,7 +303,7 @@ impl<'a> OpReader<'a> {
                 Some(text) => text,
                 None => {
                     let names: Vec<_> = cases.cases.iter().map(|case| case.0.as_str()).collect();
-                    return self.text.fail_at(at, format!(
+                    return self.text.refuse_at(at, format!(
                         "expected string or keyword containing one of the following enum values \
                          for attribute '{}' [{}]",
                         slot.name,
@@ -290,7 +314,7 @@ impl<'a> OpReader<'a> {
         };
         let Some(number) = cases.number(&text) else {
             let message = format!("invalid {} attribute specification: \"{text}\"", slot.name);
-            return self.text.fail_at(at, message);
+            return self.text.refuse_at(at, message);
         };
         let cx = self.text.context();
         Ok(cx.int(cx.int_type(cases.width), number))
@@ -311,7 +335,7 @@ impl<'a> OpReader<'a> {
         let mut all = Vec::new();
         while self.text.accept("(") {
             let group = self.operands()?;
-            self.text.expect(")", "expected ')'")?;
+            self.text.literal(")")?;
             sizes.push(i32::try_from(group.len()).unwrap_or(i32::MAX));
             all.extend(group);
             if !self.text.accept(",") {
@@ -378,23 +402,25 @@ impl<'a> OpReader<'a> {
         let find = |name: &str| given.iter().find(|entry| cx.text(entry.0) == name).map(|e| e.1);
         match declared.shape.wrong_attr(cx, &find, Some(declared.dialect)) {
             None => Ok(()),
-            Some(message) => self.text.fail_at(at, format!("'{}' op {message}", declared.def.name)),
+            Some(message) => {
+                self.text.refuse_at(at, format!("'{}' op {message}", declared.def.name))
+            }
         }
     }
+    /// Reads `<{...}>`, the properties that the format writes nowhere else.
     fn prop_dict(&mut self, declared: Declared<'_>, op: &mut ParsedOp) -> Checked {
-        if !self.text.accept("<") {
-            return Ok(());
-        }
         let cx = self.text.context();
-        let at = self.text.place();
-        let given = self.text.dict()?;
-        self.text.expect(">", "expected '>'")?;
-        let is_known = |name: &str| declared.def.properties.iter().any(|known| known == name);
-        if let Some(unknown) = given.iter().map(|entry| cx.text(entry.0)).find(|n| !is_known(n)) {
-            let message = format!("unknown key '{unknown}' when parsing properties dictionary");
-            return self.text.fail_at(at, message);
+        let mut given = Attr::EMPTY;
+        if self.text.accept("<") {
+            given = self.text.attr()?;
+            self.text.literal(">")?;
         }
-        op.attrs.extend(given);
+        if let Some(message) = wrong_properties(cx, declared, given) {
+            let (given, name) = (cx.show_attr(given), &declared.def.name);
+            let message = format!("invalid properties {given} for op {name}: {message}");
+            return Err(Diagnostic::error(self.op_loc(), message));
+        }
+        op.attrs.extend(cx.entries(given));
         Ok(())
     }
 
@@ -425,7 +451,7 @@ impl<'a> OpReader<'a> {
             if !self.text.sees(")") {
                 all.extend(self.text.types()?);
             }
-            self.text.expect(")", "expected ')'")?;
+            self.text.literal(")")?;
             if !self.text.accept(",") {
                 break;
             }
@@ -444,10 +470,20 @@ impl<'a> OpReader<'a> {
             Some((dialect, name)) => self.text.short_type(dialect, name)?,
             None => self.text.ty()?,
         };
-        if constraint.is_of_kind(self.text.context(), Subject::Type(ty)) {
-            return Ok(ty);
+        match &constraint.class {
+            Some(class) if !constraint.is_of_kind(self.text.context(), Subject::Type(ty)) => {
+                self.wrong_kind(at, class, ty)
+            }
+            _ => Ok(ty),
         }
-        self.text.fail_at(at, "invalid kind of type specified")
+    }
+    /// An error about a type that is not of the kind that has to be here.
+    fn wrong_kind<T>(&self, at: usize, wanted: &Condition, got: Type) -> Checked<T> {
+        let names = wanted.type_name().map(|wanted| {
+            format!(": expected {wanted}, but found {}", self.text.context().quoted(got))
+        });
+        let names = names.unwrap_or_default();
+        self.text.refuse_at(at, format!("invalid kind of type specified{names}"))
     }
     /// Gives types that were read to what they are for.
     fn set_types(
@@ -467,7 +503,7 @@ impl<'a> OpReader<'a> {
             _ => (&mut state.all_result_types, &Count::Many),
         };
         if *count == Count::One && types.len() != 1 {
-            return self.text.fail_at(at, "expected single type");
+            return self.text.refuse_at(at, "expected single type");
         }
         *into = types;
         Ok(())
@@ -503,27 +539,26 @@ impl<'a> OpReader<'a> {
         declared: Declared<'_>,
         state: &mut FormatState<'a>,
         op: &mut ParsedOp,
-        at: usize,
     ) -> Checked {
-        let (shape, format) = (declared.shape, declared.format);
+        let format = declared.format;
+        for source in format.result_types.iter().chain(&format.operand_types) {
+            self.check_source(source, declared, state)?;
+        }
         let infers = format.result_types.contains(&TypeSource::Inferred);
         if format.has_all_result_types() {
             op.results.extend(state.all_result_types.iter().copied());
         } else if !infers {
-            for slot in 0..shape.results.len() {
-                let written = &state.result_types[slot];
-                let types =
-                    self.source_types(&format.result_types[slot], written, declared, state, op)?;
-                op.results.extend(types);
+            for (source, written) in format.result_types.iter().zip(&state.result_types) {
+                op.results.extend(self.source_types(source, written, declared, state, op)?);
             }
         }
-        self.finish_operands(declared, state, op, at)?;
+        self.finish_operands(declared, state, op)?;
         if !infers {
             return Ok(());
         }
         let Some(infer) = &declared.def.infer else {
             let message = format!("the result types of '{}' can't be inferred", declared.def.name);
-            return self.text.fail_at(at, message);
+            return Err(self.refuse_op(&message));
         };
         let results = infer(self, op)?;
         op.results.extend(results);
@@ -534,35 +569,34 @@ impl<'a> OpReader<'a> {
         declared: Declared<'_>,
         state: &FormatState<'a>,
         op: &mut ParsedOp,
-        at: usize,
     ) -> Checked {
         let format = declared.format;
         let in_one_place = format.has(&Element::Operands);
-        let operands: Vec<_> = state.operands.iter().flatten().copied().collect();
         if format.has_all_operand_types() {
+            let operands: Vec<_> = state.operands.iter().flatten().copied().collect();
             let all = if in_one_place { &state.all_operands } else { &operands };
-            return self.resolve_all(all, &state.all_operand_types, at, op);
+            return self.resolve_all(all, &state.all_operand_types, state.all_operands_at, op);
         }
         let mut all_types = Vec::new();
-        for slot in 0..declared.shape.operands.len() {
-            let source = &format.operand_types[slot];
-            let types =
-                self.source_types(source, &state.operand_types[slot], declared, state, op)?;
+        for (at, slot) in declared.shape.operands.iter().enumerate() {
+            let (source, operands) = (&format.operand_types[at], &state.operands[at]);
+            if slot.count == Count::Optional && operands.is_empty() && !in_one_place {
+                continue;
+            }
+            let types = self.source_types(source, &state.operand_types[at], declared, state, op)?;
             if in_one_place {
                 all_types.extend(types);
                 continue;
             }
-            let operands = &state.operands[slot];
             // One type that is known stands for all of them.
             let one_for_all = !matches!(source, TypeSource::Written) && types.len() == 1;
             let types = if one_for_all { vec![types[0]; operands.len()] } else { types };
-            self.resolve_all(operands, &types, state.places[slot], op)?;
+            self.resolve_all(operands, &types, state.places[at], op)?;
         }
         if in_one_place {
-            self.resolve_all(&state.all_operands, &all_types, at, op)
-        } else {
-            Ok(())
+            return self.resolve_all(&state.all_operands, &all_types, state.all_operands_at, op);
         }
+        Ok(())
     }
     fn source_types(
         &self,
@@ -577,35 +611,70 @@ impl<'a> OpReader<'a> {
             TypeSource::Written | TypeSource::Inferred => Ok(written.to_vec()),
             TypeSource::Only(text) => parse_type(cx, text).map(|ty| vec![ty]),
             TypeSource::From(from, by) => {
-                let (known, slot) = match from {
-                    Element::Operand(at) => {
-                        (state.operand_types[*at].clone(), Some(&declared.shape.operands[*at]))
-                    }
-                    Element::Result(at) => {
-                        (state.result_types[*at].clone(), Some(&declared.shape.results[*at]))
-                    }
+                let known = match from {
+                    Element::Operand(at) => state.operand_types[*at].clone(),
+                    Element::Result(at) => state.result_types[*at].clone(),
                     Element::Attr(at) => {
-                        let ty = op.attr(cx, &declared.shape.attrs[*at].name);
-                        (ty.and_then(|value| cx.attr_type(value)).into_iter().collect(), None)
+                        let value = op.attr(cx, &declared.shape.attrs[*at].name);
+                        value.and_then(|value| cx.attr_type(value)).into_iter().collect()
                     }
                     _ => return Ok(Vec::new()),
                 };
-                if let Some(slot) = slot.filter(|_| *by != Derived::Same) {
-                    self.check_source(&known, slot, declared.dialect)?;
-                }
                 Ok(by.of(cx, &known).unwrap_or_default())
             }
         }
     }
     /// Checks a type from which another follows, which may not work for a wrong one.
-    fn check_source(&self, types: &[Type], slot: &Slot, dialect: &Dialect) -> Checked {
+    fn check_source(
+        &self,
+        source: &TypeSource,
+        declared: Declared<'_>,
+        state: &FormatState<'a>,
+    ) -> Checked {
+        let (types, slot) = match source {
+            TypeSource::From(_, Derived::Same) => return Ok(()),
+            TypeSource::From(Element::Operand(at), _) => {
+                (&state.operand_types[*at], &declared.shape.operands[*at])
+            }
+            TypeSource::From(Element::Result(at), _) => {
+                (&state.result_types[*at], &declared.shape.results[*at])
+            }
+            _ => return Ok(()),
+        };
         let cx = self.text.context();
-        let (name, constraint) = (&slot.name, &slot.constraint);
-        let holds =
-            |&&ty: &&Type| constraint.condition.holds_in(cx, Some(dialect), Subject::Type(ty));
+        let (dialect, constraint) = (Some(declared.dialect), &slot.constraint);
+        let holds = |&&ty: &&Type| constraint.condition.holds_in(cx, dialect, Subject::Type(ty));
         let Some(&wrong) = types.iter().find(|ty| !holds(ty)) else { return Ok(()) };
-        let message =
-            format!("'{name}' must be {}, but got {}", constraint.summary, cx.quoted(wrong));
-        Err(crate::location::Diagnostic::error(self.op_loc(), message))
+        let (want, got) = (&constraint.summary, cx.quoted(wrong));
+        Err(self.refuse_op(&format!("'{}' must be {want}, but got {got}", slot.name)))
     }
+}
+
+/// What is wrong with the properties in `<{...}>`, if anything is.
+fn wrong_properties(cx: &Context, declared: Declared<'_>, given: Attr) -> Option<String> {
+    let AttrData::Dict(entries) = cx.attr_data(given) else {
+        return Some("expected DictionaryAttr to set properties".to_owned());
+    };
+    let slots = declared.shape.attrs.iter().enumerate();
+    let slots = slots.filter(|(at, _)| !declared.format.has(&Element::Attr(*at)));
+    let slots: Vec<_> = slots.map(|(_, slot)| slot).collect();
+    for slot in &slots {
+        let name = &slot.name;
+        match cx.entry(given, name) {
+            None if slot.optional || slot.default.is_some() => {}
+            None => {
+                return Some(format!(
+                    "expected key entry for {name} in DictionaryAttr to set Properties."
+                ));
+            }
+            Some(value) if slot.constraint.is_of_kind(cx, Subject::Attr(value)) => {}
+            Some(value) => {
+                let value = cx.show_attr(value);
+                return Some(format!("Invalid attribute `{name}` in property conversion: {value}"));
+            }
+        }
+    }
+    let is_known = |name: &str| slots.iter().any(|slot| slot.name == name);
+    let unknown = entries.iter().map(|entry| cx.text(entry.0)).find(|name| !is_known(name))?;
+    Some(format!("unknown key '{unknown}' when parsing properties dictionary"))
 }

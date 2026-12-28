@@ -17,6 +17,14 @@ impl Shape {
     pub fn has(&self, what: Trait) -> bool {
         self.rules.contains(&Rule::Trait(what))
     }
+    /// The attributes that tell how many operands or results each name stands for, and how many
+    /// names there are.
+    pub(crate) fn segments(&self) -> impl Iterator<Item = (&'static str, usize)> {
+        let operands = (Trait::OperandSegments, "operandSegmentSizes", self.operands.len());
+        let results = (Trait::ResultSegments, "resultSegmentSizes", self.results.len());
+        let given = [operands, results].into_iter().filter(|(what, ..)| self.has(*what));
+        given.map(|(_, name, count)| (name, count))
+    }
     /// The operands that each name stands for. Nothing if they don't fit the declaration.
     #[must_use]
     pub fn operand_groups(&self, cx: &Context, op: OpRef<'_>) -> Option<Groups> {

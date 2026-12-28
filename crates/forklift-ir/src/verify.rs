@@ -15,7 +15,12 @@ use crate::location::{Checked, Diagnostic};
 /// The first thing that is wrong. Operations that are isolated from each other are checked apart, so
 /// there can be one for each.
 pub fn verify(cx: &Context, op: OpRef<'_>) -> Checked {
-    let check = Verifier { cx, body: op.body };
+    verify_in(cx, op, op.parent())
+}
+
+/// Checks an operation when the one around it is known, which can be in another body.
+fn verify_in(cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked {
+    let check = Verifier { cx, body: op.body, start: op.id, around };
     check.op(op.id)?;
     if !op.regions().is_empty() {
         check.dominance(op.id, &Dominance::new(op.body))?;
@@ -26,11 +31,18 @@ pub fn verify(cx: &Context, op: OpRef<'_>) -> Checked {
 struct Verifier<'a> {
     cx: &'a Context,
     body: &'a Body,
+    /// Where the check began, and the operation around it.
+    start: OpId,
+    around: Option<OpRef<'a>>,
 }
 
 impl<'a> Verifier<'a> {
     fn at(&self, op: OpId) -> OpRef<'a> {
         OpRef { body: self.body, id: op }
+    }
+    /// The operation around another.
+    fn around(&self, op: OpId) -> Option<OpRef<'a>> {
+        if op == self.start { self.around } else { self.at(op).parent() }
     }
     /// Whether a trait holds, or may hold because the operation isn't known.
     fn might_have(&self, op: OpId, what: Trait) -> bool {
@@ -45,17 +57,7 @@ impl<'a> Verifier<'a> {
     }
 
     fn op(&self, op: OpId) -> Checked {
-        let def = self.at(op).def(self.cx);
-        let shape = def.and_then(|def| def.shape.as_ref());
-        if let Some(shape) = shape {
-            shape.check(self.cx, self.at(op))?;
-        }
-        if let Some(verify) = def.and_then(|def| def.verify.as_ref()) {
-            verify(self.cx, self.at(op))?;
-        }
-        if let Some(shape) = shape {
-            shape.check_rest(self.cx, self.at(op))?;
-        }
+        self.op_alone(op)?;
         self.tokens(op)?;
         for (number, &region) in self.body.regions(op).iter().enumerate() {
             self.region_shape(op, number, region)?;
@@ -66,13 +68,34 @@ impl<'a> Verifier<'a> {
             }
         }
         self.isolated_ops(op)?;
-        if let Some(shape) = shape {
-            shape.check_ends(self.cx, self.at(op))?;
+        if self.at(op).def(self.cx).is_some() { self.op_whole(op) } else { self.unregistered(op) }
+    }
+    /// Checks what doesn't depend on the operations inside.
+    fn op_alone(&self, op: OpId) -> Checked {
+        let (cx, here, around) = (self.cx, self.at(op), self.around(op));
+        let Some(def) = here.def(cx) else { return Ok(()) };
+        if let Some(shape) = &def.shape {
+            shape.check(cx, here, around)?;
+        }
+        if let Some(verify) = &def.verify {
+            verify(cx, here)?;
+        }
+        if let Some(shape) = &def.shape {
+            shape.check_rest(cx, here)?;
+        }
+        Ok(())
+    }
+    /// Checks what can only be known once all inside is right.
+    fn op_whole(&self, op: OpId) -> Checked {
+        let (cx, here) = (self.cx, self.at(op));
+        let Some(def) = here.def(cx) else { return Ok(()) };
+        if let Some(shape) = &def.shape {
+            shape.check_ends(cx, here)?;
         }
         if self.is_isolated(op) {
             self.isolation(op)?;
         }
-        if def.is_some() { Ok(()) } else { self.unregistered(op) }
+        Ok(())
     }
     fn region_shape(&self, op: OpId, number: usize, region: RegionId) -> Checked {
         let (cx, body, here) = (self.cx, self.body, self.at(op));
@@ -91,7 +114,7 @@ impl<'a> Verifier<'a> {
     fn block(&self, op: OpId, region: RegionId, block: BlockId) -> Checked {
         self.block_start(op, region, block)?;
         for inner in self.body.block_ops(block).filter(|&inner| !self.is_apart(inner)) {
-            self.op(inner)?;
+            if self.body.child(inner).is_some() { self.apart(op, inner)? } else { self.op(inner)? }
         }
         self.block_end(op, region, block)
     }
@@ -127,14 +150,18 @@ impl<'a> Verifier<'a> {
             if !self.is_apart(inner) {
                 continue;
             }
-            // `op` looks through a stub to the body of the operation.
-            let Err(error) = verify(self.cx, body.op(inner)) else { continue };
+            let Err(error) = self.apart(op, inner) else { continue };
             match &mut failure {
                 Some(first) => first.more.push(*error),
                 None => failure = Some(error),
             }
         }
         failure.map_or(Ok(()), Err)
+    }
+
+    fn apart(&self, around: OpId, op: OpId) -> Checked {
+        // `Body::op` looks through a stub to the body of the operation.
+        verify_in(self.cx, self.body.op(op), Some(self.at(around)))
     }
 
     fn block_start(&self, op: OpId, region: RegionId, block: BlockId) -> Checked {

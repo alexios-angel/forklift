@@ -8,6 +8,7 @@ use super::print::{element_count, element_size};
 use super::read::{Brackets, Reader, int_value, sizes};
 use crate::context::Context;
 use crate::data::{Attr, AttrData, DYNAMIC, Sign, Str, Type, TypeData};
+use crate::float::{Float, FloatKind, Round};
 use crate::int::Int;
 use crate::location::Checked;
 
@@ -33,8 +34,8 @@ impl<'a> Reader<'a> {
         self.expect("<", "expected '<' after 'dense'")?;
         let mut literal = Literal::default();
         if !self.accept(">") {
-            literal = self.literal(true)?;
-            self.expect(">", "expected '>'")?;
+            literal = self.elements_text(true)?;
+            self.literal(">")?;
         }
         let ty = self.elements_type(at, ty)?;
         self.dense_of(&literal, at, ty)
@@ -44,7 +45,7 @@ impl<'a> Reader<'a> {
         let ty = match ty {
             Some(ty) => ty,
             None => {
-                self.expect(":", "expected ':'")?;
+                self.literal(":")?;
                 self.ty()?
             }
         };
@@ -56,7 +57,7 @@ impl<'a> Reader<'a> {
         }
         Ok(ty)
     }
-    fn literal(&mut self, allow_hex: bool) -> Checked<Literal> {
+    fn elements_text(&mut self, allow_hex: bool) -> Checked<Literal> {
         let mut literal = Literal::default();
         if allow_hex && self.token.kind == Kind::String {
             literal.hex = Some(self.token);
@@ -249,15 +250,37 @@ impl<'a> Reader<'a> {
     }
     /// Reads `[1, 2]` as an `array<...>` attribute.
     pub(super) fn numbers(&mut self, element: Type) -> Checked<Attr> {
-        let cx = self.cx;
-        let is_float = matches!(cx.type_data(element), TypeData::Float(_));
         let (mut bytes, mut count) = (Vec::new(), 0);
-        self.list_in(super::Brackets::Square, "", |r| {
-            bytes.extend(if is_float { r.array_float(element) } else { r.array_int(element) }?);
-            count += 1;
-            Ok(())
-        })?;
-        Ok(cx.attr(AttrData::DenseArray { element, count, bytes: bytes.into() }))
+        self.literal("[")?;
+        if !self.accept("]") {
+            let numbers = self.list(|r| {
+                bytes.extend(r.number(element)?);
+                count += 1;
+                Ok(())
+            });
+            // After a wrong number, MLIR still says that the end is missing.
+            let end = self.literal("]");
+            numbers.map_err(|mut error| {
+                error.more.extend(end.clone().err().map(|end| *end));
+                error
+            })?;
+            end?;
+        }
+        Ok(self.cx.attr(AttrData::DenseArray { element, count, bytes: bytes.into() }))
+    }
+    /// Reads a number of a list whose type is known.
+    fn number(&mut self, ty: Type) -> Checked<Vec<u8>> {
+        if let TypeData::Float(kind) = *self.cx.type_data(ty) {
+            let negative = self.accept("-");
+            let value = self.float_from_token(self.token, FloatKind::F64, negative)?;
+            self.advance();
+            let (value, _) = value.convert(kind, Round::NearestTiesToEven);
+            return Ok(Int::from_u128(kind.bits(), value.bits()).to_bytes());
+        }
+        let width = self.cx.width(ty).unwrap_or(64);
+        let half = 1_i128 << (width - 1);
+        let value = self.integer_in(if width == 1 { 0..=1 } else { -half..=half - 1 })?;
+        Ok(Int::from_u128(width, value.cast_unsigned()).to_bytes())
     }
     fn array_float(&mut self, ty: Type) -> Checked<Vec<u8>> {
         let negative = self.accept("-");
@@ -300,11 +323,11 @@ impl<'a> Reader<'a> {
             return Ok(empty_sparse(cx, ty));
         }
         let indices_at = self.token.start;
-        let indices = self.literal(false)?;
-        self.expect(",", "expected ','")?;
+        let indices = self.elements_text(false)?;
+        self.literal(",")?;
         let values_at = self.token.start;
-        let values = self.literal(true)?;
-        self.expect(">", "expected '>'")?;
+        let values = self.elements_text(true)?;
+        self.literal(">")?;
         let ty = self.elements_type(at, ty)?;
         let or =
             |shape: &[i64], other: Vec<i64>| if shape.is_empty() { other } else { shape.into() };
@@ -329,12 +352,12 @@ impl<'a> Reader<'a> {
         let Some(key) = key else {
             return self.fail("expected identifier key for 'resource' entry");
         };
-        self.expect(">", "expected '>'")?;
+        self.literal(">")?;
         let ty = match ty {
             Some(ty) => ty,
             None => {
                 at = self.token.start;
-                self.expect(":", "expected ':'")?;
+                self.literal(":")?;
                 self.ty()?
             }
         };
@@ -421,6 +444,20 @@ impl Context {
             bytes.truncate(size);
         }
         self.attr(AttrData::Dense { ty, bytes: bytes.into() })
+    }
+    /// The elements of a `dense<...>` of numbers. If all are equal, there is only one.
+    #[must_use]
+    pub fn elements(&self, dense: Attr) -> Option<Vec<Attr>> {
+        let AttrData::Dense { ty, bytes } = self.attr_data(dense) else { return None };
+        let element = self.scalar_type(*ty);
+        let one = |bytes: &[u8]| match self.type_data(element) {
+            TypeData::Float(kind) => {
+                let bits = Int::from_bytes(kind.bits(), bytes).low_u128();
+                Some(self.float_attr(element, Float::from_bits(*kind, bits)))
+            }
+            _ => Some(self.int_attr(element, Int::from_bytes(self.width(element)?, bytes))),
+        };
+        bytes.chunks(element_size(self, element)?.max(1)).map(one).collect()
     }
     /// `dense<["a", "b"]>`. If all are equal, one is kept.
     pub fn dense_strings(&self, ty: Type, mut texts: Vec<Str>) -> Attr {

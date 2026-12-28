@@ -3,6 +3,8 @@
 //! The syntax follows `mlir/tools/mlir-tblgen/AttrOrTypeFormatGen.cpp` and `EnumsGen.cpp` of LLVM
 //! 23.1.4.
 
+use std::ops::RangeInclusive;
+
 use super::format::{Element, Group, space_before};
 use super::{Cases, ParamKind, ParamSlot};
 use crate::context::Context;
@@ -116,7 +118,7 @@ impl Reader<'_> {
         if let Some(typed) = def.typed_by {
             reading.values[typed] = ty.map(|ty| self.context().type_attr(ty));
             if ty.is_none() && !def.params[typed].optional {
-                return self.fail_at(at, "expected a trailing type");
+                return self.refuse_at(at, "expected a trailing type");
             }
         }
         if let Some(parse) = &def.parse {
@@ -132,7 +134,7 @@ impl Reader<'_> {
         }
         let params: Params = reading.values.into();
         match def.verify.as_ref().map(|verify| verify(self.context(), &params)) {
-            Some(Err(message)) => self.fail_at(at, message),
+            Some(Err(message)) => self.refuse_at(at, message),
             _ => Ok(params),
         }
     }
@@ -150,7 +152,7 @@ impl Reader<'_> {
     }
     fn param_element(&mut self, element: &Element, reading: &mut Reading<'_>) -> Checked {
         match element {
-            Element::Literal(text) => self.expect(text, &format!("expected '{text}'")),
+            Element::Literal(text) => self.literal(text),
             Element::Attr(at) => self.param(*at, reading),
             Element::Qualified(inner) => self.param_element(inner, reading),
             Element::Params => self.all_params(reading),
@@ -162,7 +164,7 @@ impl Reader<'_> {
             Element::Custom(name, parts) => {
                 let directive = reading.dialect.directive(name);
                 let Some(directive) = directive.and_then(|directive| directive.read_params) else {
-                    return self.fail(format!("custom<{name}> isn't supported yet"));
+                    return self.refuse(format!("custom<{name}> isn't supported yet"));
                 };
                 directive(self, parts, &mut reading.values)
             }
@@ -207,26 +209,26 @@ impl Reader<'_> {
         loop {
             let at = self.place();
             let Some(name) = self.accept_word() else {
-                return self.fail("expected a parameter name in struct");
+                return self.refuse("expected a parameter name in struct");
             };
             let is_named = |part: &Element| {
                 subject(part).is_some_and(|param| reading.slots[param].name == name)
             };
             let member = parts.iter().position(is_named).filter(|&member| !seen[member]);
-            self.expect("=", "expected '='")?;
+            self.literal("=")?;
             let Some(member) = member else {
                 let message = format!("duplicate or unknown struct parameter name: {name}");
-                return self.fail_at(at, message);
+                return self.refuse_at(at, message);
             };
             seen[member] = true;
             let bracketed =
                 member + 1 != parts.len() && is_open_list(&parts[member], reading.slots);
             if bracketed {
-                self.expect("[", "expected '['")?;
+                self.literal("[")?;
             }
             self.param_element(&parts[member], reading)?;
             if bracketed {
-                self.expect("]", "expected ']'")?;
+                self.literal("]")?;
             }
             if !self.accept(",") {
                 break;
@@ -238,7 +240,7 @@ impl Reader<'_> {
             None => Ok(()),
             Some(param) => {
                 let name = &reading.slots[param].name;
-                self.fail(format!("struct is missing required parameter: {name}"))
+                self.refuse(format!("struct is missing required parameter: {name}"))
             }
         }
     }
@@ -251,22 +253,22 @@ impl Reader<'_> {
     fn param_value(&mut self, dialect: &Dialect, kind: &ParamKind) -> Checked<Attr> {
         let cx = self.context();
         match kind {
-            ParamKind::Int => self.param_int(),
+            ParamKind::Int => self.integer().map(|value| cx.int(Type::I64, value)),
             ParamKind::Bool => match () {
                 () if self.accept("true") => Ok(Attr::TRUE),
                 () if self.accept("false") => Ok(Attr::FALSE),
-                () => self.fail("expected 'true' or 'false'"),
+                () => self.refuse("expected 'true' or 'false'"),
             },
             ParamKind::String => match self.accept_string() {
                 Some(text) => Ok(cx.string(&text)),
-                None => self.fail("expected string"),
+                None => self.refuse("expected string"),
             },
             ParamKind::Type => self.ty().map(|ty| cx.type_attr(ty)),
             ParamKind::Attr => self.attr(),
             ParamKind::Declared(of, name) => self.short_attr(of, name, None),
             ParamKind::Case(name) => match dialect.cases(name) {
                 Some(cases) => self.case(cases).map(|number| cx.int(Type::I64, number)),
-                None => self.fail(format!("the enum '{name}' isn't declared")),
+                None => self.refuse(format!("the enum '{name}' isn't declared")),
             },
             ParamKind::List(item) => {
                 let mut items = Vec::new();
@@ -275,19 +277,41 @@ impl Reader<'_> {
             }
         }
     }
-    fn param_int(&mut self) -> Checked<Attr> {
+    /// Whether a whole number is next.
+    #[must_use]
+    pub fn sees_integer(&self) -> bool {
+        matches!(self.token.kind, Kind::Integer)
+            || ["-", "true", "false"].iter().any(|t| self.sees(t))
+    }
+    /// Reads a whole number of up to 64 bits.
+    ///
+    /// # Errors
+    /// If there is none, or it needs more bits.
+    pub fn integer(&mut self) -> Checked<i64> {
+        // A number of 64 bits without a sign wraps around.
+        self.integer_in(i64::MIN.into()..=u64::MAX.into()).map(|value| value as i64)
+    }
+    pub(crate) fn integer_in(&mut self, range: RangeInclusive<i128>) -> Checked<i128> {
         let at = self.place();
+        // MLIR reads `true` as a number of one bit, which is -1 where numbers have a sign.
+        let one = if range.contains(&-1) { -1 } else { 1 };
+        for (word, value) in [("false", 0), ("true", one)] {
+            if self.accept(word) {
+                return Ok(value);
+            }
+        }
+        if !self.sees_integer() {
+            return self.refuse("expected integer value");
+        }
         let negative = self.accept("-");
         let digits = self.expect_kind(Kind::Integer, "expected integer value")?;
         let value = crate::int::Int::parse(digits).and_then(|value| {
             let value = num_bigint::BigInt::from(value);
             i128::try_from(if negative { -value } else { value }).ok()
         });
-        let in_range = |value: &i128| (i128::from(i64::MIN)..=i128::from(u64::MAX)).contains(value);
-        match value.filter(in_range) {
-            // A number of 64 bits without a sign wraps around.
-            Some(value) => Ok(self.context().int(Type::I64, value as i64)),
-            None => self.fail_at(at, "integer value too large"),
+        match value.filter(|value| range.contains(value)) {
+            Some(value) => Ok(value),
+            None => self.refuse_at(at, "integer value too large"),
         }
     }
     /// Reads the name of a case. Cases that can be given together have their separator between
@@ -304,12 +328,12 @@ impl Reader<'_> {
                 Some(text) => text,
                 None => match self.accept_word() {
                     Some(word) => word.to_owned(),
-                    None => return self.fail("expected valid keyword or string"),
+                    None => return self.refuse("expected valid keyword or string"),
                 },
             };
             let Some(one) = cases.number(&word) else {
                 let (cpp, list) = (&cases.cpp, cases.list());
-                return self.fail_at(at, format!("expected {cpp} to be one of: {list}"));
+                return self.refuse_at(at, format!("expected {cpp} to be one of: {list}"));
             };
             number |= one;
             let separator = cases.separator.as_deref().map(str::trim);
@@ -340,7 +364,7 @@ impl Reader<'_> {
             crate::data::AttrData::Dialect { definition, .. } if Some(*definition) == number => {
                 Ok(attr)
             }
-            _ => self.fail_at(at, "invalid kind of attribute specified"),
+            _ => self.refuse_at(at, "invalid kind of attribute specified"),
         }
     }
     /// Reads a type of a declared kind, which can leave out its dialect and name.

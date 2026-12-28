@@ -28,6 +28,8 @@ pub struct Reader<'a> {
     lexer: Lexer<'a>,
     /// The next token.
     pub(crate) token: Token,
+    /// The operation whose own syntax is being read.
+    pub(super) own_syntax_of: Option<&'a str>,
     pub(super) attr_aliases: FxHashMap<&'a str, (Attr, u32)>,
     pub(super) type_aliases: FxHashMap<&'a str, (Type, u32)>,
     distinct: FxHashMap<u64, Attr>,
@@ -98,6 +100,7 @@ impl<'a> Reader<'a> {
             source,
             lexer,
             token,
+            own_syntax_of: None,
             attr_aliases: FxHashMap::default(),
             type_aliases: FxHashMap::default(),
             distinct: FxHashMap::default(),
@@ -153,6 +156,20 @@ impl<'a> Reader<'a> {
     pub fn expect(&mut self, text: &str, message: &str) -> Checked {
         if self.accept(text) { Ok(()) } else { self.wrong_token(message) }
     }
+    /// Goes past a mark or word of a dialect's own syntax, which has to be next.
+    ///
+    /// # Errors
+    /// If something else is next. As in MLIR, only a missing mark is looked for at the end of the
+    /// line before.
+    pub fn literal(&mut self, text: &str) -> Checked {
+        let is_word = text.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic());
+        let message = format!("expected '{text}'");
+        match self.accept(text) {
+            true => Ok(()),
+            false if is_word => self.refuse(message),
+            false => self.wrong_token(message),
+        }
+    }
     /// Goes past a token of this kind, which has to be next, and gives its text.
     pub fn expect_kind(&mut self, kind: Kind, message: &str) -> Checked<&'a str> {
         if self.token.kind != kind {
@@ -187,8 +204,29 @@ impl<'a> Reader<'a> {
     pub fn loc_at(&self, at: usize) -> Loc {
         Loc::place(self.source, at)
     }
+    /// An error about the next token in a dialect's own syntax.
+    ///
+    /// # Errors
+    /// Always. In the syntax of an operation, its name comes first.
+    pub fn refuse<T>(&self, message: impl Into<String>) -> Checked<T> {
+        self.refuse_at(self.place(), message)
+    }
+    /// An error about a place in a dialect's own syntax.
+    ///
+    /// # Errors
+    /// Always. In the syntax of an operation, its name comes first.
+    pub fn refuse_at<T>(&self, at: usize, message: impl Into<String>) -> Checked<T> {
+        self.fail_at(at, self.with_op(message.into()))
+    }
+    /// A message about a dialect's own syntax, with the operation that it belongs to.
+    pub(super) fn with_op(&self, message: String) -> String {
+        match self.own_syntax_of {
+            Some(op) => format!("custom op '{op}' {message}"),
+            None => message,
+        }
+    }
     /// An error about a place. If the next token is no token, that is the error.
-    pub fn fail_at<T>(&self, at: usize, message: impl Into<String>) -> Checked<T> {
+    pub(crate) fn fail_at<T>(&self, at: usize, message: impl Into<String>) -> Checked<T> {
         Err(self.error_at(at, message))
     }
     pub(super) fn error_at(&self, at: usize, message: impl Into<String>) -> Box<Diagnostic> {
@@ -205,12 +243,12 @@ impl<'a> Reader<'a> {
         if is_end { self.token.start.saturating_sub(1) } else { self.token.start }
     }
     /// An error about the next token.
-    pub fn fail<T>(&self, message: impl Into<String>) -> Checked<T> {
+    pub(crate) fn fail<T>(&self, message: impl Into<String>) -> Checked<T> {
         self.fail_at(self.here(), message)
     }
     /// An error about something that isn't there. If the next token begins a line, the place is the
     /// end of what comes before it.
-    pub fn wrong_token<T>(&self, message: impl Into<String>) -> Checked<T> {
+    pub(crate) fn wrong_token<T>(&self, message: impl Into<String>) -> Checked<T> {
         let mut before = &self.lexer.text[..self.floor(self.here())];
         loop {
             before = before.trim_end_matches([' ', '\t']);
@@ -332,12 +370,12 @@ impl<'a> Reader<'a> {
         Ok(types)
     }
     fn types_in_parens(&mut self) -> Checked<Vec<Type>> {
-        self.expect("(", "expected '('")?;
+        self.literal("(")?;
         if self.accept(")") {
             return Ok(Vec::new());
         }
         let types = self.types()?;
-        self.expect(")", "expected ')'")?;
+        self.literal(")")?;
         Ok(types)
     }
     fn function_type(&mut self) -> Checked<Type> {
@@ -354,7 +392,7 @@ impl<'a> Reader<'a> {
             Ok(vec![self.nested(Self::non_function_type)?])
         }
     }
-    fn non_function_type(&mut self) -> Checked<Type> {
+    pub(crate) fn non_function_type(&mut self) -> Checked<Type> {
         let at = self.token.start;
         match self.token.kind {
             Kind::IntType => self.int_type(),
@@ -490,26 +528,24 @@ impl<'a> Reader<'a> {
         let element_at = self.token.start;
         let element = self.ty()?;
         let cx = self.cx;
-        let bad = matches!(
-            cx.type_data(element),
-            TypeData::None
-                | TypeData::Token
-                | TypeData::Function { .. }
-                | TypeData::Tuple(_)
-                | TypeData::Tensor { .. }
-                | TypeData::UnrankedTensor { .. }
-                | TypeData::Opaque { .. }
-        );
-        if bad {
+        if !fits_in_memref(cx.type_data(element)) {
             return self.fail_at(element_at, "invalid memref element type");
         }
         let (layout, space) = self.memref_extras(shape.is_some())?;
+        let bad_space = space.is_some_and(|space| !is_memory_space(cx.attr_data(space)));
+        let message = "unsupported memory space Attribute";
         let Some(shape) = shape else {
+            if bad_space {
+                return self.fail_at(at, message);
+            }
             return Ok(cx.ty(TypeData::UnrankedMemRef { element, space }));
         };
         let rank = u32::try_from(shape.len()).unwrap_or(u32::MAX);
         let layout = layout.unwrap_or_else(|| cx.map_attr(AffineMap::identity(rank)));
         self.check_layout(at, layout, shape.len())?;
+        if bad_space {
+            return self.fail_at(at, message);
+        }
         Ok(cx.ty(TypeData::MemRef { shape: shape.into(), element, layout, space }))
     }
     /// Reads the layout and the memory space of a memref, and its `>`.
@@ -748,10 +784,13 @@ impl<'a> Reader<'a> {
         let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$');
         let name = text.split(|c| !is_name(c)).next().unwrap_or_default();
         self.go_to(start + name.len());
+        // Written in full, it is no part of an operation's own syntax.
+        let around = self.own_syntax_of.take();
         let value = self.nested(|r| read(r, name))?;
         if self.token.start < start + text.len() {
             return self.fail("expected the end of the attribute or type");
         }
+        self.own_syntax_of = around;
         self.go_to(after);
         Ok(value)
     }
@@ -1065,19 +1104,19 @@ impl<'a> Reader<'a> {
     fn strided(&mut self) -> Checked<Attr> {
         self.advance();
         self.expect("<", "expected '<' after 'strided'")?;
-        self.expect("[", "expected '['")?;
+        self.literal("[")?;
         let mut strides = Vec::new();
         if !self.sees("]") {
             self.list(|r| r.stride().map(|stride| strides.push(stride)))?;
         }
-        self.expect("]", "expected ']'")?;
+        self.literal("]")?;
         let mut offset = 0;
         if !self.accept(">") {
-            self.expect(",", "expected ','")?;
+            self.literal(",")?;
             self.expect("offset", "expected 'offset' after comma")?;
             self.expect(":", "expected ':' after 'offset'")?;
             offset = self.stride()?;
-            self.expect(">", "expected '>'")?;
+            self.literal(">")?;
         }
         Ok(self.cx.attr(AttrData::Strided { offset, strides: strides.into() }))
     }
@@ -1242,6 +1281,29 @@ fn comment_start(line: &str) -> Option<usize> {
 
 pub(super) fn is_dialect_type(cx: &Context, ty: Type) -> bool {
     matches!(cx.type_data(ty), TypeData::Dialect { .. })
+}
+
+fn fits_in_memref(element: &TypeData) -> bool {
+    !matches!(
+        element,
+        TypeData::None
+            | TypeData::Token
+            | TypeData::Function { .. }
+            | TypeData::Tuple(_)
+            | TypeData::Tensor { .. }
+            | TypeData::UnrankedTensor { .. }
+            | TypeData::Opaque { .. }
+    )
+}
+
+fn is_memory_space(attr: &AttrData) -> bool {
+    matches!(
+        attr,
+        AttrData::Integer { .. }
+            | AttrData::String { .. }
+            | AttrData::Dict(_)
+            | AttrData::Dialect { .. }
+    )
 }
 
 fn is_default_space(cx: &Context, space: Attr) -> bool {

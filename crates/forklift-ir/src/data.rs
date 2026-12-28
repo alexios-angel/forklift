@@ -161,6 +161,9 @@ pub enum TypeData {
     },
 }
 
+/// The types that a function takes and gives.
+pub type Signature = (Vec<Type>, Vec<Type>);
+
 /// The parameters of a declared type or attribute; an optional one can be missing.
 pub type Params = Box<[Option<Attr>]>;
 
