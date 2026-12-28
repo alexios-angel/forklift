@@ -175,6 +175,9 @@ words! {
 }
 
 impl Condition {
+    /// Always holds.
+    pub const ANY: Self = Self::Plain(Kind::Any);
+
     /// Reads a condition.
     ///
     /// # Errors

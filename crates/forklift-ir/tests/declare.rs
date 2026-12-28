@@ -12,6 +12,7 @@ name = "toy"
 [type_constraint.Int]
 summary = "signless integer"
 is = "signless"
+class = "integer"
 [type_constraint.Any]
 summary = "any type"
 is = "any"
@@ -124,6 +125,11 @@ fn errors_name_the_place() {
     let cases = [
         ("toy.add %0#0 : i32", "2:13: error: expected ','"),
         ("%1 = toy.add %0#0, %0#1 : f32", "2:27: error: invalid kind of type specified"),
+        (
+            "%1 = toy.add %0#0, %0#1 : si32",
+            "2:14: error: use of value '%0' expects different type than prior uses: 'si32' vs \
+             'i32'",
+        ),
         (
             "%1 = toy.add %0#0, %0#1 mode <best> : i32",
             "2:31: error: expected Speed to be one of: slow, fast",

@@ -8,8 +8,8 @@ use toml::{Table, Value};
 
 use super::format::{self, Element, Format};
 use super::{
-    AttrSlot, Cases, Condition, Constraint, Count, Derived, ParamKind, ParamSlot, RegionSlot, Rule,
-    Shape, Slot, SuccessorSlot,
+    AttrSlot, ByHand, Cases, Condition, Constraint, Count, Derived, Effect, ParamKind, ParamSlot,
+    RegionSlot, Rule, Shape, Slot, SuccessorSlot,
 };
 use crate::dialect::{Dialect, OpDef, ParamDef, Trait};
 
@@ -39,6 +39,7 @@ struct File {
 struct ConstraintText {
     summary: String,
     is: String,
+    class: Option<String>,
     #[serde(rename = "type")]
     only_type: Option<String>,
 }
@@ -85,6 +86,10 @@ struct OpText {
     traits: Vec<String>,
     #[serde(default)]
     interfaces: Vec<String>,
+    #[serde(default)]
+    effects: Vec<String>,
+    #[serde(default)]
+    by_hand: Vec<String>,
     format: Option<String>,
 }
 
@@ -207,9 +212,16 @@ fn part<T: for<'de> Deserialize<'de>>(value: Value) -> Result<T, String> {
 fn constraints(table: Table) -> Result<Constraints, String> {
     let one = |(name, value): (String, Value)| {
         let text: ConstraintText = part(value).map_err(|error| format!("{name}: {error}"))?;
-        let condition = Condition::parse(&text.is).map_err(|error| format!("{name}: {error}"))?;
+        let read = |text: &str| Condition::parse(text).map_err(|error| format!("{name}: {error}"));
+        let condition = read(&text.is)?;
+        // One word is its own class.
+        let is_word = matches!(condition, Condition::Plain(_) | Condition::Declared(..));
+        let class = match &text.class {
+            Some(class) => Some(read(class)?).filter(|class| *class != Condition::ANY),
+            None => is_word.then(|| condition.clone()),
+        };
         let ConstraintText { summary, only_type, .. } = text;
-        let constraint = Constraint { name: name.clone(), summary, condition, only_type };
+        let constraint = Constraint { name: name.clone(), summary, condition, class, only_type };
         Ok((name, Arc::new(constraint)))
     };
     table.into_iter().map(one).collect()
@@ -225,6 +237,7 @@ fn cases(name: &str, value: Value) -> Result<(Cases, Constraint), String> {
         name: name.to_owned(),
         summary: text.summary,
         condition: Condition::Enum(name.to_owned()),
+        class: None,
         only_type: Some(format!("i{}", text.width)),
     };
     let cases = Cases {
@@ -250,6 +263,8 @@ fn op(value: Value, types: &Constraints, attrs: &Constraints) -> Result<Shape, S
         rules: text.traits.iter().map(|text| rule(text)).collect::<Result<_, _>>()?,
         format: text.format,
         interfaces: text.interfaces,
+        effects: text.effects.iter().map(|text| effect(text)).collect::<Result<_, _>>()?,
+        by_hand: text.by_hand.iter().map(|text| by_hand(text)).collect::<Result<_, _>>()?,
     })
 }
 
@@ -319,6 +334,33 @@ fn successor_slot(name: String, text: &str) -> Result<SuccessorSlot, String> {
         "any*" => Ok(SuccessorSlot { name, many: true }),
         _ => Err(format!("a successor is 'any' or 'any*', not '{text}'")),
     }
+}
+
+/// Reads `write` or `read source`.
+fn effect(text: &str) -> Result<(Effect, Option<String>), String> {
+    let (what, of) = match text.split_once(' ') {
+        Some((what, of)) => (what, Some(of.to_owned())),
+        None => (text, None),
+    };
+    let what = match what {
+        "read" => Effect::Read,
+        "write" => Effect::Write,
+        "allocate" => Effect::Allocate,
+        "free" => Effect::Free,
+        _ => return Err(format!("unknown effect '{text}'")),
+    };
+    Ok((what, of))
+}
+
+fn by_hand(text: &str) -> Result<ByHand, String> {
+    Ok(match text {
+        "verify" => ByHand::Verify,
+        "verify_regions" => ByHand::VerifyRegions,
+        "syntax" => ByHand::Syntax,
+        "fold" => ByHand::Fold,
+        "canonicalize" => ByHand::Canonicalize,
+        _ => return Err(format!("'{text}' is nothing that is written by hand")),
+    })
 }
 
 /// Reads a trait, such as `Terminator` or `AllTypesMatch(lhs, rhs)`.

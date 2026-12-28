@@ -34,8 +34,8 @@ pub struct Context {
     /// How errors show an operation.
     print_options: PrintOptions,
     distinct: AtomicU64,
-    /// What missing attributes of each operation stand for.
-    defaults: FxHashMap<OpName, Vec<(Str, Attr)>>,
+    /// What missing attributes of each operation stand for, and whether they can stay missing.
+    defaults: FxHashMap<OpName, Vec<(Str, Attr, bool)>>,
 }
 
 impl Context {
@@ -84,7 +84,7 @@ impl Context {
             let slots = def.shape.iter().flat_map(|shape| &shape.attrs);
             let read = |slot: &crate::declare::AttrSlot| {
                 let value = crate::text::parse_attr(self, slot.default.as_deref()?).ok()?;
-                Some((self.str(&slot.name), value))
+                Some((self.str(&slot.name), value, slot.optional))
             };
             let defaults: Vec<_> = slots.filter_map(read).collect();
             if !defaults.is_empty() {
@@ -99,11 +99,11 @@ impl Context {
         let mut defaults = self.defaults.get(&op)?.iter();
         defaults.find(|default| self.text(default.0) == attr).map(|default| default.1)
     }
-    /// Adds the attributes that missing ones stand for.
+    /// Adds the attributes that missing ones stand for, except where one can stay missing.
     pub fn add_defaults(&self, op: OpName, attrs: &mut Vec<(Str, Attr)>) {
-        for default in self.defaults.get(&op).into_iter().flatten() {
-            if !attrs.iter().any(|attr| attr.0 == default.0) {
-                attrs.push(*default);
+        for &(name, value, optional) in self.defaults.get(&op).into_iter().flatten() {
+            if !optional && !attrs.iter().any(|attr| attr.0 == name) {
+                attrs.push((name, value));
             }
         }
     }

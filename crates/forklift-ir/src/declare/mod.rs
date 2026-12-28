@@ -27,6 +27,9 @@ pub struct Constraint {
     pub summary: String,
     /// The condition.
     pub condition: Condition,
+    /// The part of it that is tested while a text is read. The rest is left to the checks that come
+    /// after reading.
+    pub class: Option<Condition>,
     /// The one type that a value or attribute of this kind has. The text can leave it out.
     pub only_type: Option<String>,
 }
@@ -146,8 +149,41 @@ pub struct Shape {
     pub rules: Vec<Rule>,
     /// Its syntax.
     pub format: Option<String>,
-    /// The interfaces that MLIR gives it, by their C++ names.
+    /// The interfaces that it answers, by their names in MLIR.
     pub interfaces: Vec<String>,
+    /// What it does to memory: `read`, `write`, `allocate` or `free`, and then the operand or
+    /// result that this is about, if it is about one.
+    pub effects: Vec<(Effect, Option<String>)>,
+    /// What a function has to add, because a declaration can't hold it.
+    pub by_hand: Vec<ByHand>,
+}
+
+/// Something that an operation does to memory.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Effect {
+    /// It looks at memory.
+    Read,
+    /// It changes memory.
+    Write,
+    /// It makes new memory.
+    Allocate,
+    /// It gives memory back.
+    Free,
+}
+
+/// A part of an operation that is a function.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ByHand {
+    /// A check of the operation.
+    Verify,
+    /// A check that comes after those of the operations inside.
+    VerifyRegions,
+    /// A syntax that is no format.
+    Syntax,
+    /// Computing it while compiling.
+    Fold,
+    /// Patterns that bring it into its usual form.
+    Canonicalize,
 }
 
 /// A set of named numbers.

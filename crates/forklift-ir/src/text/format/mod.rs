@@ -61,20 +61,11 @@ impl<'d> Declared<'d> {
 }
 
 impl Constraint {
-    /// The part of the condition that says which class of type or attribute it is.
-    fn kind(&self) -> Option<&Condition> {
-        let mut condition = &self.condition;
-        while let Condition::All(parts) = condition {
-            condition = &parts[0];
-        }
-        let has_class = matches!(condition, Condition::Plain(_) | Condition::Declared(..));
-        has_class.then_some(condition)
-    }
     fn is_of_kind(&self, cx: &Context, subject: Subject) -> bool {
-        self.kind().is_none_or(|kind| kind.holds_in(cx, None, subject))
+        self.class.as_ref().is_none_or(|class| class.holds_in(cx, None, subject))
     }
     fn declared(&self) -> Option<(&str, &str)> {
-        match self.kind() {
+        match &self.class {
             Some(Condition::Declared(dialect, name)) => Some((dialect, name)),
             _ => None,
         }
@@ -85,7 +76,7 @@ impl Constraint {
     fn is_numbers(&self) -> bool {
         use crate::declare::condition::Kind as K;
         matches!(
-            self.kind(),
+            &self.class,
             Some(Condition::Plain(
                 K::DenseI1
                     | K::DenseI8
@@ -101,7 +92,7 @@ impl Constraint {
     fn number_type(&self, cx: &Context) -> Type {
         use crate::declare::condition::Kind as K;
         use crate::float::FloatKind;
-        match self.kind() {
+        match &self.class {
             Some(Condition::Plain(K::DenseI1)) => Type::I1,
             Some(Condition::Plain(K::DenseI8)) => cx.int_type(8),
             Some(Condition::Plain(K::DenseI16)) => cx.int_type(16),
