@@ -504,6 +504,16 @@ impl Context {
         };
         bytes.chunks(size).map(one).collect()
     }
+    /// The numbers of an `array<f32: ...>` or another array of floats.
+    #[must_use]
+    pub fn as_floats(&self, attr: Attr) -> Option<Vec<f64>> {
+        let AttrData::DenseArray { element, bytes, .. } = self.attr_data(attr) else { return None };
+        let TypeData::Float(kind) = self.type_data(*element) else { return None };
+        let one = |chunk: &[u8]| {
+            Float::from_bits(*kind, Int::from_bytes(kind.bits(), chunk).low_u128()).to_f64()
+        };
+        Some(bytes.chunks(kind.bits().div_ceil(8) as usize).map(one).collect())
+    }
     /// How many numbers an `array<i32: ...>` attribute has.
     pub(crate) fn i32_count(&self, attr: Attr) -> Option<usize> {
         match self.attr_data(attr) {

@@ -2,8 +2,8 @@
 //! `signless & !width(0) | index | value_semantics & element(index)`.
 //!
 //! `!` binds tightest, then `&`, then `|`. Most words test the type or attribute itself. `element`,
-//! `each` and `value` test the element type of a shaped type, all the items of an array, and the
-//! type in a type attribute.
+//! `each`, `value` and `of_type` test the element type of a shaped type, all the items of an array
+//! or a tuple, the type in a type attribute, and the type of an attribute's value.
 
 use logos::Logos;
 
@@ -12,6 +12,7 @@ use crate::affine::AffineExpr;
 use crate::context::Context;
 use crate::data::{Attr, AttrData, DYNAMIC, Sign, Type, TypeData};
 use crate::dialect::{Dialect, ParamDef};
+use crate::float::FloatKind;
 
 /// What a condition is tested on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -33,10 +34,14 @@ pub enum Condition {
     OneOf(Vec<Self>),
     /// About the element type of a shaped type.
     Element(Box<Self>),
-    /// About each item of an array.
+    /// About each item of an array or a tuple.
     Each(Box<Self>),
     /// About the type in a type attribute.
     Value(Box<Self>),
+    /// About the type of an attribute's value.
+    OfType(Box<Self>),
+    /// A shaped type with these sizes, written as `shape(4x8)`.
+    Shape(Vec<i64>),
     /// A declared type or attribute, such as `llvm.ptr`.
     Declared(String, String),
     /// A declared type or attribute that answers an interface.
@@ -105,6 +110,10 @@ words! {
         Unsigned = "unsigned",
         /// A float type, or a float attribute.
         Float = "float",
+        /// `f32`
+        F32 = "f32",
+        /// `f64`
+        F64 = "f64",
         /// A complex type.
         Complex = "complex",
         /// A tuple type.
@@ -157,12 +166,22 @@ words! {
         DenseF32 = "f32s",
         /// `array<f64: ...>`
         DenseF64 = "f64s",
+        /// An `array<i8: ...>` or the like whose numbers are all above 0.
+        AllPositive = "all_positive",
+        /// One whose numbers are all 0 or above.
+        NoneNegative = "none_negative",
+        /// One whose numbers don't go down.
+        Sorted = "sorted",
+        /// One where no two numbers in a row are the same.
+        NoRepeats = "no_repeats",
         /// The elements of a vector or tensor.
         Elements = "elements",
         /// Elements that are integers.
         IntElements = "int_elements",
         /// Elements that are floats.
         FloatElements = "float_elements",
+        /// Elements that are texts.
+        StringElements = "string_elements",
         /// A reference to a symbol, perhaps through others.
         Symbol = "symbol",
         /// A reference to a symbol by its name alone.
@@ -229,29 +248,49 @@ impl Condition {
         subject: Subject,
         cases: &dyn Fn(&str, Attr) -> bool,
     ) -> bool {
-        let holds = |condition: &Self, subject| condition.holds(cx, subject, cases);
         match (self, subject) {
-            (Self::Not(inner), _) => !holds(inner, subject),
-            (Self::All(parts), _) => parts.iter().all(|part| holds(part, subject)),
-            (Self::OneOf(parts), _) => parts.iter().any(|part| holds(part, subject)),
-            (Self::Element(inner), Subject::Type(ty)) => {
-                cx.element_type(ty).is_some_and(|ty| holds(inner, Subject::Type(ty)))
-            }
-            (Self::Each(inner), Subject::Attr(attr)) => cx
-                .as_array(attr)
-                .is_some_and(|items| items.iter().all(|&item| holds(inner, Subject::Attr(item)))),
-            (Self::Value(inner), Subject::Attr(attr)) => {
-                cx.as_type(attr).is_some_and(|ty| holds(inner, Subject::Type(ty)))
-            }
+            (Self::Not(inner), _) => !inner.holds(cx, subject, cases),
+            (Self::All(parts), _) => parts.iter().all(|part| part.holds(cx, subject, cases)),
+            (Self::OneOf(parts), _) => parts.iter().any(|part| part.holds(cx, subject, cases)),
             (Self::Declared(dialect, name), _) => declared(cx, subject)
                 .is_some_and(|(of, def)| of.name == *dialect && def.name == *name),
             (Self::Interface(name), _) => has_interface(cx, subject, name),
-            (Self::Enum(name), Subject::Attr(attr)) => cases(name, attr),
             (Self::Number(measure, number), _) => measures(cx, subject, *measure, *number),
-            (Self::Plain(kind), Subject::Type(ty)) => is_type(cx, ty, *kind),
-            (Self::Plain(kind), Subject::Attr(attr)) => is_attr(cx, attr, *kind),
-            (Self::Element(_), Subject::Attr(_))
-            | (Self::Each(_) | Self::Value(_) | Self::Enum(_), Subject::Type(_)) => false,
+            (_, Subject::Type(ty)) => self.holds_for_type(cx, ty, cases),
+            (_, Subject::Attr(attr)) => self.holds_for_attr(cx, attr, cases),
+        }
+    }
+    fn holds_for_type(&self, cx: &Context, ty: Type, cases: &dyn Fn(&str, Attr) -> bool) -> bool {
+        match self {
+            Self::Element(inner) => {
+                cx.element_type(ty).is_some_and(|ty| inner.holds(cx, Subject::Type(ty), cases))
+            }
+            Self::Each(inner) => match cx.type_data(ty) {
+                TypeData::Tuple(types) => {
+                    types.iter().all(|&ty| inner.holds(cx, Subject::Type(ty), cases))
+                }
+                _ => false,
+            },
+            Self::Shape(sizes) => cx.shape(ty) == Some(sizes),
+            Self::Plain(kind) => is_type(cx, ty, *kind),
+            // The others are about attributes.
+            _ => false,
+        }
+    }
+    fn holds_for_attr(&self, cx: &Context, attr: Attr, cases: &dyn Fn(&str, Attr) -> bool) -> bool {
+        let is_of = |inner: &Self, ty: Option<Type>| {
+            ty.is_some_and(|ty| inner.holds(cx, Subject::Type(ty), cases))
+        };
+        match self {
+            Self::Each(inner) => cx.as_array(attr).is_some_and(|items| {
+                items.iter().all(|&item| inner.holds(cx, Subject::Attr(item), cases))
+            }),
+            Self::Value(inner) => is_of(inner, cx.as_type(attr)),
+            Self::OfType(inner) => is_of(inner, cx.attr_type(attr)),
+            Self::Enum(name) => cases(name, attr),
+            Self::Plain(kind) => is_attr(cx, attr, *kind),
+            // The others are about types.
+            _ => false,
         }
     }
 }
@@ -320,6 +359,8 @@ fn is_type(cx: &Context, ty: Type, kind: Kind) -> bool {
         Kind::Signed => matches!(data, T::Integer { sign: Sign::Signed, .. }),
         Kind::Unsigned => matches!(data, T::Integer { sign: Sign::Unsigned, .. }),
         Kind::Float => matches!(data, T::Float(_)),
+        Kind::F32 => matches!(data, T::Float(FloatKind::F32)),
+        Kind::F64 => ty == Type::F64,
         Kind::Complex => matches!(data, T::Complex(_)),
         Kind::Tuple => matches!(data, T::Tuple(_)),
         Kind::Function => matches!(data, T::Function { .. }),
@@ -386,7 +427,7 @@ fn is_attr(cx: &Context, attr: Attr, kind: Kind) -> bool {
         Kind::DenseI16 => numbers(cx.int_type(16)),
         Kind::DenseI32 => numbers(Type::I32),
         Kind::DenseI64 => numbers(Type::I64),
-        Kind::DenseF32 => numbers(cx.float_type(crate::float::FloatKind::F32)),
+        Kind::DenseF32 => numbers(cx.float_type(FloatKind::F32)),
         Kind::DenseF64 => numbers(Type::F64),
         Kind::Elements => matches!(
             data,
@@ -394,6 +435,10 @@ fn is_attr(cx: &Context, attr: Attr, kind: Kind) -> bool {
         ),
         Kind::IntElements => dense_of(false),
         Kind::FloatElements => dense_of(true),
+        Kind::StringElements => matches!(data, A::DenseStrings { .. }),
+        Kind::AllPositive | Kind::NoneNegative | Kind::Sorted | Kind::NoRepeats => {
+            has_numbers(cx, attr, kind)
+        }
         Kind::Symbol => matches!(data, A::Symbol { .. }),
         Kind::FlatSymbol => matches!(data, A::Symbol { nested, .. } if nested.is_empty()),
         Kind::TypeAttr => matches!(data, A::Type(_)),
@@ -405,6 +450,23 @@ fn is_attr(cx: &Context, attr: Attr, kind: Kind) -> bool {
         }
         Kind::PowerOfTwo => cx.as_int(attr).is_some_and(|value| value.unsigned().count_ones() == 1),
         _ => false,
+    }
+}
+
+/// Whether the numbers in an attribute are as a word says.
+fn has_numbers(cx: &Context, attr: Attr, kind: Kind) -> bool {
+    let floats = cx.as_floats(attr).map(|numbers| of_numbers(&numbers, kind));
+    let ints = || cx.as_ints(attr).map(|numbers| of_numbers(&numbers, kind));
+    floats.or_else(ints).unwrap_or(false)
+}
+
+fn of_numbers<T: PartialOrd + Default>(numbers: &[T], kind: Kind) -> bool {
+    let zero = T::default();
+    match kind {
+        Kind::AllPositive => numbers.iter().all(|number| *number > zero),
+        Kind::NoneNegative => numbers.iter().all(|number| *number >= zero),
+        Kind::Sorted => numbers.is_sorted(),
+        _ => numbers.windows(2).all(|pair| pair[0] != pair[1]),
     }
 }
 
@@ -487,6 +549,12 @@ impl<'a> ConditionReader<'a> {
             "element" => Ok(Condition::Element(nested(self)?)),
             "each" => Ok(Condition::Each(nested(self)?)),
             "value" => Ok(Condition::Value(nested(self)?)),
+            "of_type" => Ok(Condition::OfType(nested(self)?)),
+            "shape" => self.bracketed(|r| {
+                let sizes = r.word();
+                let size = |text: &str| text.parse().map_err(|_| format!("'{text}' is not a size"));
+                sizes.split('x').map(size).collect::<Result<_, _>>().map(Condition::Shape)
+            }),
             "enum" => self.bracketed(|r| Ok(Condition::Enum(r.word().to_owned()))),
             "interface" => self.bracketed(|r| Ok(Condition::Interface(r.word().to_owned()))),
             "is" => self.bracketed(|r| {
@@ -516,7 +584,7 @@ mod tests {
     use crate::text::{parse_attr, parse_type};
 
     fn holds(condition: &str, on: &str, is_type: bool) -> bool {
-        let cx = Context::new(Vec::new());
+        let cx = Context::new(Vec::new()).with_unregistered(true);
         let subject = if is_type {
             Subject::Type(parse_type(&cx, on).expect("a type"))
         } else {
@@ -549,6 +617,10 @@ mod tests {
         assert!(holds("least_rank(1)", "memref<2x3xi8>", true));
         assert!(!holds("least_rank(1)", "memref<i8>", true));
         assert!(!holds("least_rank(1)", "memref<*xi8>", true));
+        assert!(holds("tuple & each(f32)", "tuple<f32, f32>", true));
+        assert!(!holds("tuple & each(f32)", "tuple<f32, f64>", true));
+        assert!(holds("shape(4x8)", "tensor<4x8xf64>", true));
+        assert!(!holds("shape(4x8)", "tensor<4xf64>", true));
     }
 
     #[test]
@@ -566,6 +638,17 @@ mod tests {
             ("flat_symbol", "@a::@b", false),
             ("i32s", "array<i32: 1>", true),
             ("int_elements", "dense<1.0> : tensor<1xf32>", false),
+            ("of_type(element(f32) & shape(2))", "dense<1.0> : tensor<2xf32>", true),
+            ("of_type(element(f32) & shape(2))", "dense<1.0> : tensor<2xf64>", false),
+            ("of_type(unsigned)", "1 : ui8", true),
+            ("string_elements", "dense<\"a\"> : tensor<2x!t.s>", true),
+            ("all_positive", "array<i8: 1, 0>", false),
+            ("all_positive", "array<f32: 1.0, 0.5>", true),
+            ("none_negative", "array<i64: 1, 0>", true),
+            ("none_negative", "array<f64: -0.5>", false),
+            ("sorted", "array<i16: 1, 1, 2>", true),
+            ("sorted & no_repeats", "array<i16: 1, 1, 2>", false),
+            ("no_repeats", "array<i16: 1, 2, 1>", true),
             ("enum(Small)", "2", true),
             ("enum(Small)", "3", false),
         ] {
@@ -581,6 +664,7 @@ mod tests {
             ("index index", "expected '&', '|' or the end of the condition before 'index'"),
             ("rank(x)", "'x' is not a number"),
             ("vector(1)", "'vector' takes no number"),
+            ("shape(4xa)", "'a' is not a size"),
         ] {
             assert_eq!(Condition::parse(text), Err(error.to_owned()));
         }
