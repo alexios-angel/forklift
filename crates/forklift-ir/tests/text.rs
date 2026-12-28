@@ -93,6 +93,23 @@ fn names_that_a_body_keeps_are_printed() {
 }
 
 #[test]
+fn blocks_keep_the_names_they_are_given() {
+    let cx = context();
+    let text = "\"a.b\"() ({\n  \"a.c\"()[^bb1, ^bb2] : () -> ()\n^bb1:\n  \"a.d\"() : () -> ()\n\
+                ^bb2:\n  \"a.d\"() : () -> ()\n}) : () -> ()";
+    let mut body = read(&cx, text).unwrap();
+    let op = body.first_op(body.entry(body.regions(body.root())[0]).unwrap()).unwrap();
+    let blocks: Vec<_> = body.region_blocks(body.regions(op)[0]).collect();
+    for block in &blocks[1..] {
+        body.set_block_name(*block, Some(cx.str("next")));
+    }
+    let shown = generic(&cx, &body);
+    for part in ["()[^next, ^next_1]", "^next:  // pred: ^bb0", "^next_1:  // pred: ^bb0"] {
+        assert!(shown.contains(part), "{part} in {shown}");
+    }
+}
+
+#[test]
 fn a_value_of_an_operation_in_no_block_is_only_right_outside_a_module() {
     let cx = context();
     let text = "%0 = \"a.b\"() : () -> i1\n\"a.c\"() ({\n  \"a.d\"(%0) : (i1) -> ()\n}) : () -> ()";
@@ -104,6 +121,20 @@ fn a_value_of_an_operation_in_no_block_is_only_right_outside_a_module() {
     assert!(error.message.ends_with("using value defined outside the region"), "{error:?}");
     body.detach(user);
     assert!(verify(&cx, body.op(user)).is_ok(), "neither has a place yet");
+}
+
+#[test]
+fn an_operation_written_alone_names_what_is_outside() {
+    let cx = context();
+    let text = "%0:2 = \"a.b\"() : () -> (i1, i1)\n%1 = \"a.b\"() : () -> i1\n\"a.c\"() ({\n  \
+                %2 = \"a.d\"(%1, %0#1)[^bb2] : (i1, i1) -> i1\n^bb1:\n  \"a.d\"() : () -> ()\n\
+                ^bb2:\n  \"a.d\"() : () -> ()\n}) : () -> ()";
+    let body = read(&cx, text).unwrap();
+    let last = body.last_op(body.entry(body.regions(body.root())[0]).unwrap()).unwrap();
+    let inner = body.first_op(body.entry(body.regions(last)[0]).unwrap()).unwrap();
+    let options = PrintOptions { generic: true, ..PrintOptions::default() };
+    let shown = print_op(&cx, body.op(inner), &options);
+    assert_eq!(shown, "%0 = \"a.d\"(%1, %2#1)[^bb2] : (i1, i1) -> i1\n");
 }
 
 #[test]

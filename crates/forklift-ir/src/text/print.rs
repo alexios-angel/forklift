@@ -919,11 +919,13 @@ impl<'a> Printer<'a> {
     }
     /// Writes `^name`.
     pub fn block_name(&mut self, block: BlockId) {
-        let number = self.body.and_then(|body| self.names.block(body, block));
-        match number {
-            Some(number) => self.show(format_args!("^bb{number}")),
-            None => self.text("INVALIDBLOCK"),
-        }
+        let Some(body) = self.body else { return };
+        // Not all of `self` may be borrowed while the name is, so this writes to `out` itself.
+        let _ = match self.names.block(body, block) {
+            Some((_, Some(name))) => write!(self.out, "^{name}"),
+            Some((number, None)) => write!(self.out, "^bb{number}"),
+            None => write!(self.out, "INVALIDBLOCK"),
+        };
     }
     /// Writes `^name(%a : i32)`: a block to jump to and what it gets.
     pub fn jump(&mut self, block: BlockId, values: &[ValueId]) {
@@ -1087,7 +1089,7 @@ impl<'a> Printer<'a> {
             several => {
                 self.show(format_args!("  // {} preds: ", several.len()));
                 let mut sorted = several.to_vec();
-                sorted.sort_by_key(|&block| self.names.block(body, block));
+                sorted.sort_by_key(|&block| self.names.block(body, block).map(|name| name.0));
                 self.list(sorted, Self::block_name);
             }
         }

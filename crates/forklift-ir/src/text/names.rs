@@ -11,21 +11,26 @@ use super::sanitized;
 use crate::body::{BlockId, Body, OpId, OpRef, RegionId, Source, ValueId};
 use crate::context::Context;
 use crate::data::{Attr, Location};
+use crate::dialect::Trait;
 use crate::ids::Id as _;
 
 /// A value's name, without the `%`.
-#[derive(Clone)]
-pub(super) enum ValueName {
+#[derive(Clone, Copy)]
+pub(super) enum ValueName<'a> {
     Number(u32),
-    Text(Box<str>),
+    Text(&'a str),
 }
 
-/// The names in one body.
+/// The names in one body. Its tables are as long as the body's, but they begin as zeros, which cost
+/// nothing where they aren't used. So one operation of a large body can be written fast.
 #[derive(Default)]
 struct BodyNames {
-    values: Vec<Option<ValueName>>,
-    /// The number of each block in its region.
+    /// 0 for a value without a name of its own, `2 n + 1` for the number n and `2 n + 2` for text n.
+    values: Vec<u32>,
+    texts: Vec<Box<str>>,
+    /// The number of each block in its region, which is its name if it was given none.
     blocks: Vec<u32>,
+    block_texts: FxHashMap<BlockId, Box<str>>,
     /// Numbers for operations without results, which comments about users need.
     ops: FxHashMap<OpId, u32>,
 }
@@ -71,14 +76,22 @@ impl Names {
         while let Some(region) = open.pop() {
             namer.visit(&region, &mut open);
         }
+        namer.name_outside(op);
         namer.names
     }
     fn body(&self, body: &Body) -> Option<&BodyNames> {
         self.bodies.get(&std::ptr::from_ref(body))
     }
     /// The name of a value or, if it is one of several results, of the first of them.
-    pub(super) fn value(&self, body: &Body, value: ValueId) -> Option<&ValueName> {
-        self.body(body)?.values.get(value.row())?.as_ref()
+    pub(super) fn value(&self, body: &Body, value: ValueId) -> Option<ValueName<'_>> {
+        let names = self.body(body)?;
+        let entry = *names.values.get(value.row())?;
+        let number = entry.checked_sub(1)? / 2;
+        let is_text = entry.is_multiple_of(2);
+        Some(match is_text {
+            true => ValueName::Text(&names.texts[number as usize]),
+            false => ValueName::Number(number),
+        })
     }
     /// The result that carries the name, and the number of this one after it.
     pub(super) fn head(&self, body: &Body, value: ValueId) -> (ValueId, Option<usize>) {
@@ -100,8 +113,11 @@ impl Names {
         }
         groups
     }
-    pub(super) fn block(&self, body: &Body, block: BlockId) -> Option<u32> {
-        self.body(body)?.blocks.get(block.row()).copied()
+    /// The number of a block in its region, and the name that it was given.
+    pub(super) fn block(&self, body: &Body, block: BlockId) -> Option<(u32, Option<&str>)> {
+        let names = self.body(body)?;
+        let text = names.block_texts.get(&block).map(|text| &**text);
+        names.blocks.get(block.row()).map(|&number| (number, text))
     }
     pub(super) fn op(&self, body: &Body, op: OpId) -> Option<u32> {
         self.body(body)?.ops.get(&op).copied()
@@ -141,19 +157,57 @@ impl Namer<'_> {
     fn add_body(&mut self, body: &Body) {
         let (values, blocks) = body.table_sizes();
         let names =
-            BodyNames { values: vec![None; values], blocks: vec![0; blocks], ..Default::default() };
+            BodyNames { values: vec![0; values], blocks: vec![0; blocks], ..Default::default() };
         self.names.bodies.insert(body, names);
     }
     fn names(&mut self, body: &Body) -> &mut BodyNames {
         self.names.bodies.get_mut(&std::ptr::from_ref(body)).expect("a body that was added")
     }
     fn name_region(&mut self, body: &Body, region: RegionId) {
+        self.name_blocks(body, body.region_blocks(region));
         for (block, number) in body.region_blocks(region).zip(0..) {
-            self.names(body).blocks[block.row()] = number;
             for index in 0..body.args(block).len() {
                 self.name_arg(body, block, index, number == 0);
             }
             body.block_ops(block).for_each(|op| self.name_op(body, op));
+        }
+    }
+    /// Numbers blocks. One that was given a name keeps it, with a number if another one has it too.
+    fn name_blocks(&mut self, body: &Body, blocks: impl Iterator<Item = BlockId>) {
+        let mut used = FxHashSet::default();
+        for (block, number) in blocks.zip(0..) {
+            self.names(body).blocks[block.row()] = number;
+            let Some(stem) = body.block_name(block).map(|name| self.cx.text(name)) else {
+                continue;
+            };
+            let mut later = (1..).map(|number| format!("{stem}_{number}"));
+            let mut name = stem.to_owned();
+            while !used.insert(name.clone()) {
+                name = later.next().expect("numbers don't end");
+            }
+            self.names(body).block_texts.insert(block, name.into());
+        }
+    }
+    /// Names the values and blocks that an operation uses and that are outside of it. There are some
+    /// if it is written alone.
+    fn name_outside(&mut self, op: OpRef<'_>) {
+        let body = op.body;
+        let is_open = op.def(self.cx).is_none_or(|def| !def.has(Trait::IsolatedFromAbove));
+        let regions = op.regions().iter().filter(|_| is_open);
+        let inside = regions.flat_map(|&region| body.ops_inside(region));
+        for user in std::iter::once(op.id).chain(inside) {
+            body.operands(user).for_each(|value| self.name_if_new(body, value));
+        }
+        match op.successors().first().and_then(|&block| body.region_of(block)) {
+            Some(region) => self.name_blocks(body, body.region_blocks(region)),
+            None => self.name_blocks(body, op.successors().iter().copied()),
+        }
+    }
+    fn name_if_new(&mut self, body: &Body, value: ValueId) {
+        let (head, _) = self.names.head(body, value);
+        if self.names.value(body, head).is_none() {
+            let kept = self.kept(body, value);
+            self.set(body, if kept.is_some() { value } else { head }, kept);
         }
     }
     fn name_arg(&mut self, body: &Body, block: BlockId, index: usize, in_entry: bool) {
@@ -183,7 +237,7 @@ impl Namer<'_> {
             self.set(body, value, from_loc.clone().or(Some(name)));
         }
         let first = body.result(op, 0);
-        if self.names(body).values[first.row()].is_none() {
+        if self.names(body).values[first.row()] == 0 {
             self.set(body, first, from_loc);
         }
     }
@@ -218,14 +272,16 @@ impl Namer<'_> {
         if self.options.names_from_locations { find_name(self.cx, loc) } else { None }
     }
     fn set(&mut self, body: &Body, value: ValueId, name: Option<String>) {
-        let name = match name.filter(|name| !name.is_empty()) {
-            Some(name) => ValueName::Text(self.unique(&name)),
-            None => {
-                self.next.value += 1;
-                ValueName::Number(self.next.value - 1)
-            }
+        let entry = if let Some(name) = name.filter(|name| !name.is_empty()) {
+            let name = self.unique(&name);
+            let texts = &mut self.names(body).texts;
+            texts.push(name);
+            2 * u32::try_from(texts.len()).expect("no more names than values")
+        } else {
+            self.next.value += 1;
+            2 * self.next.value - 1
         };
-        self.names(body).values[value.row()] = Some(name);
+        self.names(body).values[value.row()] = entry;
     }
     fn unique(&mut self, name: &str) -> Box<str> {
         let stem = sanitized(name, "$._-");
