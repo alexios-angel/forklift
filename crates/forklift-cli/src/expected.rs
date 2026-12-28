@@ -5,6 +5,7 @@
 
 use std::sync::LazyLock;
 
+use forklift_filecheck::regex as llvm;
 use forklift_ir::location::Severity;
 use regex::{Captures, Regex};
 
@@ -24,7 +25,7 @@ struct Message {
     /// The line and column of the comment, counted from 1.
     place: (usize, usize),
     text: String,
-    pattern: Option<Regex>,
+    pattern: Option<llvm::Regex>,
     seen: bool,
 }
 
@@ -106,7 +107,7 @@ impl Expected {
         let mut other_kind = None;
         for message in self.messages.iter_mut().filter(|message| message.line == line) {
             let same = match &message.pattern {
-                Some(pattern) => pattern.is_match(text),
+                Some(pattern) => pattern.find(text.as_bytes()).is_some(),
                 None => text.contains(&message.text),
             };
             if same && message.severity == severity {
@@ -145,19 +146,24 @@ impl Expected {
 }
 
 /// Turns text with `{{...}}` parts into a pattern.
-fn pattern(text: &str) -> Result<Regex, String> {
-    let mut pattern = String::new();
+fn pattern(text: &str) -> Result<llvm::Regex, String> {
+    let compile = |pattern: &[u8]| {
+        let regex = llvm::Regex::new(pattern, llvm::Flags::default());
+        regex.map_err(|error| format!("invalid regex: {error}"))
+    };
+    let mut pattern = Vec::new();
     let mut rest = text;
     while let Some((before, after)) = rest.split_once("{{") {
         let Some((inside, after)) = after.split_once("}}") else {
             return Err("found start of regex with no end '}}'".into());
         };
-        pattern += &regex::escape(before);
-        pattern += &format!("({inside})");
+        compile(inside.as_bytes())?;
+        pattern.extend(llvm::escape(before.as_bytes()));
+        pattern.extend(format!("({inside})").bytes());
         rest = after;
     }
-    pattern += &regex::escape(rest);
-    Regex::new(&pattern).map_err(|error| format!("invalid regex: {error}"))
+    pattern.extend(llvm::escape(rest.as_bytes()));
+    compile(&pattern)
 }
 
 #[cfg(test)]

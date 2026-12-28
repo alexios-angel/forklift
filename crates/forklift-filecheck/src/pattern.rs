@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::Request;
 use crate::number::{self, Expr, Format, Problem, Result, Unknown, Variables, variable_name};
-use crate::regex::{Groups, Regex, escape};
+use crate::regex::{Flags, Groups, Regex, escape};
 use crate::text::{At, Piece, find, is_blank};
 
 /// The last group that a back-reference can name.
@@ -127,7 +127,7 @@ impl<'a> Pattern<'a> {
             }
         }
         if pattern.substitutions.is_empty() {
-            pattern.compiled = Regex::new(&pattern.regex, ignore_case).ok();
+            pattern.compiled = Regex::new(&pattern.regex, by_line(ignore_case)).ok();
         }
         Ok(pattern)
     }
@@ -157,7 +157,8 @@ impl<'a> Pattern<'a> {
         let regex = if self.substitutions.is_empty() {
             self.compiled.as_ref()
         } else {
-            filled = Regex::new(&self.fill(variables).map_err(Miss::Invalid)?, self.ignore_case);
+            let pattern = self.fill(variables).map_err(Miss::Invalid)?;
+            filled = Regex::new(&pattern, by_line(self.ignore_case));
             filled.as_ref().ok()
         };
         let groups = regex.and_then(|regex| regex.find(text.bytes)).ok_or(Miss::NotFound)?;
@@ -288,6 +289,10 @@ impl<'a> Substitution<'a> {
     }
 }
 
+fn by_line(ignore_case: bool) -> Flags {
+    Flags { ignore_case, by_line: true }
+}
+
 fn lossy(text: &[u8]) -> String {
     String::from_utf8_lossy(text).into_owned()
 }
@@ -364,7 +369,7 @@ impl<'a> Builder<'_, 'a> {
     }
     /// Adds a regular expression from the file.
     fn add(&mut self, regex: Piece<'a>) -> Result<()> {
-        let compiled = Regex::new(regex.bytes, false)
+        let compiled = Regex::new(regex.bytes, by_line(false))
             .map_err(|error| Problem::new(regex, format!("invalid regex: {error}")))?;
         self.group += compiled.groups();
         self.pattern.regex.extend(regex.bytes);

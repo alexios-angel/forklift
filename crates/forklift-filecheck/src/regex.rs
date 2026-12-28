@@ -19,6 +19,15 @@ const MAX_LENGTH: usize = 1 << 20;
 
 type Result<T> = std::result::Result<T, &'static str>;
 
+/// How a pattern is read.
+#[derive(Clone, Copy, Default)]
+pub struct Flags {
+    /// Whether capital and small letters are the same.
+    pub ignore_case: bool,
+    /// Whether `^` and `$` match at each line, and `.` not at the end of one.
+    pub by_line: bool,
+}
+
 /// A compiled regular expression.
 pub struct Regex {
     node: Node,
@@ -38,6 +47,8 @@ enum Node {
     One(Box<Set>),
     LineStart,
     LineEnd,
+    TextStart,
+    TextEnd,
     WordStart,
     WordEnd,
     Seq(Vec<Node>),
@@ -53,9 +64,12 @@ enum Node {
 }
 
 impl Regex {
-    /// Compiles a pattern. The error is LLVM's message.
-    pub fn new(pattern: &[u8], ignore_case: bool) -> Result<Self> {
-        let mut parser = Parser { rest: pattern, ignore_case, groups: Vec::new(), depth: 0 };
+    /// Compiles a pattern.
+    ///
+    /// # Errors
+    /// LLVM's message about what is wrong with it.
+    pub fn new(pattern: &[u8], flags: Flags) -> Result<Self> {
+        let mut parser = Parser { rest: pattern, flags, groups: Vec::new(), depth: 0 };
         let node = parser.alternatives()?;
         if !parser.rest.is_empty() {
             return Err("parentheses not balanced");
@@ -66,10 +80,12 @@ impl Regex {
         Ok(Self { node, groups: parser.groups.len(), starts })
     }
     /// How many groups the pattern has.
+    #[must_use]
     pub fn groups(&self) -> usize {
         self.groups
     }
     /// Finds the longest of the matches that start first.
+    #[must_use]
     pub fn find(&self, text: &[u8]) -> Option<Groups> {
         let mut from = 0;
         while from <= text.len() {
@@ -97,6 +113,7 @@ impl Regex {
 }
 
 /// Writes a text so that it stands for itself in a pattern.
+#[must_use]
 pub fn escape(text: &[u8]) -> Vec<u8> {
     let mut escaped = Vec::with_capacity(text.len());
     for &byte in text {
@@ -110,7 +127,7 @@ pub fn escape(text: &[u8]) -> Vec<u8> {
 
 struct Parser<'a> {
     rest: &'a [u8],
-    ignore_case: bool,
+    flags: Flags,
     /// The groups so far; those that are still open are empty.
     groups: Vec<Option<Rc<Node>>>,
     depth: usize,
@@ -157,8 +174,10 @@ impl Parser<'_> {
         Ok(match self.next().unwrap_or(0) {
             b'(' => return self.group(),
             b')' => return Err("parentheses not balanced"),
-            b'^' => Node::LineStart,
-            b'$' => Node::LineEnd,
+            b'^' if self.flags.by_line => Node::LineStart,
+            b'^' => Node::TextStart,
+            b'$' if self.flags.by_line => Node::LineEnd,
+            b'$' => Node::TextEnd,
             b'|' => return Err("empty (sub)expression"),
             b'*' | b'+' | b'?' => return Err("repetition-operator operand invalid"),
             b'{' if self.rest.first().is_some_and(u8::is_ascii_digit) => {
@@ -166,7 +185,7 @@ impl Parser<'_> {
             }
             b'.' => {
                 let mut set = Set([true; 256]);
-                set.0[usize::from(b'\n')] = false;
+                set.0[usize::from(b'\n')] = !self.flags.by_line;
                 Node::One(Box::new(set))
             }
             b'[' => return self.brackets(),
@@ -175,7 +194,7 @@ impl Parser<'_> {
         })
     }
     fn byte(&self, byte: u8) -> Node {
-        if self.ignore_case && byte.is_ascii_alphabetic() {
+        if self.flags.ignore_case && byte.is_ascii_alphabetic() {
             let mut set = Set([false; 256]);
             set.add(byte..=byte, true);
             return Node::One(Box::new(set));
@@ -292,7 +311,7 @@ impl Parser<'_> {
         }
         if inverted {
             set.0.iter_mut().for_each(|has| *has = !*has);
-            set.0[usize::from(b'\n')] = false;
+            set.0[usize::from(b'\n')] &= !self.flags.by_line;
         }
         Ok(Node::One(Box::new(set)))
     }
@@ -302,7 +321,7 @@ impl Parser<'_> {
             let end = self.rest.windows(2).position(|two| two == b":]");
             let end = end.ok_or("brackets ([ ]) not balanced")?;
             let class = class(&self.rest[..end]).ok_or("invalid character class")?;
-            (0..=255).filter(class).for_each(|byte| set.add(byte..=byte, self.ignore_case));
+            (0..=255).filter(class).for_each(|byte| set.add(byte..=byte, self.flags.ignore_case));
             self.rest = &self.rest[end + 2..];
             return Ok(());
         }
@@ -318,7 +337,7 @@ impl Parser<'_> {
         if first > last {
             return Err("invalid character range");
         }
-        set.add(first..=last, self.ignore_case);
+        set.add(first..=last, self.flags.ignore_case);
         Ok(())
     }
     /// Reads a byte between brackets, which may be written as `[.x.]` or `[=x=]`.
@@ -400,6 +419,8 @@ impl Node {
             }
             Self::LineStart => out.push_str("(?m:^)"),
             Self::LineEnd => out.push_str("(?m:$)"),
+            Self::TextStart => out.push('^'),
+            Self::TextEnd => out.push('$'),
             Self::WordStart => out.push_str(r"(?-u:\b{start})"),
             Self::WordEnd => out.push_str(r"(?-u:\b{end})"),
             Self::Seq(nodes) => return nodes.iter().try_for_each(|node| node.write(out)),
@@ -440,7 +461,12 @@ impl Matcher<'_> {
                 let fits = |at: &usize| self.text.get(*at).is_some_and(|byte| set.has(*byte));
                 starts.iter().copied().filter(fits).map(|at| at + 1).collect()
             }
-            Node::LineStart | Node::LineEnd | Node::WordStart | Node::WordEnd => {
+            Node::LineStart
+            | Node::LineEnd
+            | Node::TextStart
+            | Node::TextEnd
+            | Node::WordStart
+            | Node::WordEnd => {
                 starts.iter().copied().filter(|at| self.is_border(node, *at)).collect()
             }
             Node::Seq(nodes) => {
@@ -469,6 +495,8 @@ impl Matcher<'_> {
         match node {
             Node::LineStart => matches!(before, None | Some(b'\n')),
             Node::LineEnd => matches!(after, None | Some(b'\n')),
+            Node::TextStart => before.is_none(),
+            Node::TextEnd => after.is_none(),
             Node::WordStart => !word(before) && word(after),
             _ => word(before) && !word(after),
         }
@@ -576,7 +604,8 @@ mod tests {
     use super::*;
 
     fn groups(pattern: &str, text: &str) -> Option<Vec<Option<String>>> {
-        let found = Regex::new(pattern.as_bytes(), false).unwrap().find(text.as_bytes())?;
+        let flags = Flags { by_line: true, ..Flags::default() };
+        let found = Regex::new(pattern.as_bytes(), flags).unwrap().find(text.as_bytes())?;
         Some(found.into_iter().map(|group| group.map(|at| text[at].to_owned())).collect())
     }
     fn whole(pattern: &str, text: &str) -> Option<String> {
@@ -590,6 +619,19 @@ mod tests {
         assert_eq!(whole("[^x]*", "ab\ncd").as_deref(), Some("ab"));
         assert_eq!(whole("^b.*$", "ab\nbc\nd").as_deref(), Some("bc"));
         assert_eq!(whole("a{2,3}", "aaaa").as_deref(), Some("aaa"));
+    }
+
+    #[test]
+    fn lines_mean_nothing_if_not_asked_for() {
+        let find = |pattern: &str| {
+            let regex = Regex::new(pattern.as_bytes(), Flags::default()).unwrap();
+            regex.find(b"ab\ncd").map(|groups| groups[0].clone().unwrap())
+        };
+        assert_eq!(find("b.c"), Some(1..4));
+        assert_eq!(find("[^x]*"), Some(0..5));
+        assert_eq!(find("b$|^c"), None);
+        assert_eq!(find("^a|d$"), Some(0..1));
+        assert_eq!(find("d$"), Some(4..5));
     }
 
     #[test]
@@ -607,7 +649,7 @@ mod tests {
 
     #[test]
     fn refuses_what_llvm_refuses() {
-        let error = |pattern: &str| Regex::new(pattern.as_bytes(), false).err();
+        let error = |pattern: &str| Regex::new(pattern.as_bytes(), Flags::default()).err();
         assert_eq!(error("a**"), Some("repetition-operator operand invalid"));
         assert_eq!(error("(|a)"), Some("empty (sub)expression"));
         assert_eq!(error("a)"), Some("parentheses not balanced"));
@@ -621,8 +663,12 @@ mod tests {
 
     proptest::proptest! {
         #[test]
-        fn never_panics(pattern in "[-ab^$.*+?(){}|\\[\\]\\\\,:=0-3g]{0,16}", text in "[ab\\-1\n]{0,12}") {
-            if let Ok(regex) = Regex::new(pattern.as_bytes(), true) {
+        fn never_panics(
+            pattern in "[-ab^$.*+?(){}|\\[\\]\\\\,:=0-3g]{0,16}",
+            text in "[ab\\-1\n]{0,12}",
+            by_line: bool,
+        ) {
+            if let Ok(regex) = Regex::new(pattern.as_bytes(), Flags { ignore_case: true, by_line }) {
                 let _ = regex.find(text.as_bytes());
             }
         }

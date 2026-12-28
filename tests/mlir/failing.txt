@@ -214,7 +214,6 @@ IR/check-help-output.mlir
 IR/dense-resource-elements-attr.mlir
 IR/diagnostic-handler-filter.mlir
 IR/diagnostic-handler-metadata.mlir
-IR/diagnostic-handler-verify-regex.mlir
 IR/elements-attr-interface.mlir
 IR/enum-attr-roundtrip.mlir
 IR/file-metadata-resources.mlir

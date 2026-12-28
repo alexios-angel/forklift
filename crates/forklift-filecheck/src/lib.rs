@@ -10,7 +10,7 @@ mod directives;
 mod dump;
 mod number;
 mod pattern;
-mod regex;
+pub mod regex;
 mod text;
 
 use check::Checker;
