@@ -2,6 +2,8 @@
 
 use std::process::ExitCode;
 
+use clap::Parser;
+
 mod expected;
 mod filecheck;
 mod lit;
@@ -9,24 +11,40 @@ mod opt;
 mod options;
 mod split_file;
 
-const USAGE: &str = "\
-usage: forklift opt [options] <file>
-       forklift filecheck [options] <check-file>
-       forklift lit [options] <path>...
-       forklift not <command>
-       forklift split-file [options] <file> <folder>";
+/// MLIR's tools in Rust
+#[derive(Parser)]
+#[command(name = "forklift", version)]
+enum Tool {
+    /// Read modules, check them and print them, as `mlir-opt` does
+    Opt(opt::Config),
+    /// Compare a text with the patterns in a file, as `FileCheck` does
+    Filecheck(filecheck::Config),
+    /// Run the commands in test files, as LLVM's `lit` does
+    Lit(lit::Config),
+    /// Run a command, and succeed if it fails
+    Not {
+        /// The command has to crash
+        #[arg(long)]
+        crash: bool,
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
+    },
+    /// Write the parts of a file to files of their own, as `split-file` does
+    SplitFile(split_file::Config),
+}
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
-    let result = match args.next().as_deref() {
-        Some("opt") => opt::run(args).map(|good| if good { 0 } else { 1 }),
-        Some("filecheck") => filecheck::run(args),
-        Some("lit") => lit::run(args),
-        Some("not") => not(args),
-        Some("split-file") => split_file::run(args),
-        Some(other) => Err(format!("forklift: there is no command '{other}'\n{USAGE}")),
-        None => Err(USAGE.to_owned()),
-    };
+    let mut args: Vec<_> = options::words().collect();
+    if args.get(1).is_some_and(|name| name == "filecheck") {
+        args.splice(2..2, filecheck::usual_options());
+    }
+    let result = options::read(args).and_then(|tool| match tool {
+        Tool::Opt(config) => opt::run(&config).map(|good| if good { 0 } else { 1 }),
+        Tool::Filecheck(config) => Ok(filecheck::run(&config)),
+        Tool::Lit(config) => lit::run(&config),
+        Tool::Not { crash, command } => not(crash, &command),
+        Tool::SplitFile(config) => split_file::run(&config),
+    });
     match result {
         Ok(code) => ExitCode::from(code),
         Err(message) => {
@@ -37,12 +55,10 @@ fn main() -> ExitCode {
 }
 
 /// Runs a command and turns its exit code around: it is good if the command fails. A command that
-/// crashes is bad, but good after `--crash`.
-fn not(args: impl Iterator<Item = String>) -> Result<u8, String> {
-    let mut args = args.peekable();
-    let crash = args.next_if(|word| word == "--crash").is_some();
-    let program = args.next().ok_or(USAGE)?;
-    let status = std::process::Command::new(&program).args(args).status();
+/// crashes is bad, but good if it has to crash.
+fn not(crash: bool, command: &[String]) -> Result<u8, String> {
+    let [program, args @ ..] = command else { return Err("not: no command".to_owned()) };
+    let status = std::process::Command::new(program).args(args).status();
     let status = status.map_err(|error| format!("not: {program}: {error}"))?;
     let good = match status.code() {
         Some(code) => code != 0 && !crash,

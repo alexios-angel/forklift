@@ -59,3 +59,13 @@ fn split_file_keeps_the_numbers_of_lines_if_asked() {
     assert_eq!(forklift(&["split-file", "-leading-lines", paths[0], paths[1]], "").0, Some(0));
     assert_eq!(second(), "\n\n\ntwo\n");
 }
+
+#[test]
+fn not_turns_an_ending_around() {
+    let not = |args: &[&str]| forklift(&[&["not"], args].concat(), "").0;
+    assert_eq!(not(&["false"]), Some(0));
+    assert_eq!(not(&["true", "--crash"]), Some(1));
+    assert_eq!(not(&["--crash", "false"]), Some(1));
+    assert_eq!(not(&["--crash", "sh", "-c", "kill -SEGV $$"]), Some(0));
+    assert_eq!(not(&["sh", "-c", "kill -SEGV $$"]), Some(1));
+}

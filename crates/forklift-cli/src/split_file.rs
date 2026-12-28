@@ -6,9 +6,25 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
-use crate::options::Options;
+use clap::Args;
 
 const TOOL: &str = "split-file";
+
+/// The options of the tool.
+#[derive(Args)]
+pub struct Config {
+    /// Put empty lines before a part, so that its lines keep their numbers
+    #[arg(long)]
+    leading_lines: bool,
+    /// Don't put them there, as is usual
+    #[arg(long, overrides_with = "leading_lines")]
+    no_leading_lines: bool,
+    /// The file with the parts
+    #[arg(value_name = "FILE")]
+    input: String,
+    /// Where to write them
+    folder: String,
+}
 
 struct Part<'a> {
     lines: Vec<&'a str>,
@@ -17,24 +33,11 @@ struct Part<'a> {
 }
 
 /// Runs the tool. The result is its exit code.
-pub fn run(args: impl IntoIterator<Item = String>) -> Result<u8, String> {
-    let mut paths = Vec::new();
-    let mut leading = false;
-    let mut options = Options::new(TOOL, args);
-    while let Some(given) = options.next() {
-        match given.name.as_str() {
-            "" => paths.extend(given.value),
-            "leading-lines" => leading = options.flag(&given)?,
-            "no-leading-lines" => leading = !options.flag(&given)?,
-            _ => return Err(options.unknown(&given)),
-        }
-    }
-    let [input, folder] = &paths[..] else {
-        return Err(format!("usage: {TOOL} [-leading-lines] <file> <folder>"));
-    };
+pub fn run(config: &Config) -> Result<u8, String> {
+    let Config { input, folder, .. } = config;
     let text = std::fs::read_to_string(input).map_err(|error| failed(input, &error))?;
     for (name, part) in split(input, &text)? {
-        let empty = if leading { part.leading } else { 0 };
+        let empty = if config.leading_lines { part.leading } else { 0 };
         write(&Path::new(folder).join(name), &("\n".repeat(empty) + &part.lines.concat()))
             .map_err(|error| failed(name, &error))?;
     }

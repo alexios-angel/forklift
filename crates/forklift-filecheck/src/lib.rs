@@ -22,7 +22,6 @@ use text::{Piece, Texts};
 
 /// What to check, and how.
 #[derive(Default)]
-#[expect(clippy::struct_excessive_bools, reason = "each is an option of the tool")]
 pub struct Request {
     /// The words that begin a directive; `CHECK` if there are none.
     pub check_prefixes: Vec<String>,

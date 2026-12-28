@@ -3,6 +3,7 @@
 use std::io::{Read as _, Write as _};
 use std::ops::Range;
 
+use clap::{Args, ValueEnum};
 use forklift_all::dialects;
 use forklift_ir::Context;
 use forklift_ir::body::{Body, OpRef};
@@ -11,122 +12,128 @@ use forklift_ir::text::{PrintOptions, bytes_to_text, parse, parse_file, print_op
 use forklift_ir::verify::verify;
 
 use crate::expected::Expected;
-use crate::options::{Given, Options};
+use crate::options::number;
 
 const TOOL: &str = "mlir-opt";
 const SPLIT_MARKER: &str = "// -----";
 
-#[derive(Default)]
-struct Config {
+/// The options of the tool.
+#[derive(Args)]
+pub struct Config {
+    /// The file to read; standard input if it is `-` or left out
+    #[arg(value_name = "FILE")]
     input: Option<String>,
+    /// The file to write, instead of standard output
+    #[arg(short, value_name = "FILE")]
     output: Option<String>,
+    /// Take the input apart at such lines, and treat each part as a file of its own
+    #[arg(long = "split-input-file", value_name = "LINE", num_args = 0..=1, require_equals = true)]
+    #[arg(default_missing_value = SPLIT_MARKER)]
     split: Option<String>,
+    /// The line to write between the parts of the output
+    #[arg(long = "output-split-marker", value_name = "LINE")]
     output_marker: Option<String>,
-    verify_diagnostics: Option<bool>,
+    /// Compare the messages with those that comments in the input expect
+    #[arg(long, value_name = "WHICH", num_args = 0..=1, require_equals = true)]
+    #[arg(default_missing_value = "all")]
+    verify_diagnostics: Option<Expect>,
+    /// Let operations, types and attributes of unknown dialects in
+    #[arg(long = "allow-unregistered-dialect")]
     allow_unregistered: bool,
+    /// Don't put a module around the input; it has to be one operation
+    #[arg(long = "no-implicit-module")]
     explicit_module: bool,
+    /// Print the module, read it again, and check that it is still the same
+    #[arg(long)]
     verify_roundtrip: bool,
+    /// Don't check the module after it is read
+    #[arg(long = "mlir-very-unsafe-disable-verifier-on-parsing")]
     skip_verify_on_parsing: bool,
+    /// Print the names of all dialects, and do nothing else
+    #[arg(long)]
     show_dialects: bool,
-    hide_ops_in_errors: bool,
-    print: PrintOptions,
+    /// Show the operation that a message is about
+    #[arg(long = "mlir-print-op-on-diagnostic", default_value = "true")]
+    ops_in_errors: bool,
+    /// Use one thread. The output is the same with any number of them
+    #[arg(long = "mlir-disable-threading")]
+    _one_thread: bool,
+    /// Check the module after each pass
+    #[arg(long = "verify-each", default_value = "true")]
+    _verify_each: bool,
+    #[command(flatten)]
+    print: Print,
 }
 
-fn read_options(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
-    let mut config = Config::default();
-    let mut options = Options::new(TOOL, args);
-    while let Some(given) = options.next() {
-        if !read_print_option(&mut config.print, &mut options, &given)? {
-            read_option(&mut config, &mut options, given)?;
-        }
-    }
-    Ok(config)
+/// Which messages `--verify-diagnostics` is about.
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Expect {
+    /// Every message has to be expected
+    All,
+    /// Others may come too
+    OnlyExpected,
 }
 
-/// Reads an option about printing. The result says whether it was one.
-fn read_print_option(
-    print: &mut PrintOptions,
-    options: &mut Options,
-    given: &Given,
-) -> Result<bool, String> {
-    let flag = match given.name.as_str() {
-        "mlir-print-op-generic" => &mut print.generic,
-        "mlir-print-debuginfo" => &mut print.locations,
-        "mlir-pretty-debuginfo" => &mut print.pretty_locations,
-        "mlir-print-local-scope" => &mut print.local_scope,
-        "mlir-print-skip-regions" => &mut print.skip_regions,
-        "mlir-print-value-users" => &mut print.value_users,
-        "mlir-print-unique-ssa-ids" => &mut print.unique_ids,
-        "mlir-use-nameloc-as-prefix" => &mut print.names_from_locations,
-        "mlir-print-assume-verified" => &mut print.assume_verified,
-        "mlir-elide-elementsattrs-if-larger" => {
-            print.elide_elements_over = Some(options.number(given)?);
-            return Ok(true);
-        }
-        "mlir-print-elementsattrs-with-hex-if-larger" => {
-            let limit: i64 = options.number(given)?;
-            print.hex_elements_over = usize::try_from(limit).ok();
-            return Ok(true);
-        }
-        _ => return Ok(false),
-    };
-    *flag = options.flag(given)?;
-    Ok(true)
+/// How to print.
+#[derive(Args)]
+struct Print {
+    /// Print every operation in the generic form, `"name"(...)`
+    #[arg(long = "mlir-print-op-generic")]
+    generic: bool,
+    /// Print where things came from
+    #[arg(long = "mlir-print-debuginfo")]
+    locations: bool,
+    /// Print where things came from in a form for people, which can't be read again
+    #[arg(long = "mlir-pretty-debuginfo")]
+    pretty_locations: bool,
+    /// Print all attributes and types in place, without short names for them
+    #[arg(long = "mlir-print-local-scope")]
+    local_scope: bool,
+    /// Print `{...}` for each region
+    #[arg(long = "mlir-print-skip-regions")]
+    skip_regions: bool,
+    /// Add comments that tell who uses each value
+    #[arg(long = "mlir-print-value-users")]
+    value_users: bool,
+    /// Use each number for one value only in the whole module
+    #[arg(long = "mlir-print-unique-ssa-ids")]
+    unique_ids: bool,
+    /// Name values after their locations
+    #[arg(long = "mlir-use-nameloc-as-prefix")]
+    names_from_locations: bool,
+    /// Print the dialects' own syntax without a check first
+    #[arg(long = "mlir-print-assume-verified")]
+    assume_verified: bool,
+    /// Leave out the numbers of `dense` attributes with more elements than this
+    #[arg(long = "mlir-elide-elementsattrs-if-larger", value_name = "N")]
+    #[arg(value_parser = number::<usize>)]
+    elide_elements_over: Option<usize>,
+    /// Print `dense` attributes with more elements than this in hexadecimal; -1 for none
+    #[arg(long = "mlir-print-elementsattrs-with-hex-if-larger", value_name = "N")]
+    #[arg(default_value = "100", value_parser = number::<i64>)]
+    hex_elements_over: i64,
 }
 
-fn read_option(config: &mut Config, options: &mut Options, given: Given) -> Result<(), String> {
-    let flag = match given.name.as_str() {
-        "" if config.input.is_some() => {
-            return Err(format!("{TOOL}: Too many positional arguments specified!"));
+impl Print {
+    fn options(&self) -> PrintOptions {
+        PrintOptions {
+            generic: self.generic,
+            locations: self.locations,
+            pretty_locations: self.pretty_locations,
+            local_scope: self.local_scope,
+            skip_regions: self.skip_regions,
+            value_users: self.value_users,
+            unique_ids: self.unique_ids,
+            names_from_locations: self.names_from_locations,
+            assume_verified: self.assume_verified,
+            elide_elements_over: self.elide_elements_over,
+            hex_elements_over: usize::try_from(self.hex_elements_over).ok(),
         }
-        "" => {
-            config.input = given.value;
-            return Ok(());
-        }
-        "o" => return options.value(&given).map(|path| config.output = Some(path)),
-        "output-split-marker" => {
-            return options.value(&given).map(|marker| config.output_marker = Some(marker));
-        }
-        "split-input-file" => {
-            let marker = given.value.filter(|marker| !marker.is_empty());
-            config.split = Some(marker.unwrap_or_else(|| SPLIT_MARKER.into()));
-            return Ok(());
-        }
-        "verify-diagnostics" => {
-            config.verify_diagnostics = Some(only_expected(&given)?);
-            return Ok(());
-        }
-        "allow-unregistered-dialect" => &mut config.allow_unregistered,
-        "no-implicit-module" => &mut config.explicit_module,
-        "verify-roundtrip" => &mut config.verify_roundtrip,
-        "mlir-very-unsafe-disable-verifier-on-parsing" => &mut config.skip_verify_on_parsing,
-        "show-dialects" => &mut config.show_dialects,
-        "mlir-print-op-on-diagnostic" => {
-            config.hide_ops_in_errors = !options.flag(&given)?;
-            return Ok(());
-        }
-        // The output doesn't depend on the number of threads, and there are no passes yet.
-        "mlir-disable-threading" | "verify-each" => return options.flag(&given).map(drop),
-        _ => return Err(options.unknown(&given)),
-    };
-    *flag = options.flag(&given)?;
-    Ok(())
-}
-
-/// Reads whether `-verify-diagnostics` lets messages through that aren't expected.
-fn only_expected(given: &Given) -> Result<bool, String> {
-    match given.value.as_deref() {
-        None | Some("" | "all") => Ok(false),
-        Some("only-expected") => Ok(true),
-        Some(value) => Err(format!(
-            "{TOOL}: for the --verify-diagnostics option: Cannot find option named '{value}'!"
-        )),
     }
 }
 
 /// Runs the tool. The result says whether all went well.
-pub fn run(args: impl IntoIterator<Item = String>) -> Result<bool, String> {
-    let config = read_options(args)?;
+pub fn run(config: &Config) -> Result<bool, String> {
     if config.show_dialects {
         let cx = Context::new(dialects());
         let mut names: Vec<_> = cx.dialects().iter().map(|d| d.name.as_str()).collect();
@@ -137,9 +144,10 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<bool, String> {
     let name = config.input.as_deref().unwrap_or("-");
     let bytes = read_input(name)?;
     let file = Tool {
-        config: &config,
+        config,
         name: if name == "-" { "<stdin>" } else { name },
         text: bytes_to_text(&bytes),
+        print: config.print.options(),
     };
     let (output, good) = file.run();
     let failed = |error| format!("{TOOL}: can't write the output: {error}");
@@ -171,18 +179,20 @@ struct Tool<'a> {
     config: &'a Config,
     name: &'a str,
     text: String,
+    print: PrintOptions,
 }
 
 impl Tool<'_> {
     fn run(&self) -> (Vec<u8>, bool) {
-        let mut expected = self.config.verify_diagnostics.map(|only_expected| {
+        let mut expected = self.config.verify_diagnostics.map(|which| {
             let mut expected = Expected::new(self.name, &self.text);
-            expected.only_expected = only_expected;
+            expected.only_expected = which == Expect::OnlyExpected;
             expected
         });
         let mut output = String::new();
         let mut good = true;
         let parts = match &self.config.split {
+            Some(marker) if marker.is_empty() => split(&self.text, SPLIT_MARKER, |_| {}),
             Some(marker) => split(&self.text, marker, |at| self.near_miss(at)),
             None => std::iter::once(0..self.text.len()).collect(),
         };
@@ -204,10 +214,10 @@ impl Tool<'_> {
     }
     /// Does all there is to do for one module of the file.
     fn part(&self, at: Range<usize>, out: &mut String, expected: Option<&mut Expected>) -> bool {
-        let show_ops = expected.is_none() && !self.config.hide_ops_in_errors;
+        let show_ops = expected.is_none() && self.config.ops_in_errors;
         let cx = Context::new(dialects())
             .with_unregistered(self.config.allow_unregistered)
-            .with_ops_in_errors(show_ops, self.config.print.clone());
+            .with_ops_in_errors(show_ops, self.print.clone());
         match self.module(&cx, at) {
             Ok(text) => {
                 *out += &text;
@@ -245,7 +255,7 @@ impl Tool<'_> {
         if config.verify_roundtrip {
             roundtrip(cx, root)?;
         }
-        Ok(print_op(cx, root, &config.print) + "\n")
+        Ok(print_op(cx, root, &self.print) + "\n")
     }
 }
 

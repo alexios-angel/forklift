@@ -3,65 +3,168 @@
 use std::fmt::Display;
 use std::io::{Read as _, Write as _};
 
+use clap::Args;
 use forklift_filecheck::{Ending, Filter, Output, Request, When};
 
-use crate::options::{Given, Options};
+use crate::options::{self, number, one_of};
 
 const TOOL: &str = "FileCheck";
 /// What the tool returns if it can't check anything.
 const INVALID: u8 = 2;
 
-struct Config {
-    request: Request,
+/// The options of the tool.
+#[derive(Args)]
+pub struct Config {
+    /// The file with the patterns
     check_file: Option<String>,
-    input: Option<String>,
+    /// The file to check; standard input if it is `-` or left out
+    #[arg(long, value_name = "FILE", default_value = "-")]
+    input_file: String,
+    /// The words that begin a pattern, instead of CHECK
+    #[arg(long, value_name = "WORDS", visible_alias = "check-prefixes", value_delimiter = ',')]
+    check_prefix: Vec<String>,
+    /// The words that begin a comment, instead of COM and RUN
+    #[arg(long, value_name = "WORDS", value_delimiter = ',')]
+    comment_prefixes: Vec<String>,
+    /// Let some of those words be missing from the file with the patterns
+    #[arg(long)]
+    allow_unused_prefixes: bool,
+    /// A variable that patterns can use; `#NAME` for one that is a number
+    #[arg(short = 'D', value_name = "NAME=VALUE")]
+    defines: Vec<String>,
+    /// Forget variables without a `$` at each label
+    #[arg(long)]
+    enable_var_scope: bool,
+    /// A pattern that may not stand anywhere between the matches
+    #[arg(long, value_name = "PATTERN")]
+    implicit_check_not: Vec<String>,
+    /// Let patterns with `-DAG` match the same text
+    #[arg(long)]
+    allow_deprecated_dag_overlap: bool,
+    /// Let the input be empty
+    #[arg(long)]
     allow_empty: bool,
+    /// Don't tell capital and small letters apart
+    #[arg(long)]
+    ignore_case: bool,
+    /// A pattern has to match a whole line
+    #[arg(long)]
+    match_full_lines: bool,
+    /// Blanks have to be the same
+    #[arg(long)]
+    strict_whitespace: bool,
+    /// When to show the input; `help` explains what is shown
+    #[arg(long, value_name = "WHEN", value_parser = one_of(&DUMPS))]
+    dump_input: Vec<Dump>,
+    /// Which lines of the input to show
+    #[arg(long, value_name = "WHICH", value_parser = one_of(&FILTERS))]
+    dump_input_filter: Vec<Filter>,
+    /// How many lines to show around those [default: 5]
+    #[arg(long, value_name = "N", value_parser = number::<usize>)]
+    dump_input_context: Vec<usize>,
+    /// The least width of the labels before the lines
+    #[arg(long, value_name = "N", default_value = "0", value_parser = number::<usize>)]
+    dump_input_label_width: usize,
+    /// Use colours
+    #[arg(long)]
     color: bool,
-    explain_dump: bool,
-    dump: Option<When>,
-    context: Option<usize>,
+    /// Tell what was found
+    #[arg(short)]
+    verbose: bool,
+    /// Tell everything
+    #[arg(long = "vv")]
+    very_verbose: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Dump {
+    When(When),
+    Explain,
+}
+
+const DUMPS: [(&str, Dump); 4] = [
+    ("never", Dump::When(When::Never)),
+    ("fail", Dump::When(When::Fail)),
+    ("always", Dump::When(When::Always)),
+    ("help", Dump::Explain),
+];
+
+const FILTERS: [(&str, Filter); 4] = [
+    ("error", Filter::Error),
+    ("annotation", Filter::Annotation),
+    ("annotation-full", Filter::AnnotationFull),
+    ("all", Filter::All),
+];
+
+/// The options that the environment gives.
+pub fn usual_options() -> Vec<String> {
+    split_words(&std::env::var("FILECHECK_OPTS").unwrap_or_default())
 }
 
 /// Runs the tool. The result is its exit code.
-pub fn run(args: impl IntoIterator<Item = String>) -> Result<u8, String> {
-    let args: Vec<_> = args.into_iter().collect();
-    let more = std::env::var("FILECHECK_OPTS").unwrap_or_default();
-    let config = read_options(split_words(&more).into_iter().chain(args.iter().cloned()))?;
-    if config.explain_dump {
-        print!("{}", explanation(config.color));
-        return Ok(0);
-    }
-    let Some(check_file) = &config.check_file else {
-        return invalid("<check-file> not specified");
+pub fn run(config: &Config) -> u8 {
+    // The strongest of several values counts.
+    let dump = match config.dump_input.iter().max() {
+        Some(Dump::Explain) => {
+            print!("{}", explanation(config.color));
+            return 0;
+        }
+        Some(Dump::When(when)) => *when,
+        None => When::default(),
     };
-    for define in &config.request.defines {
+    let Some(path) = &config.check_file else { return invalid("<check-file> not specified") };
+    for define in &config.defines {
         let missing = match define.find('=') {
+            _ if define.is_empty() => {
+                eprintln!("{TOOL}: for the -D option: requires a value!");
+                return 1;
+            }
             None => "equal sign",
             Some(0) => "variable name",
             Some(_) => continue,
         };
         return invalid(format!("Missing {missing} in command-line definition '-D{define}'"));
     }
-    match read(check_file) {
-        Ok(check) => Ok(config.check((name(check_file), &check), &args)),
-        Err(error) => invalid(format!("Could not open check file '{check_file}': {error}")),
+    match read(path) {
+        Ok(check) => config.check((name(path), &check), dump),
+        Err(error) => invalid(format!("Could not open check file '{path}': {error}")),
     }
 }
 
 impl Config {
-    fn check(&self, check_file: (&str, &[u8]), args: &[String]) -> u8 {
-        let path = self.input.as_deref().unwrap_or("-");
+    fn request(&self, dump: When) -> Request {
+        Request {
+            check_prefixes: self.check_prefix.clone(),
+            comment_prefixes: self.comment_prefixes.clone(),
+            implicit_check_not: self.implicit_check_not.clone(),
+            defines: self.defines.clone(),
+            allow_unused_prefixes: self.allow_unused_prefixes,
+            strict_whitespace: self.strict_whitespace,
+            ignore_case: self.ignore_case,
+            match_full_lines: self.match_full_lines,
+            enable_var_scope: self.enable_var_scope,
+            allow_dag_overlap: self.allow_deprecated_dag_overlap,
+            verbose: self.verbose || self.very_verbose,
+            very_verbose: self.very_verbose,
+            dump,
+            filter: self.dump_input_filter.iter().max().copied(),
+            context: self.dump_input_context.iter().max().copied().unwrap_or(5),
+            label_width: self.dump_input_label_width,
+        }
+    }
+    fn check(&self, check_file: (&str, &[u8]), dump: When) -> u8 {
+        let path = &self.input_file;
         let name = name(path);
         let input = || match read(path) {
             Err(error) => Err(format!("Could not open input file '{name}': {error}\n")),
             Ok(text) if text.is_empty() && !self.allow_empty => Err(format!(
                 "FileCheck error: '{name}' is empty.\nFileCheck command line:  {TOOL} {}\n",
-                args.join(" ")
+                options::words().skip(2).collect::<Vec<_>>().join(" ")
             )),
             Ok(text) => Ok(text),
         };
         let mut out = Output { color: self.color, ..Output::default() };
-        let ending = self.request.run(check_file, name, input, &mut out);
+        let ending = self.request(dump).run(check_file, name, input, &mut out);
         // Nothing can be told if stderr is closed.
         let _ = std::io::stderr().write_all(&out.bytes);
         match ending {
@@ -72,9 +175,9 @@ impl Config {
     }
 }
 
-fn invalid(message: impl Display) -> Result<u8, String> {
+fn invalid(message: impl Display) -> u8 {
     eprintln!("{message}");
-    Ok(INVALID)
+    INVALID
 }
 
 fn name(path: &str) -> &str {
@@ -113,100 +216,6 @@ fn split_words(text: &str) -> Vec<String> {
     }
     words.extend(word);
     words
-}
-
-fn read_options(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
-    let mut config = Config {
-        request: Request::default(),
-        check_file: None,
-        input: None,
-        allow_empty: false,
-        color: false,
-        explain_dump: false,
-        dump: None,
-        context: None,
-    };
-    let mut options = Options::new(TOOL, args).with_joined("D");
-    while let Some(given) = options.next() {
-        if let Some(flag) = flag(&mut config, &given.name) {
-            *flag = options.flag(&given)?;
-        } else {
-            read_value(&mut config, &mut options, given)?;
-        }
-    }
-    let request = &mut config.request;
-    request.verbose |= request.very_verbose;
-    request.dump = config.dump.unwrap_or_default();
-    request.context = config.context.unwrap_or(5);
-    Ok(config)
-}
-
-fn flag<'c>(config: &'c mut Config, name: &str) -> Option<&'c mut bool> {
-    let request = &mut config.request;
-    Some(match name {
-        "allow-deprecated-dag-overlap" => &mut request.allow_dag_overlap,
-        "allow-empty" => &mut config.allow_empty,
-        "allow-unused-prefixes" => &mut request.allow_unused_prefixes,
-        "color" => &mut config.color,
-        "enable-var-scope" => &mut request.enable_var_scope,
-        "ignore-case" => &mut request.ignore_case,
-        "match-full-lines" => &mut request.match_full_lines,
-        "strict-whitespace" => &mut request.strict_whitespace,
-        "v" => &mut request.verbose,
-        "vv" => &mut request.very_verbose,
-        _ => return None,
-    })
-}
-
-fn read_value(config: &mut Config, options: &mut Options, given: Given) -> Result<(), String> {
-    let request = &mut config.request;
-    let list = |value: String| value.split(',').map(str::to_owned).collect::<Vec<_>>();
-    match given.name.as_str() {
-        "" if config.check_file.is_some() => {
-            return Err(format!("{TOOL}: Too many positional arguments specified!"));
-        }
-        "" => config.check_file = given.value,
-        "check-prefix" | "check-prefixes" => {
-            request.check_prefixes.extend(list(options.value(&given)?));
-        }
-        "comment-prefixes" => request.comment_prefixes.extend(list(options.value(&given)?)),
-        "D" => request.defines.push(options.value(&given)?),
-        "dump-input" => {
-            let value = options.value(&given)?;
-            if value == "help" {
-                config.explain_dump = true;
-                return Ok(());
-            }
-            let all = [("never", When::Never), ("fail", When::Fail), ("always", When::Always)];
-            config.dump = config.dump.max(Some(choice(&given, &value, &all)?));
-        }
-        "dump-input-context" => {
-            config.context = config.context.max(Some(options.number(&given)?));
-        }
-        "dump-input-filter" => {
-            let all = [
-                ("error", Filter::Error),
-                ("annotation", Filter::Annotation),
-                ("annotation-full", Filter::AnnotationFull),
-                ("all", Filter::All),
-            ];
-            let filter = choice(&given, &options.value(&given)?, &all)?;
-            request.filter = request.filter.max(Some(filter));
-        }
-        "dump-input-label-width" => request.label_width = options.number(&given)?,
-        "implicit-check-not" => request.implicit_check_not.push(options.value(&given)?),
-        "input-file" => config.input = Some(options.value(&given)?),
-        _ => return Err(options.unknown(&given)),
-    }
-    Ok(())
-}
-
-fn choice<T: Copy>(given: &Given, value: &str, all: &[(&str, T)]) -> Result<T, String> {
-    let found = all.iter().find(|(name, _)| *name == value).map(|(_, choice)| *choice);
-    let name = &given.name;
-    let missing =
-        || format!("{TOOL}: for the --{name} option: Cannot find option named '{value}'!");
-    found.ok_or_else(missing)
 }
 
 /// The answer to `-dump-input=help`, where names in angle brackets stand for the codes of a terminal.

@@ -12,6 +12,7 @@ name = "forklift"
 path = "src/main.rs"
 
 [dependencies]
+clap.workspace = true
 forklift-all.workspace = true
 forklift-filecheck.workspace = true
 forklift-ir.workspace = true

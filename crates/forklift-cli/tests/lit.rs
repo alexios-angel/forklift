@@ -49,7 +49,7 @@ impl Drop for Folder {
 
 fn lit(folder: &Path, options: &[&str]) -> (Option<i32>, Vec<String>) {
     let output = Command::new(env!("CARGO_BIN_EXE_forklift"))
-        .args(["lit", "-timeout=1"])
+        .args(["lit", "--timeout=1"])
         .args(options)
         .current_dir(folder)
         .output()

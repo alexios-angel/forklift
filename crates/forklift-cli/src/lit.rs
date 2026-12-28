@@ -2,49 +2,67 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use clap::Args;
 use forklift_lit::{Ending, Report, Tools};
 
-use crate::options::{Given, Options};
+use crate::options::TOOLS;
 
 const TOOL: &str = "forklift lit";
-/// The tools of LLVM that tests call, and the commands of ours that stand for them.
-const TOOLS: [(&str, &str); 3] =
-    [("mlir-opt", "opt"), ("FileCheck", "filecheck"), ("split-file", "split-file")];
 
-const USAGE: &str = "\
-usage: forklift lit [options] <path>...
-  -a                    show all tests, not only those that fail
-  -v                    show what the commands of a failed test printed
-  -j N                  run N tests at a time
-  --timeout N           stop a test after N seconds
-  --work FOLDER         keep the temporary files in this folder
-  --tool NAME=COMMAND   what to run for a tool
-  --failing FILE        a list of tests that are known to fail
-  --table               only count, for each path";
-
-struct Config {
+/// The options of the tool.
+#[derive(Args)]
+pub struct Config {
+    /// Tests, or folders with tests
+    #[arg(required = true, value_name = "PATH")]
     paths: Vec<PathBuf>,
-    tools: Tools,
-    threads: usize,
-    /// The folder for temporary files. Without one they are removed at the end.
-    work: Option<PathBuf>,
+    /// Show all tests, not only those that fail
+    #[arg(short = 'a')]
     show_all: bool,
+    /// Show what the commands of a failed test printed
+    #[arg(short = 'v')]
     show_logs: bool,
+    /// Run this many tests at a time [default: one for each processor]
+    #[arg(short = 'j', value_name = "N")]
+    threads: Option<usize>,
+    /// Stop a test after this many seconds
+    #[arg(long, value_name = "N", default_value_t = 60)]
+    timeout: u64,
+    /// Keep the temporary files in this folder
+    #[arg(long, value_name = "FOLDER")]
+    work: Option<PathBuf>,
+    /// What to run for a tool that tests call
+    #[arg(long = "tool", value_name = "NAME=COMMAND", value_parser = tool)]
+    tools: Vec<(String, Vec<String>)>,
+    /// A file with the names of tests that are known to fail
+    #[arg(long, value_name = "FILE")]
+    failing: Option<PathBuf>,
+    /// Only count, for each path
+    #[arg(long)]
     table: bool,
-    /// The tests that are known to fail.
-    failing: Option<BTreeSet<String>>,
+}
+
+/// Reads an option such as `--tool mlir-opt=forklift opt`.
+fn tool(text: &str) -> Result<(String, Vec<String>), &'static str> {
+    let (name, command) = text.split_once('=').ok_or("there is no `=`")?;
+    Ok((name.to_owned(), command.split_whitespace().map(str::to_owned).collect()))
 }
 
 /// Runs the tool. The result is its exit code.
-pub fn run(args: impl IntoIterator<Item = String>) -> Result<u8, String> {
-    let config = read_options(args)?;
+pub fn run(config: &Config) -> Result<u8, String> {
+    let failed = |path: &Path, error| format!("{TOOL}: {}: {error}", path.display());
+    let known = match &config.failing {
+        Some(path) => std::fs::read_to_string(path).map_err(|error| failed(path, error))?,
+        None => String::new(),
+    };
+    let known: BTreeSet<&str> = known.lines().collect();
     let own = std::env::temp_dir().join(format!("forklift-lit-{}", std::process::id()));
-    let work = config.work.clone().unwrap_or(own);
+    let work = config.work.as_ref().unwrap_or(&own);
+    let work = std::path::absolute(work).map_err(|error| failed(work, error))?;
     let seen = |report: &Report| {
-        let bad = report.ending.is_bad() && !config.table && !config.expects(report);
+        let bad = report.ending.is_bad() && !config.table && !known.contains(&*report.name);
         if !bad && !config.show_all {
             return;
         }
@@ -55,73 +73,45 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<u8, String> {
         // Nothing can be told if stdout is closed.
         let _ = std::io::stdout().write_all(text.as_bytes());
     };
-    let reports = forklift_lit::run(&config.paths, &config.tools, &work, config.threads, seen);
+    let threads =
+        config.threads.or_else(|| std::thread::available_parallelism().ok().map(usize::from));
+    let threads = threads.unwrap_or(1);
+    let reports = forklift_lit::run(&config.paths, &config.tools()?, &work, threads, seen);
     if config.work.is_none() && work.exists() {
-        std::fs::remove_dir_all(&work)
-            .map_err(|error| format!("{TOOL}: {}: {error}", work.display()))?;
+        std::fs::remove_dir_all(&work).map_err(|error| failed(&work, error))?;
     }
     let reports = reports?;
     if config.table {
         print!("{}", table(&config.paths, &reports));
         return Ok(u8::from(reports.iter().any(|report| report.ending.is_bad())));
     }
-    Ok(u8::from(!config.summary(&reports)))
+    Ok(u8::from(!summary(&reports, &known)))
 }
 
 impl Config {
-    /// Whether a test is in the list of those that fail.
-    fn expects(&self, report: &Report) -> bool {
-        self.failing.as_ref().is_some_and(|failing| failing.contains(&report.name))
+    fn tools(&self) -> Result<Tools, String> {
+        let program = std::env::current_exe().map_err(|error| format!("{TOOL}: {error}"))?;
+        let own = |command: &str| vec![program.display().to_string(), command.to_owned()];
+        let ours = TOOLS.map(|(name, command)| (name.to_owned(), own(command)));
+        let commands = ours.into_iter().chain(self.tools.iter().cloned()).collect();
+        Ok(Tools { commands, timeout: Duration::from_secs(self.timeout) })
     }
-    /// Tells how many tests ended in which way, and whether all is as expected.
-    fn summary(&self, reports: &[Report]) -> bool {
-        let mut counts: BTreeMap<Ending, usize> = BTreeMap::new();
-        reports.iter().for_each(|report| *counts.entry(report.ending).or_default() += 1);
-        let words: Vec<_> =
-            counts.iter().map(|(ending, count)| format!("{count} {}", ending.name())).collect();
-        println!("{}", words.join(", "));
-        let mended: Vec<_> = reports
-            .iter()
-            .filter(|report| !report.ending.is_bad() && self.expects(report))
-            .map(|report| report.name.as_str())
-            .collect();
-        if !mended.is_empty() {
-            println!("listed as failing, but they don't fail:\n{}", mended.join("\n"));
-        }
-        let new = reports.iter().any(|report| report.ending.is_bad() && !self.expects(report));
-        !new && mended.is_empty()
+}
+
+/// Tells how many tests ended in which way, and whether all is as expected.
+fn summary(reports: &[Report], known: &BTreeSet<&str>) -> bool {
+    let is_known = |report: &&Report| known.contains(&*report.name);
+    let mut counts: BTreeMap<Ending, usize> = BTreeMap::new();
+    reports.iter().for_each(|report| *counts.entry(report.ending).or_default() += 1);
+    let words: Vec<_> =
+        counts.iter().map(|(ending, count)| format!("{count} {}", ending.name())).collect();
+    println!("{}", words.join(", "));
+    let (bad, good): (Vec<_>, Vec<_>) = reports.iter().partition(|report| report.ending.is_bad());
+    let mended: Vec<_> = good.into_iter().filter(is_known).map(|report| &*report.name).collect();
+    if !mended.is_empty() {
+        println!("listed as failing, but they don't fail:\n{}", mended.join("\n"));
     }
-    /// Reads one option.
-    fn read(&mut self, options: &mut Options, given: &Given) -> Result<(), String> {
-        match given.name.as_str() {
-            "" => self.paths.extend(given.value.as_ref().map(PathBuf::from)),
-            "a" => self.show_all = options.flag(given)?,
-            "v" => self.show_logs = options.flag(given)?,
-            "table" => self.table = options.flag(given)?,
-            "failing" => {
-                let path = options.value(given)?;
-                let text = std::fs::read_to_string(&path)
-                    .map_err(|error| format!("{TOOL}: {path}: {error}"))?;
-                self.failing = Some(text.lines().map(str::to_owned).collect());
-            }
-            "j" => self.threads = options.number(given)?,
-            "timeout" => self.tools.timeout = Duration::from_secs(options.number(given)?),
-            "work" => {
-                let folder = std::path::absolute(options.value(given)?);
-                self.work = Some(folder.map_err(|error| format!("{TOOL}: {error}"))?);
-            }
-            "tool" => {
-                let value = options.value(given)?;
-                let (name, command) = value
-                    .split_once('=')
-                    .ok_or_else(|| format!("{TOOL}: --tool needs NAME=COMMAND, not '{value}'"))?;
-                let words = command.split_whitespace().map(str::to_owned).collect();
-                self.tools.commands.insert(name.to_owned(), words);
-            }
-            _ => return Err(options.unknown(given)),
-        }
-        Ok(())
-    }
+    mended.is_empty() && bad.iter().all(is_known)
 }
 
 /// How many tests passed, failed and weren't run for each path.
@@ -141,28 +131,4 @@ fn table(paths: &[PathBuf], reports: &[Report]) -> String {
         text += &row(path.display().to_string(), Some(group));
     }
     text + &row("total".to_owned(), None)
-}
-
-fn read_options(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
-    let program = std::env::current_exe().map_err(|error| format!("{TOOL}: {error}"))?;
-    let own = |command: &str| vec![program.display().to_string(), command.to_owned()];
-    let commands = TOOLS.map(|(name, command)| (name.to_owned(), own(command)));
-    let mut config = Config {
-        paths: Vec::new(),
-        tools: Tools { commands: commands.into(), timeout: Duration::from_secs(60) },
-        threads: std::thread::available_parallelism().map_or(1, usize::from),
-        work: None,
-        show_all: false,
-        show_logs: false,
-        table: false,
-        failing: None,
-    };
-    let mut options = Options::new(TOOL, args);
-    while let Some(given) = options.next() {
-        config.read(&mut options, &given)?;
-    }
-    if config.paths.is_empty() {
-        return Err(USAGE.to_owned());
-    }
-    Ok(config)
 }
