@@ -250,7 +250,6 @@ IR/test-symbol-rauw.mlir
 IR/test-symbol-uses.mlir
 IR/test-take-body.mlir
 IR/test-walk-pattern-rewrite-driver.mlir
-Interfaces/DestinationStyleOpInterface/verify-destination-style-op-interface.mlir
 Interfaces/InferIntRangeInterface/infer-int-range-test-ops.mlir
 Interfaces/LoopLikeInterface/test-block-loop.mlir
 Pass/action-logging-filter.mlir

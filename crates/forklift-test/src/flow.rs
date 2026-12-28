@@ -28,6 +28,8 @@ pub fn add(dialect: &mut Dialect) {
         next: None,
     });
     dialect.op_mut("loop_types_compat").interfaces.looping = Some(types_loop);
+    dialect.op_mut("destination_style_op").interfaces.destinations =
+        Some(|cx, op| op.operand_range(cx, "outputs"));
 }
 
 /// Control goes through the only region once. The operands become the arguments, and what the end
