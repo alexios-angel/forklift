@@ -45,7 +45,7 @@ fn a_line_that_is_almost_a_marker_is_pointed_at() {
 
 /// What isn't kept in the generic form is lost for good, so the check has to use that one.
 #[test]
-fn a_module_is_compared_in_the_generic_form() {
+fn a_right_module_survives_the_roundtrip() {
     let text =
         "func.func @f(%a: i32) -> i32 {\n  %b = arith.addi %a, %a : i32\n  return %b : i32\n}\n";
     let (code, printed, message) = forklift(&["opt", "--verify-roundtrip", "-"], text);

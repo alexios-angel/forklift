@@ -204,6 +204,27 @@ def test_an_operation_that_parse_put_into_a_block_is_refused(ctx):
         Parser(ctx, "cafe.lost").parse_operation()
 
 
+def test_a_syntax_can_add_an_operation_to_what_it_read(ctx):
+    class Full(IRDLOperation):
+        name = "cafe.full"
+        guests = region_def()
+        traits = traits_def(NoTerminator())
+
+        @classmethod
+        def parse(cls, parser):
+            region = parser.parse_region()
+            region.block.add_op(TestOp())
+            return cls(regions=[region])
+
+    ctx.load_op(irdl_op_definition(Full))
+    text = 'module {\n  cafe.full {\n    "test.op"() {a} : () -> ()\n  }\n}'
+    full = Parser(ctx, text).parse_module().ops.first
+    assert isinstance(full, Full)
+    first, last = full.guests.block.ops
+    assert (len(first.attributes), len(last.attributes)) == (1, 0)
+    assert last.parent_op() is full
+
+
 def test_a_syntax_can_give_an_operation_without_operands(ctx):
     class Plain(IRDLOperation):
         name = "cafe.plain"

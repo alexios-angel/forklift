@@ -52,3 +52,16 @@ def test_the_type_stays_in_an_operation():
 def test_the_class_says_whether_it_needs_the_type():
     with pytest.raises(ParseError, match="Expected ':'"):
         parser("#shop.weight<>").parse_attribute()
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("dense<7> : tensor<3xi32>", (7, 7, 7)),
+        ("dense<[7, 8]> : tensor<2xi32>", (7, 8)),
+        ("dense<1.5> : vector<2x2xf32>", (1.5, 1.5, 1.5, 1.5)),
+        ("dense<7> : tensor<1xi32>", (7,)),
+    ],
+)
+def test_a_value_for_all_elements_counts_for_each(text, values):
+    assert parser(text).parse_attribute().get_values() == values

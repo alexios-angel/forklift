@@ -149,6 +149,10 @@ format = "attr-dict"
 summary = "may say how"
 properties = { pace = "Pace = 0 : i32" }
 format = "(`at` $pace^)? attr-dict"
+[op.pick]
+summary = "begins with a case that it can leave out"
+properties = { pace = "Pace = 0 : i32" }
+format = "($pace^)? attr-dict"
 [op.hush]
 summary = "has an attribute that can say nothing"
 attributes = { how = "Quiet" }
@@ -214,6 +218,8 @@ fn formats_come_back() {
         "toy.maybe empty {a = #toy.size<\"very small\">, b = #toy.size<large>}",
         "toy.walk at large {b}",
         "toy.walk {b}",
+        "toy.pick large {b}",
+        "toy.pick {b}",
         "toy.hush <5>",
         "toy.hush #toy.quiet {b}",
         // MLIR decides on the space after a group as if the group weren't there.
