@@ -211,7 +211,6 @@ Dialect/UB/canonicalize.mlir
 Dialect/UB/inlining.mlir
 IR/affine-walk.mlir
 IR/array-of-attr.mlir
-IR/attribute.mlir
 IR/check-help-output.mlir
 IR/custom-float-attr-roundtrip.mlir
 IR/custom-print-parse.mlir

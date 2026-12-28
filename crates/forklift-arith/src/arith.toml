@@ -53,18 +53,21 @@ summary = "allowed 64-bit signless integer cases: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 
 cpp = "::mlir::arith::CmpFPredicate"
 width = 64
 cases = { false = 0, oeq = 1, ogt = 2, oge = 3, olt = 4, ole = 5, one = 6, ord = 7, ueq = 8, ugt = 9, uge = 10, ult = 11, ule = 12, une = 13, uno = 14, true = 15 }
+is_attribute = true
 
 [enum.CmpIPredicate]
 summary = "allowed 64-bit signless integer cases: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9"
 cpp = "::mlir::arith::CmpIPredicate"
 width = 64
 cases = { eq = 0, ne = 1, slt = 2, sle = 3, sgt = 4, sge = 5, ult = 6, ule = 7, ugt = 8, uge = 9 }
+is_attribute = true
 
 [enum.FastMathFlags]
 summary = "Floating point fast math flags"
 cpp = "::mlir::arith::FastMathFlags"
 width = 32
 cases = { none = 0, reassoc = 1, nnan = 2, ninf = 4, nsz = 8, arcp = 16, contract = 32, afn = 64, fast = 127 }
+is_attribute = true
 separator = ","
 groups_first = true
 
@@ -73,6 +76,7 @@ summary = "Integer overflow arith flags"
 cpp = "::mlir::arith::IntegerOverflowFlags"
 width = 32
 cases = { none = 0, nsw = 1, nuw = 2 }
+is_attribute = true
 separator = ", "
 groups_first = true
 
@@ -81,6 +85,7 @@ summary = "Floating point rounding mode"
 cpp = "::mlir::arith::RoundingMode"
 width = 32
 cases = { to_nearest_even = 0, downward = 1, upward = 2, toward_zero = 3, to_nearest_away = 4 }
+is_attribute = true
 
 [attr.fastmath]
 summary = "Floating point fast math flags"

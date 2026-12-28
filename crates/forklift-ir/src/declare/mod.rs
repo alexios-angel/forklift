@@ -221,6 +221,9 @@ pub struct Cases {
     pub separator: Option<String>,
     /// Whether a case of several bits is written instead of these bits.
     pub groups_first: bool,
+    /// Whether MLIR also declares it as a kind of attribute. As a parameter it is read with other
+    /// messages then, and written without quotes.
+    pub is_attribute: bool,
 }
 
 /// What a parameter of a type or an attribute can be. Each is kept as an attribute.

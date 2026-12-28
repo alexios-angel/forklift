@@ -796,12 +796,14 @@ summary = "Iterator type"
 cpp = "::mlir::utils::IteratorType"
 width = 32
 cases = { parallel = 0, reduction = 1 }
+is_attribute = true
 
 [enum.MultiResultOpEnum]
 summary = "Multi-result op kinds"
 cpp = "::MultiResultOpEnum"
 width = 64
 cases = { kind1 = 1, kind2 = 2, kind3 = 3, kind4 = 4, kind5 = 5, kind6 = 6 }
+is_attribute = true
 
 [enum.SimpleEnum]
 summary = "allowed i32 cases: 0, 1, 2, 3"
@@ -826,12 +828,14 @@ summary = "allowed 32-bit signless integer cases: 5, 10, 2147483648, 4294967295"
 cpp = "::SomeI32Enum"
 width = 32
 cases = { case5 = 5, case10 = 10, caseSignedMaxPlusOne = 2147483648, caseUnsignedMax = 4294967295 }
+is_attribute = true
 
 [enum.SomeI64Enum]
 summary = "allowed 64-bit signless integer cases: 5, 10, 4294967296"
 cpp = "::SomeI64Enum"
 width = 64
 cases = { case5 = 5, case10 = 10, caseLarse = 4294967296 }
+is_attribute = true
 
 [enum.TestBitEnum]
 summary = "a test bit enum"
@@ -852,6 +856,7 @@ summary = "a test enum"
 cpp = "test::TestEnum"
 width = 32
 cases = { first = 0, second = 1, third = 2 }
+is_attribute = true
 
 [enum.TestOtherEnum]
 summary = "another test enum"

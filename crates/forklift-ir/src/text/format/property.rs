@@ -3,7 +3,7 @@
 //! The syntax and the messages follow `mlir/include/mlir/IR/Properties.td` and `EnumAttr.td`, and
 //! what `mlir/tools/mlir-tblgen/EnumsGen.cpp` generates, of LLVM 23.1.4.
 
-use super::super::{Kind, Printer, Reader, is_bare_identifier};
+use super::super::{Kind, Printer, Reader};
 use crate::context::Context;
 use crate::data::{Attr, AttrData};
 use crate::declare::params::range_of;
@@ -123,31 +123,6 @@ impl Reader<'_> {
         }
         Ok(case.keep(self.context(), cases, number))
     }
-    /// Reads the name of a case, or those of several bits.
-    fn case_number(&mut self, cases: &Cases) -> Checked<i64> {
-        let (mut number, mut after) = (0, String::new());
-        let (summary, separator) = (&cases.summary, cases.separator.as_deref().map(str::trim));
-        loop {
-            let at = self.place();
-            let word = self.accept_word().map(str::to_owned);
-            let word = word.or_else(|| separator.is_none().then(|| self.accept_string())?);
-            let Some(word) = word else {
-                return self.refuse_at(at, format!("expected keyword for {summary}{after}"));
-            };
-            let Some(one) = cases.number(&word) else {
-                let list = cases.list();
-                let message = format!("expected one of [{list}] for {summary}, got: {word}");
-                return self.refuse_at(at, message);
-            };
-            number |= one;
-            match separator {
-                Some(separator) if self.accept(separator) => {
-                    after = format!(" after '{separator}'");
-                }
-                _ => return Ok(number),
-            }
-        }
-    }
 }
 
 fn numbers(cx: &Context, width: u32, items: impl Iterator<Item = i64>) -> Attr {
@@ -174,7 +149,7 @@ impl Printer<'_> {
             Property::Unit => self.text(if value == Attr::UNIT { "unit" } else { "unit_absent" }),
             Property::Case(case) => {
                 let Some(cases) = dialect.cases(&case.of) else { return };
-                let text = case_text(cases, case.number(cx, value).unwrap_or(0));
+                let text = cases.quoted(case.number(cx, value).unwrap_or(0));
                 match &case.named {
                     Some(word) => self.text(&format!("{word}<{text}>")),
                     None => self.text(&text),
@@ -199,11 +174,4 @@ impl Printer<'_> {
             Property::ByHand(_) => self.attr(value),
         }
     }
-}
-
-/// The name of a case, in quotes if it isn't a word. Names of bits never are in quotes.
-fn case_text(cases: &Cases, number: i64) -> String {
-    let text = cases.text(number);
-    let is_word = is_bare_identifier(&text) && !text.contains(['.', '$']);
-    if is_word || cases.separator.is_some() { text } else { format!("\"{text}\"") }
 }

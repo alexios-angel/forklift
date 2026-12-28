@@ -64,6 +64,8 @@ struct EnumText {
     separator: Option<String>,
     #[serde(default)]
     groups_first: bool,
+    #[serde(default)]
+    is_attribute: bool,
 }
 
 #[derive(Deserialize)]
@@ -334,6 +336,7 @@ fn cases(name: &str, value: Value) -> Result<(Cases, Constraint), String> {
         cases: text.cases.into_iter().map(number).collect::<Result<_, _>>()?,
         separator: text.separator,
         groups_first: text.groups_first,
+        is_attribute: text.is_attribute,
     };
     Ok((cases, constraint))
 }

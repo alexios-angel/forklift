@@ -38,6 +38,15 @@ summary = "how fast"
 cpp = "Speed"
 width = 32
 cases = { slow = 0, fast = 1 }
+is_attribute = true
+[enum.Size]
+summary = "how big"
+cpp = "Size"
+width = 32
+cases = { "very small" = 0, large = 1 }
+[attr.size]
+params = { value = "enum Size" }
+format = "`<` $value `>`"
 [attr.mode]
 summary = "a mode"
 params = { value = "enum Speed" }
@@ -153,6 +162,7 @@ fn formats_come_back() {
         "%a, %b = toy.two(i32) and(i64)",
         "%a:2, %b = toy.two(i32, i32) and(i64)",
         "%b = toy.two() and(i64)",
+        "toy.maybe empty {a = #toy.size<\"very small\">, b = #toy.size<large>}",
     ];
     for text in cases {
         assert_eq!(read(text, false).as_deref(), Ok(text));
@@ -169,7 +179,7 @@ fn defaults_are_filled_in() {
 }
 
 /// What is wrong, and the error.
-const ERRORS: [(&str, &str); 18] = [
+const ERRORS: [(&str, &str); 20] = [
     ("toy.add %0#0 : i32", "2:13: error: expected ','"),
     (
         "%1 = toy.add %0#0, %0#1 : f32",
@@ -186,6 +196,11 @@ const ERRORS: [(&str, &str); 18] = [
         "2:31: error: custom op 'toy.add' expected Speed to be one of: slow, fast",
     ),
     ("%1 = toy.add %0#0, %0#1 mode <fast : i32", "2:35: error: expected '>'"),
+    (
+        "toy.maybe empty {a = #toy.size<tiny>}",
+        "2:32: error: expected one of [very small, large] for how big, got: tiny",
+    ),
+    ("toy.maybe empty {a = #toy.size<1>}", "2:32: error: expected keyword for how big"),
     ("toy.nothing", "2:1: error: custom op 'toy.nothing' is unknown"),
     ("toy.maybe empty {a = !toy.bag<i32>}", "2:27: error: unknown  type `bag` in dialect `toy`"),
     (

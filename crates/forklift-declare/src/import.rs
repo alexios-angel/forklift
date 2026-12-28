@@ -305,6 +305,9 @@ impl Importer<'_> {
             format!("{shown} = {}", case.number("value").unwrap_or(0))
         });
         let _ = writeln!(text, "cases = {{ {} }}", cases.collect::<Vec<_>>().join(", "));
+        if record.is_a("EnumAttrInfo") {
+            text += "is_attribute = true\n";
+        }
         if record.is_a("BitEnumBase") {
             let _ = writeln!(text, "separator = {}", quoted(&separator(record)));
             if record.flag("printBitEnumPrimaryGroups") {

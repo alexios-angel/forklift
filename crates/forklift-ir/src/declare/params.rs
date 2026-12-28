@@ -11,7 +11,7 @@ use crate::context::Context;
 use crate::data::{Attr, Params, Type};
 use crate::dialect::{Dialect, ParamDef};
 use crate::location::Checked;
-use crate::text::{Kind, Printer, Reader};
+use crate::text::{Kind, Printer, Reader, is_bare_identifier};
 
 /// The numbers that a type of this width has.
 pub(crate) fn range_of(width: u32, signed: bool) -> RangeInclusive<i128> {
@@ -58,6 +58,12 @@ impl Cases {
         let left = self.cases.iter().filter(is_shown).filter(|case| rest & case.1 == case.1);
         names.extend(left.map(|case| case.0.as_str()));
         names.join(separator)
+    }
+    /// The same, in quotes if it isn't a word. Names of bits never are in quotes.
+    pub(crate) fn quoted(&self, number: i64) -> String {
+        let text = self.text(number);
+        let is_word = is_bare_identifier(&text) && !text.contains(['.', '$']);
+        if is_word || self.separator.is_some() { text } else { format!("\"{text}\"") }
     }
     pub(crate) fn list(&self) -> String {
         self.cases.iter().map(|case| case.0.as_str()).collect::<Vec<_>>().join(", ")
@@ -371,6 +377,9 @@ impl Reader<'_> {
     /// # Errors
     /// What is wrong with the text.
     pub fn case(&mut self, cases: &Cases) -> Checked<i64> {
+        if !cases.is_attribute {
+            return self.case_number(cases);
+        }
         let at = self.place();
         let mut number = 0;
         loop {
@@ -390,6 +399,31 @@ impl Reader<'_> {
             let separator = cases.separator.as_deref().map(str::trim);
             if !separator.is_some_and(|separator| self.accept(separator)) {
                 return Ok(number);
+            }
+        }
+    }
+    /// Reads the name of a case, or those of several bits, as properties are read.
+    pub(crate) fn case_number(&mut self, cases: &Cases) -> Checked<i64> {
+        let (mut number, mut after) = (0, String::new());
+        let (summary, separator) = (&cases.summary, cases.separator.as_deref().map(str::trim));
+        loop {
+            let at = self.place();
+            let word = self.accept_word().map(str::to_owned);
+            let word = word.or_else(|| separator.is_none().then(|| self.accept_string())?);
+            let Some(word) = word else {
+                return self.refuse_at(at, format!("expected keyword for {summary}{after}"));
+            };
+            let Some(one) = cases.number(&word) else {
+                let list = cases.list();
+                let message = format!("expected one of [{list}] for {summary}, got: {word}");
+                return self.refuse_at(at, message);
+            };
+            number |= one;
+            match separator {
+                Some(separator) if self.accept(separator) => {
+                    after = format!(" after '{separator}'");
+                }
+                _ => return Ok(number),
             }
         }
     }
@@ -641,7 +675,9 @@ impl<'a> Printer<'a> {
             ParamKind::DeclaredAttr(..) => self.short_attr(value),
             ParamKind::Case(name) => {
                 let number = cx.as_i64(value).unwrap_or(0);
-                self.text(&dialect.cases(name).map(|cases| cases.text(number)).unwrap_or_default());
+                let Some(cases) = dialect.cases(name) else { return };
+                let is_bare = cases.is_attribute;
+                self.text(&if is_bare { cases.text(number) } else { cases.quoted(number) });
             }
             ParamKind::List(item) => {
                 self.list(cx.as_array(value).unwrap_or(&[]), |p, &value| {
@@ -692,6 +728,7 @@ mod tests {
             cases: cases.map(|(name, value)| (name.to_owned(), value)).to_vec(),
             separator: Some(",".into()),
             groups_first,
+            is_attribute: false,
         }
     }
 
