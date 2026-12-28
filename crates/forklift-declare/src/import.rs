@@ -406,7 +406,7 @@ impl Importer<'_> {
         let mut parts = OpText::default();
         for (field, is_operand) in [("arguments", true), ("results", false)] {
             for (at, (record, name)) in op.args(field).into_iter().enumerate() {
-                let name = if name.is_empty() { format!("unnamed_{at}") } else { name.to_owned() };
+                let name = named(at, name);
                 self.argument(record, &name, is_operand, &mut parts)
                     .map_err(|error| format!("{name}: {error}"))?;
             }
@@ -606,8 +606,13 @@ fn type_relation(found: Record<'_>) -> Result<String, String> {
     }
 }
 
+/// The name of a part, or one made of its place if it has none.
+fn named(at: usize, name: &str) -> String {
+    if name.is_empty() { format!("unnamed_{at}") } else { name.to_owned() }
+}
+
 fn regions(op: Record<'_>) -> Result<Vec<(String, String)>, String> {
-    let one = |(record, name): (Record<'_>, &str)| {
+    let one = |(at, (record, name)): (usize, (Record<'_>, &str))| {
         let summary = record.text("summary").unwrap_or_default();
         let number = summary.split(' ').find(|word| word.parse::<u32>().is_ok()).unwrap_or("");
         let blocks = match summary.replace(number, "N").as_str() {
@@ -618,9 +623,9 @@ fn regions(op: Record<'_>) -> Result<Vec<(String, String)>, String> {
             _ => return Err(format!("the region '{summary}' isn't known")),
         };
         let many = if record.is_a("VariadicRegion") { "*" } else { "" };
-        Ok((name.to_owned(), format!("{blocks}{many}")))
+        Ok((named(at, name), format!("{blocks}{many}")))
     };
-    op.args("regions").into_iter().map(one).collect()
+    op.args("regions").into_iter().enumerate().map(one).collect()
 }
 
 /// The parts that are C++ code in MLIR.

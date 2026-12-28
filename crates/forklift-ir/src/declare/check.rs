@@ -276,9 +276,12 @@ impl Shape {
         for (number, (slot, &region)) in slots.zip(op.regions()).enumerate() {
             let count = op.body.region_blocks(region).count();
             if let Some(size) = slot.wrong_size(count) {
-                let name = &slot.name;
-                let message =
-                    format!("region #{number} ('{name}') failed to verify constraint: {size}");
+                // The importer gives these names to regions that have none in MLIR.
+                let name = match slot.name.starts_with("unnamed_") {
+                    true => String::new(),
+                    false => format!(" ('{}')", slot.name),
+                };
+                let message = format!("region #{number}{name} failed to verify constraint: {size}");
                 return Err(op.op_error(cx, &message));
             }
         }
