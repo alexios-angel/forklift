@@ -1389,12 +1389,10 @@ pub(super) fn u64_value(spelling: &str) -> Option<u64> {
     Int::parse(spelling)?.try_into().ok()
 }
 
-/// The value of a float token. `None` if it is too large, or so small that digits are lost.
+/// The value of a float token. As in MLIR, one that is too large is infinite, and one that is too
+/// small is the nearest number there is, which may be zero.
 fn float_value(spelling: &str) -> Option<f64> {
-    let value: f64 = spelling.parse().ok()?;
-    let digits = spelling.split(['e', 'E']).next().unwrap_or("");
-    let is_zero = !digits.contains(|c: char| matches!(c, '1'..='9'));
-    (value.is_normal() || (value == 0.0 && is_zero)).then_some(value)
+    spelling.parse().ok()
 }
 
 /// The value of an integer token as a type has it. `None` if it doesn't fit.

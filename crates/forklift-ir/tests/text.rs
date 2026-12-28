@@ -284,6 +284,13 @@ fn values_at_the_edge() {
         ("{a = dense<[1, 0]> : tensor<2xi1>}", Some("{a = dense<[true, false]> : tensor<2xi1>}")),
         ("{a = 0x7F : f8E4M3FN, b = 0x7C01 : f16, c = 0x80 : f8E4M3FNUZ}", None),
         ("{a = 0x7E : f8E4M3FN}", Some("{a = 4.480000e+02 : f8E4M3FN}")),
+        // What is out of reach of a format is infinite, zero or the nearest number there is.
+        ("{a = 1.696767728166372E-313 : f64}", None),
+        ("{a = 4.9E-324 : f64}", Some("{a = 4.940660e-324 : f64}")),
+        ("{a = 1.0E-400 : f64}", Some("{a = 0.000000e+00 : f64}")),
+        ("{a = 1.8E+308 : f64}", Some("{a = 0x7FF0000000000000 : f64}")),
+        ("{a = -1.0E+400 : f32}", Some("{a = 0xFF800000 : f32}")),
+        ("{a = dense<1.0E-313> : tensor<f64>}", Some("{a = dense<1.000000e-313> : tensor<f64>}")),
         ("{a = i16777215}", None),
         (
             "{a = affine_map<(d0, d1) -> (d0 - d0 floordiv 4 * 4, (d0 * 4 + d1) floordiv 4)>}",
