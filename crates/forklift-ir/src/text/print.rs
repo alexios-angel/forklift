@@ -8,10 +8,11 @@ use rustc_hash::FxHashMap;
 
 use super::alias::{Aliases, Collector, Item, inside_attr, inside_type, is_identity};
 use super::names::{Names, ValueName};
+use super::ops::STAND_IN;
 use super::{write_name, write_quoted};
 use crate::body::{BlockId, Body, OpId, OpRef, RegionId, ValueId};
 use crate::context::Context;
-use crate::data::{Attr, AttrData, DYNAMIC, Location, Params, Sign, Str, Type, TypeData};
+use crate::data::{Attr, AttrData, DYNAMIC, Location, OpName, Params, Sign, Str, Type, TypeData};
 use crate::dialect::{Dialect, ParamDef, Trait};
 use crate::float::Float;
 use crate::int::Int;
@@ -91,6 +92,9 @@ pub struct Printer<'a> {
     /// Is there on the first way through.
     collector: Option<Collector>,
     distinct: FxHashMap<u64, usize>,
+    /// The name of the operations that stand in for a value that was used and never made. This is set
+    /// where such a value counts as none at all. In a message it is a value without a name.
+    stand_in: Option<OpName>,
     /// The dialects whose name can be left out, the innermost last.
     default_dialects: Vec<&'a str>,
 }
@@ -110,6 +114,7 @@ pub fn print_op(cx: &Context, op: OpRef<'_>, options: &PrintOptions) -> String {
         printer.out.clear();
     }
     printer.names = Names::new(cx, options, op);
+    printer.stand_in = Some(cx.name(STAND_IN));
     printer.list_aliases(false);
     printer.full_op(op.body, op.id);
     printer.text("\n");
@@ -174,6 +179,7 @@ impl<'a> Printer<'a> {
             aliases: Aliases::default(),
             collector: None,
             distinct: FxHashMap::default(),
+            stand_in: None,
             default_dialects: vec!["builtin"],
         }
     }
@@ -948,6 +954,11 @@ impl<'a> Printer<'a> {
             }
         }
     }
+    /// Whether a value counts as none at all.
+    fn is_nothing(&self, body: &Body, value: ValueId) -> bool {
+        let is_stand_in = |name| body.maker(value).is_some_and(|op| body.name(op) == name);
+        self.stand_in.is_some_and(is_stand_in)
+    }
     fn value_part(&mut self, value: ValueId, with_number: bool) {
         if self.collector.is_some() {
             return;
@@ -961,6 +972,7 @@ impl<'a> Printer<'a> {
             Some(ValueName::Text(name)) => {
                 let _ = write!(self.out, "%{name}");
             }
+            None if self.is_nothing(body, head) => self.text("<<NULL VALUE>>"),
             None => self.text("<<UNKNOWN SSA VALUE>>"),
         }
         if let Some(number) = number.filter(|_| with_number) {
@@ -1061,8 +1073,13 @@ impl<'a> Printer<'a> {
             self.text(")");
         }
         self.optional_dict(self.cx.entries(op.body.attrs(op.id)), false, &[]);
-        self.text(" : ");
-        self.function_type(op.operand_types(), op.result_types());
+        self.text(" : (");
+        self.list(op.operands(), |p, value| match p.is_nothing(op.body, value) {
+            true => p.text("<<NULL TYPE>>"),
+            false => p.ty(op.body.type_of(value)),
+        });
+        self.text(") -> ");
+        self.results(op.result_types());
     }
     /// Writes `%a: i32 {x.y}`, the argument of a region where the text names it before the region.
     pub fn argument(&mut self, arg: ValueId, attrs: &[(Str, Attr)]) {

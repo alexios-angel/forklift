@@ -231,7 +231,6 @@ IR/print-ir-defuse.mlir
 IR/print-ir-invalid.mlir
 IR/print-ir-nesting.mlir
 IR/print-unique-ssa-ids.mlir
-IR/print-unsafe-null-operand.mlir
 IR/properties-bytecode-roundtrip.mlir
 IR/recursive-type.mlir
 IR/test-builtin-distinct-attrs.mlir

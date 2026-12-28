@@ -118,6 +118,30 @@ struct BlockNames<'a> {
     awaited: FxHashMap<BlockId, usize>,
 }
 
+/// A body that is being filled.
+struct OpenBody {
+    /// Bodies are numbered in the order in which they begin.
+    number: u32,
+    body: Body,
+    /// What stood in for values that are defined by now. An operation is made after its regions, so if
+    /// one of them defines a value that the operation itself uses, the stand-in is still needed.
+    replaced: Vec<OpId>,
+}
+
+impl OpenBody {
+    fn new(number: u32, body: Body) -> Self {
+        Self { number, body, replaced: Vec::new() }
+    }
+    /// Erases the stand-ins that nothing needed after all.
+    fn drop_replaced(&mut self) {
+        for op in self.replaced.drain(..) {
+            if self.body.all_unused(op) {
+                self.body.erase(op);
+            }
+        }
+    }
+}
+
 /// The names before an operation, and how many results each stands for.
 type GivenNames<'a> = SmallVec<[(Operand<'a>, u64); 1]>;
 
@@ -125,8 +149,8 @@ type GivenNames<'a> = SmallVec<[(Operand<'a>, u64); 1]>;
 pub struct OpReader<'a> {
     /// Reads all that isn't about operations.
     pub text: Reader<'a>,
-    /// The bodies that are being filled, the innermost last, and a number that each got.
-    bodies: Vec<(u32, Body)>,
+    /// The bodies that are being filled, the innermost last.
+    bodies: Vec<OpenBody>,
     body_count: u32,
     /// The block of the module around all that is read.
     top: BlockId,
@@ -187,7 +211,7 @@ impl<'a> OpReader<'a> {
         body.finish_root(OpState::new(module, loc).region(region));
         let mut reader = Self {
             text: Reader::new(cx, source, part),
-            bodies: vec![(0, body)],
+            bodies: vec![OpenBody::new(0, body)],
             body_count: 0,
             top,
             names: Vec::new(),
@@ -217,14 +241,21 @@ impl<'a> OpReader<'a> {
     }
     /// The body that operations go to.
     pub fn body(&mut self) -> &mut Body {
-        &mut self.bodies.last_mut().expect("a reader has a body").1
+        &mut self.innermost().body
     }
     fn body_number(&self) -> u32 {
-        self.bodies.last().map_or(0, |body| body.0)
+        self.bodies.last().map_or(0, |open| open.number)
     }
     fn open_body(&mut self, name: OpName, loc: Loc) {
         self.body_count += 1;
-        self.bodies.push((self.body_count, Body::new(name, loc, 0)));
+        self.bodies.push(OpenBody::new(self.body_count, Body::new(name, loc, 0)));
+    }
+    fn close_body(&mut self) -> Body {
+        self.innermost().drop_replaced();
+        self.bodies.pop().expect("a body that was opened").body
+    }
+    fn innermost(&mut self) -> &mut OpenBody {
+        self.bodies.last_mut().expect("a reader has a body")
     }
 
     // ---- Files ----------------------------------------------------------------------------------
@@ -265,7 +296,7 @@ impl<'a> OpReader<'a> {
         }
         self.resolve_late_locs().map_err(|error| vec![*error])?;
         self.close_scope()?;
-        Ok(self.bodies.pop().expect("the module's body").1)
+        Ok(self.close_body())
     }
     /// Reads one operation, which is in no block then. Its results keep their names for those that
     /// are read later.
@@ -274,6 +305,7 @@ impl<'a> OpReader<'a> {
     /// What is wrong with the text.
     pub fn next_op(&mut self) -> Checked<OpId> {
         self.op_at_end(self.top)?;
+        self.innermost().drop_replaced();
         let top = self.top;
         let body = self.body();
         let op = body.last_op(top).expect("the operation just read");
@@ -415,11 +447,9 @@ impl<'a> OpReader<'a> {
             let error = self.text.error_at(name.at, message);
             return Err(error.note(self.text.loc_at(before.at), note));
         }
-        let body = self.body();
-        body.replace_uses(before.value, value);
-        if let Some(stand_in) = body.maker(before.value) {
-            body.erase(stand_in);
-        }
+        let open = self.innermost();
+        open.body.replace_uses(before.value, value);
+        open.replaced.extend(open.body.maker(before.value));
         self.awaited.remove(&before.at);
         Ok(())
     }
@@ -510,8 +540,8 @@ impl<'a> OpReader<'a> {
     }
     /// Checks that a value has the type and is in the body that a use needs.
     fn check_use(&self, operand: Operand<'a>, found: Definition, ty: Type) -> Checked<ValueId> {
-        let body = self.bodies.iter().find(|body| body.0 == found.body);
-        let got = body.map(|body| body.1.type_of(found.value));
+        let open = self.bodies.iter().find(|open| open.number == found.body);
+        let got = open.map(|open| open.body.type_of(found.value));
         if let Some(got) = got.filter(|&got| got != ty) {
             let (want, got) = (self.cx().quoted(ty), self.cx().quoted(got));
             let message = format!(
@@ -550,7 +580,8 @@ impl<'a> OpReader<'a> {
     fn not_isolated(&self, (name, loc): (OpName, Loc)) -> Box<Diagnostic> {
         let name = self.cx().op_name(name);
         let message = format!("'{name}' op using value defined outside the region");
-        let around = self.bodies.last().map_or(Loc::UNKNOWN, |(_, body)| body.loc(body.root()));
+        let root = |open: &OpenBody| open.body.loc(open.body.root());
+        let around = self.bodies.last().map_or(Loc::UNKNOWN, root);
         Diagnostic::error(loc, message).note(around, "required by region isolation constraints")
     }
 
@@ -866,7 +897,7 @@ impl<'a> OpReader<'a> {
             return Err(Diagnostic::error(loc, message));
         }
         self.body().finish_root(state);
-        let (_, child) = self.bodies.pop().expect("the body of this operation");
+        let child = self.close_body();
         Ok(self.body().create_stub(Arc::new(child)))
     }
     /// Reads `loc(...)` after something, if it is there.
@@ -1124,8 +1155,9 @@ impl Reader<'_> {
     }
 }
 
-/// Stands in for a value that is used before it is defined.
-const STAND_IN: &str = "builtin.unrealized_conversion_cast";
+/// The name of the operation whose result stands in for a value that is used before it is defined. No
+/// text can have it.
+pub(super) const STAND_IN: &str = "";
 
 /// Sorts attributes into those that the declaration names and all others.
 fn split_attrs(
