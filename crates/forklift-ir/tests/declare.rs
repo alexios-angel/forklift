@@ -46,7 +46,7 @@ format = "`<` $value `>`"
 interfaces = ["Answers"]
 [type.box]
 summary = "holds a value"
-params = { inner = "type", size = "int?" }
+params = { inner = "type", size = "int(64)?" }
 format = "`<` $inner (`,` $size^)? `>`"
 [op.add]
 summary = "adds"

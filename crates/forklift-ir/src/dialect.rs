@@ -8,7 +8,7 @@ use crate::context::Context;
 use crate::data::{Attr, Params, Type};
 use crate::declare::format::{Element, Format};
 use crate::declare::property::Convert;
-use crate::declare::{Cases, ParamSlot, Shape};
+use crate::declare::{ByHand, Cases, ParamSlot, Shape};
 use crate::interfaces::Interfaces;
 use crate::location::Checked;
 use crate::text::{FormatState, OpReader, ParsedOp, Printer, Reader};
@@ -258,6 +258,8 @@ pub struct ParamDef {
     pub print: Option<PrintParams>,
     /// A check written by hand.
     pub verify: Option<VerifyParams>,
+    /// What MLIR writes in C++ for it, and a dialect here by hand.
+    pub by_hand: Vec<ByHand>,
 }
 
 impl ParamDef {

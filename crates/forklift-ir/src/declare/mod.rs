@@ -222,20 +222,29 @@ pub struct Cases {
 }
 
 /// What a parameter of a type or an attribute can be. Each is kept as an attribute.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum ParamKind {
     /// A number of up to 64 bits, as an `i64`.
-    Int,
+    Int {
+        /// How many bits it has.
+        width: u32,
+        /// Whether it can be below 0.
+        signed: bool,
+    },
     /// `true` or `false`.
     Bool,
     /// A text.
     String,
-    /// A type.
-    Type,
-    /// Any attribute.
-    Attr,
+    /// A float, with its type.
+    Float,
+    /// A type for which the condition holds.
+    Type(Condition),
+    /// An attribute for which the condition holds.
+    Attr(Condition),
+    /// A type of this dialect with this name.
+    DeclaredType(String, String),
     /// An attribute of this dialect with this name.
-    Declared(String, String),
+    DeclaredAttr(String, String),
     /// One of the numbers of an enum, as an `i64`.
     Case(String),
     /// Several.
@@ -243,7 +252,7 @@ pub enum ParamKind {
 }
 
 /// A parameter of a type or an attribute.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct ParamSlot {
     /// The name.
     pub name: String,

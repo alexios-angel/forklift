@@ -79,6 +79,8 @@ struct ParamText {
     typed_by: Option<String>,
     #[serde(default)]
     interfaces: Vec<String>,
+    #[serde(default)]
+    by_hand: Vec<String>,
     format: Option<String>,
 }
 
@@ -199,8 +201,16 @@ fn param_def(name: &str, value: Value) -> Result<ParamDef, String> {
     let element = |name: &str| find(name).map(Element::Attr);
     let format = text.format.as_deref().map(|text| format::parse(text, &element)).transpose()?;
     let typed_by = typed_by.transpose()?;
-    let (name, record, interfaces) = (name.to_owned(), text.record, text.interfaces);
-    Ok(ParamDef { name, record, interfaces, typed_by, format, params, ..ParamDef::default() })
+    Ok(ParamDef {
+        name: name.to_owned(),
+        typed_by,
+        format,
+        params,
+        record: text.record,
+        interfaces: text.interfaces,
+        by_hand: text.by_hand.iter().map(|text| by_hand(text)).collect::<Result<_, _>>()?,
+        ..ParamDef::default()
+    })
 }
 
 /// Reads `int`, `enum Name?` or `[string] = []`.
@@ -223,16 +233,35 @@ fn param_kind(text: &str) -> Result<ParamKind, String> {
     if let Some(name) = text.strip_prefix("enum ") {
         return Ok(ParamKind::Case(name.to_owned()));
     }
-    if let Some((dialect, name)) = text.strip_prefix('#').and_then(|text| text.split_once('.')) {
-        return Ok(ParamKind::Declared(dialect.to_owned(), name.to_owned()));
+    let declared = |mark| {
+        let (dialect, name) = text.strip_prefix(mark)?.split_once('.')?;
+        Some((dialect.to_owned(), name.to_owned()))
+    };
+    if let Some((dialect, name)) = declared('#') {
+        return Ok(ParamKind::DeclaredAttr(dialect, name));
     }
-    Ok(match text {
-        "int" => ParamKind::Int,
+    if let Some((dialect, name)) = declared('!') {
+        return Ok(ParamKind::DeclaredType(dialect, name));
+    }
+    let unknown = || format!("unknown kind of parameter '{text}'");
+    let (word, inside) = match text.strip_suffix(')').and_then(|text| text.split_once('(')) {
+        Some((word, inside)) => (word, Some(inside)),
+        None => (text, None),
+    };
+    let int = |signed| {
+        let width = inside.and_then(|width| width.parse().ok()).ok_or_else(unknown)?;
+        Ok::<_, String>(ParamKind::Int { width, signed })
+    };
+    let condition = || inside.map_or(Ok(Condition::ANY), Condition::parse);
+    Ok(match word {
+        "int" => int(true)?,
+        "uint" => int(false)?,
+        "type" => ParamKind::Type(condition()?),
+        "attr" => ParamKind::Attr(condition()?),
         "bool" => ParamKind::Bool,
         "string" => ParamKind::String,
-        "type" => ParamKind::Type,
-        "attr" => ParamKind::Attr,
-        _ => return Err(format!("unknown kind of parameter '{text}'")),
+        "float" => ParamKind::Float,
+        _ => return Err(unknown()),
     })
 }
 

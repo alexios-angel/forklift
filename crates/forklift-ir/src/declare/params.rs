@@ -6,7 +6,7 @@
 use std::ops::RangeInclusive;
 
 use super::format::{Element, Group, space_before};
-use super::{Cases, Condition, ParamKind, ParamSlot};
+use super::{Cases, Condition, ParamKind, ParamSlot, Subject};
 use crate::context::Context;
 use crate::data::{Attr, Params, Type};
 use crate::dialect::{Dialect, ParamDef};
@@ -273,7 +273,9 @@ impl Reader<'_> {
     fn param_value(&mut self, dialect: &Dialect, kind: &ParamKind) -> Checked<Attr> {
         let cx = self.context();
         match kind {
-            ParamKind::Int => self.integer().map(|value| cx.int(Type::I64, value)),
+            ParamKind::Int { width, signed } => self
+                .integer_in(range_of(*width, *signed))
+                .map(|number| cx.int(Type::I64, number as i64)),
             ParamKind::Bool => match () {
                 () if self.accept("true") => Ok(Attr::TRUE),
                 () if self.accept("false") => Ok(Attr::FALSE),
@@ -283,9 +285,13 @@ impl Reader<'_> {
                 Some(text) => Ok(cx.string(&text)),
                 None => self.refuse("expected string"),
             },
-            ParamKind::Type => self.ty().map(|ty| cx.type_attr(ty)),
-            ParamKind::Attr => self.attr(),
-            ParamKind::Declared(of, name) => self.short_attr(of, name, None),
+            ParamKind::Float => self.attr(),
+            ParamKind::Type(condition) => self.type_param(condition),
+            ParamKind::Attr(condition) => self.attr_param(condition),
+            ParamKind::DeclaredType(of, name) => {
+                self.short_type(of, name).map(|ty| cx.type_attr(ty))
+            }
+            ParamKind::DeclaredAttr(of, name) => self.short_attr(of, name, None),
             ParamKind::Case(name) => match dialect.cases(name) {
                 Some(cases) => self.case(cases).map(|number| cx.int(Type::I64, number)),
                 None => self.refuse(format!("the enum '{name}' isn't declared")),
@@ -295,6 +301,22 @@ impl Reader<'_> {
                 self.list(|r| r.param_value(dialect, item).map(|value| items.push(value)))?;
                 Ok(cx.array(&items))
             }
+        }
+    }
+    fn type_param(&mut self, condition: &Condition) -> Checked<Attr> {
+        let at = self.place();
+        let ty = self.ty()?;
+        match condition.holds_in(self.context(), None, Subject::Type(ty)) {
+            true => Ok(self.context().type_attr(ty)),
+            false => self.wrong_type(at, condition, ty),
+        }
+    }
+    fn attr_param(&mut self, condition: &Condition) -> Checked<Attr> {
+        let at = self.place();
+        let attr = self.attr()?;
+        match condition.holds_in(self.context(), None, Subject::Attr(attr)) {
+            true => Ok(attr),
+            false => self.refuse_at(at, "invalid kind of attribute specified"),
         }
     }
     /// An error about a type that is not of the kind that has to be here.
@@ -601,11 +623,21 @@ impl<'a> Printer<'a> {
     fn param_value(&mut self, dialect: &Dialect, kind: &ParamKind, value: Attr) {
         let cx = self.context();
         match kind {
-            ParamKind::Int | ParamKind::Bool => {
+            ParamKind::Int { signed: false, .. } => {
+                let number = cx.as_i64(value).unwrap_or(0).cast_unsigned();
+                self.text(&number.to_string());
+            }
+            ParamKind::Int { .. } | ParamKind::Bool | ParamKind::Float => {
                 self.attr_with(value, crate::text::TypeSuffix::Omit);
             }
-            ParamKind::String | ParamKind::Attr | ParamKind::Type => self.attr(value),
-            ParamKind::Declared(..) => self.short_attr(value),
+            ParamKind::String => self.quoted(cx.as_str(value).unwrap_or_default()),
+            ParamKind::Attr(_) | ParamKind::Type(_) => self.attr(value),
+            ParamKind::DeclaredType(..) => {
+                if let Some(ty) = cx.as_type(value) {
+                    self.short_type(ty);
+                }
+            }
+            ParamKind::DeclaredAttr(..) => self.short_attr(value),
             ParamKind::Case(name) => {
                 let number = cx.as_i64(value).unwrap_or(0);
                 self.text(&dialect.cases(name).map(|cases| cases.text(number)).unwrap_or_default());
