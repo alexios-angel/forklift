@@ -5,14 +5,17 @@ use std::ops::Range;
 
 use clap::{Args, ValueEnum};
 use forklift_ir::Context;
-use forklift_ir::body::{Body, OpRef};
+use forklift_ir::body::{Body, OpId, OpRef};
 use forklift_ir::dialect::Dialect;
 use forklift_ir::location::{Diagnostic, Loc, Severity};
 use forklift_ir::text::{PrintOptions, bytes_to_text, parse, parse_file, print_op, text_to_bytes};
 use forklift_ir::verify::verify;
+use forklift_passes::pipeline::Registry;
+use forklift_passes::run::Settings;
 
 use crate::expected::Expected;
 use crate::options::number;
+use crate::passes::PassArgs;
 
 const TOOL: &str = "mlir-opt";
 const SPLIT_MARKER: &str = "// -----";
@@ -57,12 +60,14 @@ pub struct Config {
     ops_in_errors: bool,
     /// Use one thread. The output is the same with any number of them
     #[arg(long = "mlir-disable-threading")]
-    _one_thread: bool,
+    one_thread: bool,
     /// Check the module after each pass
     #[arg(long = "verify-each", default_value = "true")]
-    _verify_each: bool,
+    verify_each: bool,
     #[command(flatten)]
     print: Print,
+    #[command(flatten)]
+    passes: PassArgs,
 }
 
 /// Which messages `--verify-diagnostics` is about.
@@ -142,6 +147,11 @@ fn dialects() -> Vec<Dialect> {
     all
 }
 
+/// All passes, and in a build for MLIR's own test files the test passes too.
+pub fn passes() -> Registry {
+    forklift_all::passes()
+}
+
 /// Runs the tool. The result says whether all went well.
 pub fn run(config: &Config) -> Result<bool, String> {
     if config.show_dialects {
@@ -159,6 +169,7 @@ pub fn run(config: &Config) -> Result<bool, String> {
         text: bytes_to_text(&bytes),
         print: config.print.options(),
         dialects: dialects(),
+        registry: passes(),
     };
     let (output, good) = file.run();
     let failed = |error| format!("{TOOL}: can't write the output: {error}");
@@ -193,6 +204,7 @@ struct Tool<'a> {
     print: PrintOptions,
     /// They are read once, since a file can have hundreds of modules.
     dialects: Vec<Dialect>,
+    registry: Registry,
 }
 
 impl Tool<'_> {
@@ -237,13 +249,15 @@ impl Tool<'_> {
             .with_unregistered(self.config.allow_unregistered)
             .with_ops_in_errors(show_ops, self.print.clone());
         let result = self.module(&cx, at);
-        let good = report(&cx, &cx.take_remarks(), expected.as_deref_mut());
+        // A pass may complain and still succeed.
+        let is_free = expected.is_none();
+        let good = report(&cx, &cx.take_remarks(), expected.as_deref_mut()) || is_free;
         match result {
             Ok(text) => {
                 *out += &text;
                 good
             }
-            Err(errors) => report(&cx, &errors, expected) && good,
+            Err(errors) => report(&cx, &errors, expected) && good && !is_free,
         }
     }
     fn near_miss(&self, at: usize) {
@@ -256,36 +270,39 @@ impl Tool<'_> {
             self.name, "^"
         );
     }
-    /// Reads one module, checks it and prints it.
+    /// Reads one module, checks it, runs the passes and prints it.
     fn module(&self, cx: &Context, part: Range<usize>) -> Result<String, Vec<Diagnostic>> {
         let config = self.config;
         let source = cx.add_source(self.name, &self.text);
-        let body;
-        let root = if config.explicit_module {
+        let (mut body, op);
+        if config.explicit_module {
             let start = part.start;
             body = parse_file(cx, source, part)?;
-            only_op(&body, Loc::place(source, start))?
+            op = only_op(&body, Loc::place(source, start))?;
         } else {
             body = parse(cx, source, part)?;
-            body.op(body.root())
-        };
+            op = body.root();
+        }
         if !config.skip_verify_on_parsing {
-            verify(cx, root).map_err(|error| vec![*error])?;
+            verify(cx, body.op(op)).map_err(|error| vec![*error])?;
         }
         if config.verify_roundtrip {
-            roundtrip(cx, root)?;
+            roundtrip(cx, body.op(op))?;
         }
-        Ok(print_op(cx, root, &self.print) + "\n")
+        let threads = if config.one_thread { 1 } else { Settings::default().threads };
+        let settings = Settings { check: config.verify_each, threads, ..Settings::default() };
+        config.passes.run(cx, &self.registry, &settings, &mut body, op)?;
+        Ok(print_op(cx, body.op(op), &self.print) + "\n")
     }
 }
 
 /// Without the module that the reader puts around a file, there has to be one operation.
-fn only_op(file: &Body, start: Loc) -> Result<OpRef<'_>, Vec<Diagnostic>> {
+fn only_op(file: &Body, start: Loc) -> Result<OpId, Vec<Diagnostic>> {
     let root = file.op(file.root());
     let block = file.single_block(root.regions()[0]);
     let ops: Vec<_> = block.iter().flat_map(|&block| file.block_ops(block)).collect();
     if let [only] = ops[..] {
-        return Ok(file.op(only));
+        return Ok(only);
     }
     let count = ops.len();
     let message = format!("source must contain a single top-level operation, found: {count}");

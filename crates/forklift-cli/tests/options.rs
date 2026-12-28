@@ -53,6 +53,58 @@ fn a_module_is_compared_in_the_generic_form() {
     assert!(printed.contains("arith.addi %arg0, %arg0 : i32"));
 }
 
+const TWICE: &str = "func.func @f(%a: i32) -> i32 {
+  %0 = arith.addi %a, %a : i32
+  %1 = arith.addi %a, %a : i32
+  %2 = arith.subi %0, %1 : i32
+  return %2 : i32
+}
+";
+
+/// The difference is 0 only once it is known that both sums are the same.
+#[test]
+fn passes_run_in_the_order_of_the_command_line() {
+    let run = |args: &[&str]| {
+        let all: Vec<_> = std::iter::once("opt").chain(args.iter().copied()).collect();
+        let (code, printed, message) = forklift(&all, TWICE);
+        assert_eq!((code, message.as_str()), (Some(0), ""), "{args:?}");
+        printed.contains("arith.subi")
+    };
+    assert!(run(&["--canonicalize", "--cse"]));
+    assert!(!run(&["--cse", "--canonicalize"]));
+    assert!(!run(&["--cse", "--canonicalize=top-down=false max-iterations=3"]));
+    assert!(!run(&["--pass-pipeline=builtin.module(func.func(cse,canonicalize))"]));
+    assert!(run(&["--pass-pipeline=builtin.module(func.func(canonicalize),cse)"]));
+    // Nothing to do is not the same as nothing said.
+    assert!(run(&["--pass-pipeline=builtin.module()"]));
+}
+
+#[test]
+fn mistakes_in_a_pipeline_are_explained() {
+    let error = |args: &[&str]| {
+        let all: Vec<_> = std::iter::once("opt").chain(args.iter().copied()).collect();
+        let (code, printed, message) = forklift(&all, TWICE);
+        assert_eq!((code, printed.as_str()), (Some(1), ""), "{args:?}");
+        message
+    };
+    let both = error(&["--cse", "--pass-pipeline=builtin.module(cse)"]);
+    assert!(both.contains("'-pass-pipeline' option can't be used with individual pass options"));
+    let unknown = error(&["--pass-pipeline=builtin.module(cse,nothing)"]);
+    let wanted = "Parser:1:5: error: 'nothing' does not refer to a registered pass or pass \
+                  pipeline\ncse,nothing\n    ^";
+    assert!(unknown.contains(wanted), "{unknown}");
+    let option = error(&["--canonicalize=nothing=1"]);
+    assert!(option.contains("no such option nothing"), "{option}");
+    let other = error(&["--pass-pipeline=func.func(cse)"]);
+    assert!(other.contains("can't run 'func.func' pass manager on 'builtin.module' op"));
+}
+
+#[test]
+fn a_pipeline_can_be_shown() {
+    let (_, _, message) = forklift(&["opt", "--cse", "--dump-pass-pipeline"], TWICE);
+    assert_eq!(message, "Pass Manager with 1 passes:\nbuiltin.module(\n  cse\n)\n");
+}
+
 #[test]
 fn filecheck_wants_some_input() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));

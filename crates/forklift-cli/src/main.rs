@@ -9,6 +9,7 @@ mod filecheck;
 mod lit;
 mod opt;
 mod options;
+mod passes;
 mod split_file;
 
 /// MLIR's tools in Rust

@@ -21,6 +21,7 @@ forklift-all.workspace = true
 forklift-filecheck.workspace = true
 forklift-ir.workspace = true
 forklift-lit.workspace = true
+forklift-passes.workspace = true
 forklift-test = { workspace = true, optional = true }
 regex.workspace = true
 

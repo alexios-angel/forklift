@@ -207,7 +207,6 @@ Dialect/SCF/trip_count.mlir
 Dialect/SCF/uplift-while.mlir
 Dialect/SCF/while-op-builder.mlir
 Dialect/SCF/wrap-while-loop-in-zero-trip-check.mlir
-Dialect/UB/canonicalize.mlir
 Dialect/UB/inlining.mlir
 IR/affine-walk.mlir
 IR/dense-resource-elements-attr.mlir
@@ -399,7 +398,6 @@ Transforms/buffer-results-to-out-params-hosit-static-allocs.mlir
 Transforms/buffer-results-to-out-params-modify-public-functions.mlir
 Transforms/buffer-results-to-out-params.mlir
 Transforms/canonicalize-block-merge.mlir
-Transforms/canonicalize-cse-between-iterations.mlir
 Transforms/canonicalize-filter-dialects.mlir
 Transforms/canonicalize-td.mlir
 Transforms/compose-subview.mlir
