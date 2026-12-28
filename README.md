@@ -47,7 +47,8 @@ compilers are built on it. Forklift is MLIR remade in pure Rust, and you can dri
 
 > [!NOTE]
 > Forklift is young. It covers a part of MLIR and is no replacement for the whole. Today it reads,
-> checks, changes and writes code. The passes that optimise it and carry it down a level come next.
+> checks, changes and writes code, and has the first two passes that make code simpler. The ones that
+> carry it down a level come later.
 
 ## 👀 Spot the difference
 
@@ -261,7 +262,7 @@ module {
 - A module can change while it is walked: the operation that the loop has can be moved, replaced or
   erased. Erasing the one that comes next raises `ErasedError`.
 - The dialects are `builtin`, `func`, `arith`, `cf`, `scf`, `ub` and `test` for now. Patterns and passes
-  aren't there yet.
+  aren't there yet in Python.
 
 </details>
 
@@ -327,6 +328,47 @@ added as a function in Rust: [`forklift-cf`](crates/forklift-cf/src/lib.rs) is a
 | `forklift not COMMAND` | `not`: succeeds if a command fails |
 | `forklift split-file FILE FOLDER` | `split-file`: writes the parts of a file to files |
 
+### 🧹 Let it tidy up
+
+Someone wrote this price list in a hurry:
+
+```mlir
+func.func @price(%cups: i32) -> i32 {
+  %two = arith.constant 2 : i32
+  %three = arith.constant 3 : i32
+  %each = arith.addi %two, %three : i32
+  %first = arith.muli %cups, %each : i32
+  %again = arith.muli %cups, %each : i32
+  %none = arith.subi %first, %again : i32
+  %total = arith.addi %first, %none : i32
+  %member = arith.constant true
+  cf.cond_br %member, ^yes, ^no
+^yes:
+  return %total : i32
+^no:
+  return %cups : i32
+}
+```
+
+`forklift opt --cse --canonicalize price.mlir` runs two passes over it. The first, `cse`, sees that the
+price is worked out twice. The second, `canonicalize`, adds 2 and 3, drops what adds nothing, and
+follows the only way that can be taken:
+
+```mlir
+module {
+  func.func @price(%arg0: i32) -> i32 {
+    %c5_i32 = arith.constant 5 : i32
+    %0 = arith.muli %arg0, %c5_i32 : i32
+    return %0 : i32
+  }
+}
+```
+
+`mlir-opt` gives the same text. Its way to write whole pipelines works too:
+`--pass-pipeline='builtin.module(func.func(cse,canonicalize{max-iterations=5}))'`.
+
+### Options
+
 The options are LLVM's as well: `--mlir-print-op-generic`, `--split-input-file`, `--verify-diagnostics`
 and so on. `forklift opt --help` lists them. An option that Forklift doesn't have is refused by name,
 never ignored.
@@ -339,12 +381,14 @@ never ignored.
 | ✅ | the checks of those dialects, with MLIR's messages |
 | ✅ | dialects of your own, in Rust and in Python, with a syntax of their own |
 | ✅ | xDSL's API for reading and changing code |
+| ✅ | the passes `canonicalize` and `cse`, MLIR's text for pipelines, and patterns and passes of your own in Rust |
+| 🚧 | what `canonicalize` knows: MLIR's rules for `arith`, `cf`, `func` and `ub`. Those for `scf` come next |
 | ✅ | LLVM's test tools: `lit`, `FileCheck`, `not` and `split-file` |
-| ⏳ | patterns, passes, `memref`, `llvm`, lowering, LLVM IR as text, C++ and Rust source as output, bytecode, a language server |
+| ⏳ | patterns and passes in Python, the other passes, `memref`, `llvm`, lowering, LLVM IR as text, C++ and Rust source as output, bytecode, a language server |
 | ❌ | dialects for graphics cards and single chips, and plug-ins in C++ |
 
 The measure is MLIR's own test files. They are here as LLVM has them, and a file counts only if all of
-it passes. Most of them test passes, which come next.
+it passes. Most of those that fail need a pass or a dialect that isn't there yet.
 
 <details>
 <summary><b>The count for each folder</b>, as <code>./progress</code> prints it</summary>
@@ -353,7 +397,7 @@ it passes. Most of them test passes, which come next.
                                       passed  failed  not covered
 IR                                        59      41           13
 Pass                                       0      30            0
-Transforms                                 0      70           22
+Transforms                                 1      69           22
 Analysis                                   0      19            5
 Interfaces                                 2       2           18
 Rewrite                                    0       1            0
@@ -363,15 +407,15 @@ Target/LLVMIR                              0     110          292
 mlir-reduce                                1       7            0
 mlir-lsp-server                            0      15            0
 mlir-pdll                                  0      21            0
-Dialect/Builtin                            3       4            0
+Dialect/Builtin                            4       3            0
 Dialect/Func                               0       1            3
-Dialect/ControlFlow                        2       2            3
+Dialect/ControlFlow                        3       1            3
 Dialect/Arith                              2      14           12
 Dialect/SCF                                1      14           30
-Dialect/UB                                 1       2            0
+Dialect/UB                                 2       1            0
 Dialect/MemRef                             0      19           13
 Dialect/LLVMIR                             0      45           29
-total                                     72     508          773
+total                                     76     504          773
 ```
 
 For each file that isn't covered, [not-covered.txt](tests/mlir/not-covered.txt) gives the reason:
@@ -467,7 +511,8 @@ Both tables are from one laptop, with the programs taking turns. Repeat them wit
   real `mlir-opt` it gives the same verdict as LLVM's on each of MLIR's test files that are covered.
 - **Rubbish in.** Random and broken texts have to give an error, never a crash. Try it for a minute:
   `FUZZ_SECONDS=60 cargo test --release -p forklift-all --test fuzz -- --nocapture`.
-- **Who tests the tests?** The code is broken on purpose, and a test has to notice.
+- **Who tests the tests?** The code is broken on purpose, and a test should notice. Of 127
+  mistakes in the last round, the tests noticed 96, and with those written since then 113.
 - **This page is tested too.** Its examples run with the tests.
 
 ## 🏁 Which one to use

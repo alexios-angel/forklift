@@ -78,3 +78,20 @@ fn says_what_the_readme_shows() {
     let said = format!("text\n{}", opt(folder, &["bigger.mlir"])[1]);
     assert_eq!([blocks.next(), blocks.next()], [Some(&*said); 2]);
 }
+
+/// It also shows a function before and after two passes.
+#[test]
+fn simplifies_what_the_readme_shows() {
+    let readme = include_str!("../../../README.md");
+    let (_, passes) = readme.split_once("Let it tidy up\n").unwrap();
+    let mut blocks =
+        passes.split("```mlir\n").skip(1).map(|rest| rest.split("```").next().unwrap());
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::write(folder.join("price.mlir"), blocks.next().unwrap()).unwrap();
+    let after = blocks.next().unwrap();
+    let pipeline = "--pass-pipeline=builtin.module(func.func(cse,canonicalize{max-iterations=5}))";
+    for passes in [&["--cse", "--canonicalize"][..], &[pipeline]] {
+        let [printed, said] = opt(folder, &[passes, &["price.mlir"]].concat());
+        assert_eq!((printed.trim_end(), &*said), (after.trim_end(), ""));
+    }
+}
