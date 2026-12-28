@@ -6,7 +6,10 @@ mod checks;
 mod flow;
 #[rustfmt::skip]
 mod ops;
+mod patterns;
 mod syntax;
+
+use std::sync::Arc;
 
 use forklift_ir::dialect::Dialect;
 
@@ -25,5 +28,7 @@ pub fn dialect() -> Dialect {
     dialect.directives.push(SWITCH_CASES);
     dialect.add_syntax(&syntax::OWN);
     dialect.add_checks(&checks::BEFORE_REGIONS, &checks::AFTER_REGIONS);
+    dialect.op_mut("if").fold = Some(Arc::new(patterns::swap_if_inverted));
+    patterns::add(&mut dialect);
     dialect
 }

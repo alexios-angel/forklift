@@ -382,6 +382,7 @@ name = "forklift-scf"
 version = "0.1.0"
 dependencies = [
  "forklift-arith",
+ "forklift-cf",
  "forklift-ir",
 ]
 

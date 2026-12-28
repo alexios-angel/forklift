@@ -3,7 +3,7 @@
 //! The rules are those of `mlir/lib/Dialect/ControlFlow/IR/ControlFlowOps.cpp` of LLVM 23.1.4, in
 //! their order.
 
-use forklift_arith as arith;
+use forklift_arith::make;
 use forklift_ir::Context;
 use forklift_ir::body::{BlockId, Body, OpId, OpRef, OpState, Place, ValueId};
 use forklift_ir::data::{Attr, Type, TypeData};
@@ -230,17 +230,10 @@ fn select_what_differs(rw: &mut Rewriter<'_>, op: OpId) -> Option<()> {
     if yes.values != no.values && !is_alone() {
         return None;
     }
+    let condition = rw.body.operand(op, 0);
     let pairs = yes.values.iter().zip(&no.values);
-    let values = pairs.map(|(&a, &b)| if a == b { a } else { select(rw, op, a, b) }).collect();
+    let values = pairs.map(|(&a, &b)| make::choose(rw, op, condition, a, b)).collect();
     branch(rw, op, &Jump { to: yes.to, values })
-}
-
-/// One value or the other, by the condition of a jump.
-fn select(rw: &mut Rewriter<'_>, op: OpId, yes: ValueId, no: ValueId) -> ValueId {
-    let (condition, ty) = (rw.body.operand(op, 0), rw.body.type_of(yes));
-    let select = arith::SelectOp::make(rw.cx, rw.body.loc(op), condition, yes, no, ty);
-    let select = rw.insert(select);
-    rw.body.result(select, 0)
 }
 
 /// After a jump on a condition, the same condition is known.
@@ -268,10 +261,7 @@ fn condition_is_known_in(rw: &mut Rewriter<'_>, op: OpId, number: usize) -> bool
     if uses.is_empty() || only_jump_to(rw.body, block).is_none() {
         return false;
     }
-    let value = rw.cx.int(Type::I1, i64::from(number == 0));
-    let constant = arith::ConstantOp::make(rw.cx, rw.body.loc(op), Type::I1, value);
-    let constant = rw.insert(constant);
-    let constant = rw.body.result(constant, 0);
+    let constant = make::number(rw, op, Type::I1, i64::from(number == 0));
     for (user, at) in uses {
         rw.modify(user, |body| body.set_operand(user, at, constant));
     }

@@ -4,6 +4,7 @@
 
 mod compare;
 mod folds;
+pub mod make;
 mod numbers;
 #[rustfmt::skip]
 mod ops;

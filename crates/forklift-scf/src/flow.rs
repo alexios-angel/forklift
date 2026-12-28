@@ -8,6 +8,7 @@ use forklift_ir::dialect::Dialect;
 use forklift_ir::int::Int;
 use forklift_ir::interfaces::Next::{After, Region};
 use forklift_ir::interfaces::{Loop, Next, RegionBranch, RegionEnd};
+use forklift_ir::rewrite::Folded;
 
 use crate::{ForOp, ForallOp, IfOp, IndexSwitchOp, WhileOp, YieldOp};
 
@@ -171,7 +172,7 @@ pub fn rank(cx: &Context, op: OpRef<'_>) -> usize {
 
 fn rounds(cx: &Context, op: OpRef<'_>) -> Option<Int> {
     let op = ForOp(op);
-    let bounds = [op.lower_bound(), op.upper_bound(), op.step()];
+    let bounds = [op.lower_bound(), op.upper_bound(), op.step()].map(Folded::Value);
     trip_count(cx, op.0.body, bounds, !op.unsigned_cmp(cx))
 }
 
@@ -181,53 +182,67 @@ fn rounds(cx: &Context, op: OpRef<'_>) -> Option<Int> {
 pub fn trip_count(
     cx: &Context,
     body: &Body,
-    [from, to, step]: [ValueId; 3],
+    [from, to, step]: [Folded; 3],
     is_signed: bool,
 ) -> Option<Int> {
-    let known = |value| cx.as_int(body.constant(cx, value)?);
-    let count = |number| Some(Int::new(cx.width(body.type_of(from)).unwrap_or(64), number));
-    let (first, last, by) = (known(from), known(to), known(step));
+    let ty = match from {
+        Folded::Value(value) => Some(body.type_of(value)),
+        Folded::Attr(attr) => cx.attr_type(attr),
+    };
+    let width = ty.and_then(|ty| cx.width(ty)).unwrap_or(64);
     if from == to {
-        return count(0);
+        return Some(Int::new(width, 0));
     }
-    if first.is_some_and(Int::is_zero) && to == step {
-        return count(1);
+    if number_of(cx, body, from).is_some_and(Int::is_zero) && to == step {
+        return Some(Int::new(width, 1));
     }
+    let by = number_of(cx, body, step);
     // With steps of zero it runs never or for ever.
     if by.is_some_and(Int::is_zero) {
         return None;
     }
-    let way = match (first, last) {
-        (Some(first), Some(last)) if is_signed && last.cmp_signed(first).is_le() => {
-            return count(0);
-        }
-        (Some(first), Some(last)) if last.cmp_unsigned(first).is_le() && !is_signed => {
-            return count(0);
-        }
-        (Some(first), Some(last)) => last.sub(first),
-        (None, None) => {
-            let way = way_between(cx, body, from, to, is_signed)?;
-            if is_signed && way.is_negative() {
-                return count(0);
-            }
-            way
-        }
-        _ => return None,
-    };
+    let way = way_between(cx, body, [from, to], is_signed)?;
+    if way.is_zero() {
+        return Some(way);
+    }
     let by = by.filter(|by| !is_signed || !by.is_negative())?;
     let whole = way.div_unsigned(by)?;
     let is_whole = way.rem_unsigned(by)?.is_zero();
     Some(if is_whole { whole } else { whole.add(&Int::new(whole.width(), 1)) })
 }
 
+fn number_of<'a>(cx: &'a Context, body: &Body, bound: Folded) -> Option<&'a Int> {
+    match bound {
+        Folded::Value(value) => cx.as_int(body.constant(cx, value)?),
+        Folded::Attr(attr) => cx.as_int(attr),
+    }
+}
+
+/// How far it is up from one number to another, if that is known. Zero if the other isn't larger.
+fn way_between(cx: &Context, body: &Body, [from, to]: [Folded; 2], is_signed: bool) -> Option<Int> {
+    let known = [from, to].map(|bound| number_of(cx, body, bound));
+    let (way, is_up) = match known {
+        [Some(first), Some(last)] if is_signed => (last.sub(first), last.cmp_signed(first).is_gt()),
+        [Some(first), Some(last)] => (last.sub(first), last.cmp_unsigned(first).is_gt()),
+        [None, None] => {
+            let way = added_between(cx, body, from, to, is_signed)?;
+            let is_up = !is_signed || !way.is_negative();
+            (way, is_up)
+        }
+        _ => return None,
+    };
+    Some(if is_up { way } else { Int::new(way.width(), 0) })
+}
+
 /// The constant that is added to `from` to get `to`, if that doesn't wrap around.
-fn way_between(
+fn added_between(
     cx: &Context,
     body: &Body,
-    from: ValueId,
-    to: ValueId,
+    from: Folded,
+    to: Folded,
     is_signed: bool,
 ) -> Option<Int> {
+    let (Folded::Value(from), Folded::Value(to)) = (from, to) else { return None };
     let sum = AddIOp::view(cx, body.op(body.maker(to)?))?;
     let needed = if is_signed { IntegerOverflowFlags::NSW } else { IntegerOverflowFlags::NUW };
     let fits = sum.lhs() == from && sum.overflow_flags(cx).has(needed);
