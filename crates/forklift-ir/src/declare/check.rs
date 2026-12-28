@@ -3,8 +3,12 @@
 //! The order and the messages are those of the code that `mlir-tblgen` generates
 //! (`OpDefinitionsGen.cpp`) and of `mlir/lib/IR/Operation.cpp`, of LLVM 23.1.4.
 
-use super::{AttrSlot, Condition, Constraint, Count, RegionSlot, Rule, Shape, Slot, Subject};
-use crate::body::OpRef;
+use std::iter;
+
+use super::{
+    AttrSlot, BlockPlace, Condition, Constraint, Count, RegionSlot, Rule, Shape, Slot, Subject,
+};
+use crate::body::{BlockId, OpRef};
 use crate::context::Context;
 use crate::data::{Attr, AttrData, DYNAMIC, Str, Type, TypeData};
 use crate::dialect::{Dialect, Trait};
@@ -75,7 +79,8 @@ impl Shape {
         for rule in &self.rules {
             self.relation(cx, op, rule)?;
         }
-        self.region_sizes(cx, op)
+        self.region_sizes(cx, op)?;
+        self.successor_places(cx, op)
     }
     /// Checks what holds for the operation as a whole.
     pub(crate) fn check_rest(&self, cx: &Context, op: OpRef<'_>) -> Checked {
@@ -268,12 +273,8 @@ impl Shape {
         })
     }
     fn region_sizes(&self, cx: &Context, op: OpRef<'_>) -> Checked {
-        let more = (op.regions().len() + 1).saturating_sub(self.regions.len());
-        let slots = self
-            .regions
-            .iter()
-            .flat_map(|slot| std::iter::repeat_n(slot, if slot.many { more } else { 1 }));
-        for (number, (slot, &region)) in slots.zip(op.regions()).enumerate() {
+        let slots = one_for_each(&self.regions, |slot| slot.many, op.regions());
+        for (number, (slot, &region)) in slots.enumerate() {
             let count = op.body.region_blocks(region).count();
             if let Some(size) = slot.wrong_size(count) {
                 // The importer gives these names to regions that have none in MLIR.
@@ -286,6 +287,48 @@ impl Shape {
             }
         }
         Ok(())
+    }
+    fn successor_places(&self, cx: &Context, op: OpRef<'_>) -> Checked {
+        let slots = one_for_each(&self.successors, |slot| slot.many, op.successors());
+        // Only those that have to be somewhere are counted.
+        let placed = slots.filter(|(slot, _)| slot.place != BlockPlace::Any);
+        for (number, (slot, &block)) in placed.enumerate() {
+            if let Some(place) = wrong_place(op, slot.place, block) {
+                let name = &slot.name;
+                let message =
+                    format!("successor #{number} ('{name}') failed to verify constraint: {place}");
+                return Err(op.op_error(cx, &message));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The declaration of each part. One that stands for many is given for all that the others leave.
+fn one_for_each<'a, S, P>(
+    slots: &'a [S],
+    is_many: impl Fn(&S) -> bool + 'a,
+    parts: &'a [P],
+) -> impl Iterator<Item = (&'a S, &'a P)> {
+    let more = (parts.len() + 1).saturating_sub(slots.len());
+    let times = move |slot: &'a S| iter::repeat_n(slot, if is_many(slot) { more } else { 1 });
+    slots.iter().flat_map(times).zip(parts)
+}
+
+/// Where a block to jump to has to be, if it isn't there.
+fn wrong_place(op: OpRef<'_>, place: BlockPlace, block: BlockId) -> Option<&'static str> {
+    let body = op.body;
+    let here = body.block_of(op.id)?;
+    let blocks = body.region_blocks(body.region_of(here)?);
+    let mut after = blocks.skip_while(|&block| block != here).skip(1);
+    match place {
+        BlockPlace::Next if after.next() != Some(block) => {
+            Some("the fallthrough block (the block immediately following the op's block)")
+        }
+        BlockPlace::Later if after.all(|later| later != block) => {
+            Some("a forward block (a block listed after the op's block)")
+        }
+        _ => None,
     }
 }
 

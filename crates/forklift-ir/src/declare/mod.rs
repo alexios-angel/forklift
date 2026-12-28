@@ -96,11 +96,24 @@ pub struct RegionSlot {
     pub many: bool,
 }
 
+/// Where a block to jump to has to be.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BlockPlace {
+    /// Anywhere.
+    Any,
+    /// Right after the operation's block.
+    Next,
+    /// Somewhere after the operation's block.
+    Later,
+}
+
 /// Blocks to jump to, with a name.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SuccessorSlot {
     /// The name.
     pub name: String,
+    /// Where they have to be.
+    pub place: BlockPlace,
     /// Whether it stands for any number of blocks.
     pub many: bool,
 }

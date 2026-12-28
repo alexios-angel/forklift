@@ -121,6 +121,11 @@ format = "$body attr-dict"
 summary = "is held, by whatever it is in"
 traits = ["HasAncestor(toy.hold)"]
 format = "attr-dict"
+[op.jump]
+summary = "goes on, or forward"
+successors = { on = "next", over = "later*" }
+traits = ["Terminator"]
+format = "$on (`or` $over^)? attr-dict"
 "##;
 
 fn read(text: &str, generic: bool) -> Result<String, String> {
@@ -163,6 +168,8 @@ fn formats_come_back() {
         "%a:2, %b = toy.two(i32, i32) and(i64)",
         "%b = toy.two() and(i64)",
         "toy.maybe empty {a = #toy.size<\"very small\">, b = #toy.size<large>}",
+        "toy.hold {\n  toy.jump ^bb1 or ^bb2, ^bb2\n^bb1:  // pred: ^bb0\n  toy.jump ^bb2\n\
+         ^bb2:  // 3 preds: ^bb0, ^bb0, ^bb1\n  toy.end\n}",
     ];
     for text in cases {
         assert_eq!(read(text, false).as_deref(), Ok(text));
@@ -179,7 +186,7 @@ fn defaults_are_filled_in() {
 }
 
 /// What is wrong, and the error.
-const ERRORS: [(&str, &str); 20] = [
+const ERRORS: [(&str, &str); 22] = [
     ("toy.add %0#0 : i32", "2:13: error: expected ','"),
     (
         "%1 = toy.add %0#0, %0#1 : f32",
@@ -201,6 +208,16 @@ const ERRORS: [(&str, &str); 20] = [
         "2:32: error: expected one of [very small, large] for how big, got: tiny",
     ),
     ("toy.maybe empty {a = #toy.size<1>}", "2:32: error: expected keyword for how big"),
+    (
+        "toy.hold {\n  toy.jump ^c\n^b:\n  toy.jump ^c\n^c:\n  toy.end\n}",
+        "3:3: error: 'toy.jump' op successor #0 ('on') failed to verify constraint: the \
+         fallthrough block (the block immediately following the op's block)",
+    ),
+    (
+        "toy.hold {\n  toy.jump ^b\n^b:\n  toy.jump ^c or ^b\n^c:\n  toy.end\n}",
+        "5:3: error: 'toy.jump' op successor #1 ('over') failed to verify constraint: a forward \
+         block (a block listed after the op's block)",
+    ),
     ("toy.nothing", "2:1: error: custom op 'toy.nothing' is unknown"),
     ("toy.maybe empty {a = !toy.bag<i32>}", "2:27: error: unknown  type `bag` in dialect `toy`"),
     (

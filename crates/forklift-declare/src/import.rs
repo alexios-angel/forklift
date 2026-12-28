@@ -57,6 +57,16 @@ const TRANSFORMS: [(&str, &str); 6] = [
     ("::llvm::cast<::mlir::VectorType>($_self).getElementType()", "element"),
 ];
 
+/// Where a block to jump to has to be, by the C++ text.
+const PLACES: [(&str, &str); 2] = [
+    ("$_self == ($_op).getBlock()->getNextNode()", "next"),
+    (
+        "[&] { for (::mlir::Block *block = ($_op).getBlock()->getNextNode(); block; block = \
+         block->getNextNode()) if (block == $_self) return true; return false; }()",
+        "later",
+    ),
+];
+
 type Table = BTreeMap<String, String>;
 
 /// What the operations of a dialect use, by name.
@@ -546,6 +556,15 @@ fn class_name(record: &str) -> &str {
     record.split_once('_').map_or(record, |(_, class)| class)
 }
 
+/// Where a block to jump to has to be.
+fn block_place(record: Record<'_>) -> Result<&'static str, String> {
+    let Some(predicate) = record.def("predicate") else { return Ok("any") };
+    let cpp = one_line(predicate.text("predExpr").unwrap_or_default());
+    let inside = cpp.strip_prefix('(').and_then(|cpp| cpp.strip_suffix(')'));
+    let found = PLACES.iter().find(|(from, _)| inside.is_some_and(|cpp| cpp.trim() == *from));
+    found.map(|(_, to)| *to).ok_or_else(|| format!("the place of a block '{cpp}' isn't known"))
+}
+
 impl OpText {
     fn write(self, op: Record<'_>, format: Option<&str>) -> Result<String, String> {
         let summary = one_line(op.text("summary").unwrap_or_default());
@@ -557,10 +576,10 @@ impl OpText {
         inline(&mut text, "results", &self.results);
         inline(&mut text, "regions", &regions(op)?);
         let successors = op.args("successors").into_iter().map(|(record, name)| {
-            let many = if record.is_a("VariadicSuccessor") { "any*" } else { "any" };
-            (name.to_owned(), many.to_owned())
+            let many = if record.is_a("VariadicSuccessor") { "*" } else { "" };
+            Ok((name.to_owned(), block_place(record)?.to_owned() + many))
         });
-        inline(&mut text, "successors", &successors.collect::<Vec<_>>());
+        inline(&mut text, "successors", &successors.collect::<Result<Vec<_>, String>>()?);
         list(&mut text, "traits", &self.traits);
         list(&mut text, "interfaces", &self.interfaces);
         list(&mut text, "effects", &self.effects);

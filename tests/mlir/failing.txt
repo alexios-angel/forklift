@@ -269,7 +269,6 @@ IR/test-matchers.mlir
 IR/test-pattern-logging-listener.mlir
 IR/test-region-branch-op-verifier.mlir
 IR/test-side-effects.mlir
-IR/test-successor-verifier.mlir
 IR/test-symbol-rauw.mlir
 IR/test-symbol-uses.mlir
 IR/test-take-body.mlir

@@ -8,8 +8,8 @@ use toml::{Table, Value};
 
 use super::format::{self, Element, Format};
 use super::{
-    AttrSlot, ByHand, Cases, Condition, Constraint, Count, Derived, Effect, ParamKind, ParamSlot,
-    Property, RegionSlot, Rule, Shape, Slot, SuccessorSlot,
+    AttrSlot, BlockPlace, ByHand, Cases, Condition, Constraint, Count, Derived, Effect, ParamKind,
+    ParamSlot, Property, RegionSlot, Rule, Shape, Slot, SuccessorSlot,
 };
 use crate::dialect::{Dialect, OpDef, ParamDef, Trait};
 
@@ -436,13 +436,15 @@ fn region_slot(name: String, text: &str) -> Result<RegionSlot, String> {
     Ok(RegionSlot { name, blocks, many })
 }
 
-/// Reads `any` or `any*`.
+/// Reads `any`, `next` or `later`, with a `*` after it for any number of blocks.
 fn successor_slot(name: String, text: &str) -> Result<SuccessorSlot, String> {
-    match text {
-        "any" => Ok(SuccessorSlot { name, many: false }),
-        "any*" => Ok(SuccessorSlot { name, many: true }),
-        _ => Err(format!("a successor is 'any' or 'any*', not '{text}'")),
-    }
+    let place = match text.trim_end_matches('*') {
+        "any" => BlockPlace::Any,
+        "next" => BlockPlace::Next,
+        "later" => BlockPlace::Later,
+        _ => return Err(format!("a successor is 'any', 'next' or 'later', not '{text}'")),
+    };
+    Ok(SuccessorSlot { name, place, many: text.ends_with('*') })
 }
 
 /// Reads `write` or `read source`.

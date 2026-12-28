@@ -1957,7 +1957,7 @@ format = "prop-dict attr-dict"
 [op.fallthrough_br]
 summary = "branch whose successors are constrained by predicates"
 class = "TestFallthroughBranchOp"
-successors = { target = "any", forwardTargets = "any*" }
+successors = { target = "next", forwardTargets = "later*" }
 traits = ["Terminator"]
 format = "$target `forward` `[` $forwardTargets `]` attr-dict"
 
