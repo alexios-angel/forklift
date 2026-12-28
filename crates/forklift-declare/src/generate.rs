@@ -390,6 +390,10 @@ mod tests {
         for (from, to) in [
             ("lowerBound", "lower_bound"),
             ("CConv", "c_conv"),
+            ("isHTMLName", "is_html_name"),
+            ("some_Name", "some_name"),
+            ("aBCd", "a_b_cd"),
+            ("lastID", "last_id"),
             ("in", "in_"),
             ("sym_name", "sym_name"),
         ] {

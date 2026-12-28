@@ -3,6 +3,7 @@
 use forklift_ir::Context;
 use forklift_ir::body::{Body, OpId, OpState, Place, RegionId, ValueId};
 use forklift_ir::data::{Attr, Type};
+use forklift_ir::dominance::Dominance;
 use forklift_ir::float::FloatKind;
 use forklift_ir::location::Loc;
 use forklift_ir::text::{Named, OpReader, PrintOptions, parse, print_op, print_part};
@@ -313,10 +314,36 @@ fn order_in_a_block() {
     let state = || OpState::new(cx.name("a.d"), Loc::UNKNOWN);
     order.push(body.insert(state(), Place::End(block)));
     order.insert(1, body.insert(state(), Place::Before(order[1])));
+    order.push(body.insert(state(), Place::End(block)));
     for (at, one) in order.iter().enumerate() {
         let later = order.iter().map(|other| body.is_before(*one, *other));
-        assert_eq!(later.collect::<Vec<_>>(), [0, 1, 2, 3].map(|other| at < other));
+        assert_eq!(later.collect::<Vec<_>>(), [0, 1, 2, 3, 4].map(|other| at < other));
     }
+}
+
+#[test]
+fn unknown_dialects_have_to_be_allowed() {
+    let text = "\"a.b\"() : () -> ()";
+    for allowed in [false, true] {
+        let cx = Context::new(vec![]);
+        let cx = if allowed { cx.with_unregistered(true) } else { cx };
+        let source = cx.add_source("t", text);
+        assert_eq!(parse(&cx, source, 0..text.len()).is_ok(), allowed);
+    }
+}
+
+/// Whatever is in a block that nothing leads to never runs, so all other blocks are on each way to it.
+#[test]
+fn everything_dominates_what_is_never_reached() {
+    let cx = context();
+    let text = "\"a.b\"() ({\n  \"a.c\"() : () -> ()\n^bb1:\n  \"a.d\"() : () -> ()\n}) : () -> ()";
+    let body = read(&cx, text).expect("a right module");
+    let block = body.entry(body.regions(body.root())[0]).expect("a module's block");
+    let op = body.first_op(block).expect("an operation");
+    let blocks: Vec<_> = body.region_blocks(body.regions(op)[0]).collect();
+    let dominance = Dominance::new(&body, body.root());
+    assert!(dominance.block_dominates(&body, blocks[0], blocks[1]));
+    assert!(!dominance.block_dominates(&body, blocks[1], blocks[0]));
 }
 
 /// An operation with a region of two blocks, and one without after it.

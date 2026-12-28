@@ -62,6 +62,12 @@ format = "`<` $value `>`"
 [attr.pair]
 params = { a = "int(64)", b = "int(64)", c = "int(64)" }
 format = "`<` struct($a, $b) `,` $c `>`"
+[attr.lists]
+params = { a = "[int(64)]", b = "[int(64)]" }
+format = "`<` struct(params) `>`"
+[property.Pace]
+summary = "a pace"
+kind = "enum(Size)"
 [attr_constraint.Quiet]
 summary = "how quiet"
 is = "is(toy.quiet)"
@@ -139,6 +145,10 @@ format = "$body attr-dict"
 summary = "is held, by whatever it is in"
 traits = ["HasAncestor(toy.hold)"]
 format = "attr-dict"
+[op.walk]
+summary = "may say how"
+properties = { pace = "Pace = 0 : i32" }
+format = "(`at` $pace^)? attr-dict"
 [op.hush]
 summary = "has an attribute that can say nothing"
 attributes = { how = "Quiet" }
@@ -202,6 +212,8 @@ fn formats_come_back() {
         "%a:2, %b = toy.two(i32, i32) and(i64)",
         "%b = toy.two() and(i64)",
         "toy.maybe empty {a = #toy.size<\"very small\">, b = #toy.size<large>}",
+        "toy.walk at large {b}",
+        "toy.walk {b}",
         "toy.hush <5>",
         "toy.hush #toy.quiet {b}",
         // MLIR decides on the space after a group as if the group weren't there.
@@ -209,6 +221,7 @@ fn formats_come_back() {
         "toy.maybe empty {a = #toy.spot<x = 1, y = 2>, b = #toy.spot<x = 3>}",
         "toy.maybe empty {a = #toy.pair<a = 1, b = 2, 3>}",
         "toy.maybe empty {a = #toy.real<1.500000e+00>}",
+        "toy.maybe empty {a = #toy.lists<a = [1, 2], b = 3, 4>}",
         "toy.hold {\n  toy.jump ^bb1 or ^bb2, ^bb2\n^bb1:  // pred: ^bb0\n  toy.jump ^bb2\n\
          ^bb2:  // 3 preds: ^bb0, ^bb0, ^bb1\n  toy.end\n}",
     ];

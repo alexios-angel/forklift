@@ -257,6 +257,26 @@ module {
     }
 }
 
+/// A message about an argument says which block has it.
+#[test]
+fn an_argument_out_of_reach_is_named_by_its_block() {
+    let text = "\
+\"own.made\"() ({
+  \"x.br\"()[^bb1, ^bb2] : () -> ()
+^bb1(%x: i32):
+  \"own.end\"() : () -> ()
+^bb2:
+  \"own.end\"(%x) : (i32) -> ()
+}) : () -> ()
+";
+    let cx = Context::new(vec![dialect()]).with_unregistered(true);
+    let source = cx.add_source("t", text);
+    let body = parse(&cx, source, 0..text.len()).expect("right syntax");
+    let error = verify(&cx, body.op(body.root())).expect_err("no way to the argument").render(&cx);
+    let note = "operand defined as a block argument (block #1 in the same region)";
+    assert!(error.contains("does not dominate this use") && error.contains(note), "{error}");
+}
+
 /// An operation whose syntax and checks another language has. It counts how often it is written.
 fn foreign(written: &Arc<AtomicUsize>) -> Dialect {
     let written = Arc::clone(written);

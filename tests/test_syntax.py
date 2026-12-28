@@ -204,6 +204,23 @@ def test_an_operation_that_parse_put_into_a_block_is_refused(ctx):
         Parser(ctx, "cafe.lost").parse_operation()
 
 
+def test_a_syntax_can_give_an_operation_without_operands(ctx):
+    class Plain(IRDLOperation):
+        name = "cafe.plain"
+
+        @classmethod
+        def parse(cls, parser):
+            parser.parse_keyword("please")
+            return cls()
+
+        def print(self, printer):
+            printer.print_string(" please")
+
+    ctx.load_op(irdl_op_definition(Plain))
+    text = "module {\n  cafe.plain please\n  cafe.plain please\n}"
+    assert str(Parser(ctx, text).parse_module()).strip() == text
+
+
 def test_a_mistake_in_a_format_is_shown():
     class Fancy(IRDLOperation):
         name = "cafe.fancy"

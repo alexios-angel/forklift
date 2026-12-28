@@ -42,6 +42,21 @@ fn syntaxes_come_back() {
     assert_eq!(round_trip(text), text);
 }
 
+/// Names that say what the attribute says take its place, and arguments aren't shown.
+#[test]
+fn what_the_text_leaves_out() {
+    let named = "module {\n  %a, %b = test.string_attr_pretty_name\n}\n";
+    assert_eq!(round_trip(named), named);
+    let other =
+        r#"%0:2 = "test.string_attr_pretty_name"() {names = ["a", "0"]} : () -> (i32, i32)"#;
+    assert!(round_trip(other).contains("test.string_attr_pretty_name attributes {names = "));
+    let region = r#""test.single_no_terminator_custom_asm_op"() ({
+^bb0(%a: i32):
+  "x.use"() : () -> ()
+}) : () -> ()"#;
+    assert!(!round_trip(region).contains("^bb0"));
+}
+
 #[test]
 fn parts_of_formats_come_back() {
     let text = r#"module {

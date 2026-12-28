@@ -36,6 +36,24 @@ fn splits_input_at_a_marker() {
 }
 
 #[test]
+fn a_line_that_is_almost_a_marker_is_pointed_at() {
+    let file = "module {}\n// ---- -\nmodule {}\n";
+    let (_, _, message) = forklift(&["opt", "--split-input-file", "-"], file);
+    let wanted = "<stdin>:2:7: warning: near miss with file split marker\n// ---- -\n      ^\n";
+    assert_eq!(message, wanted);
+}
+
+/// What isn't kept in the generic form is lost for good, so the check has to use that one.
+#[test]
+fn a_module_is_compared_in_the_generic_form() {
+    let text =
+        "func.func @f(%a: i32) -> i32 {\n  %b = arith.addi %a, %a : i32\n  return %b : i32\n}\n";
+    let (code, printed, message) = forklift(&["opt", "--verify-roundtrip", "-"], text);
+    assert_eq!((code, message.as_str()), (Some(0), ""));
+    assert!(printed.contains("arith.addi %arg0, %arg0 : i32"));
+}
+
+#[test]
 fn filecheck_wants_some_input() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let checks = folder.join("nothing.txt");

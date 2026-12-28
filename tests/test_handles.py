@@ -280,6 +280,29 @@ def test_operations_move_between_modules():
     source.verify()
 
 
+def test_functions_follow_the_module_that_they_are_in():
+    text = 'module @f {\n  "test.op"() : () -> ()\n}\nmodule @g {\n  "test.op"() : () -> ()\n}'
+    source = Module.from_text(text)
+    f, g = source.ops
+    inside = g.regions[0].block.first_op
+    moved = f.regions[0].block.first_op
+    moved.detach()
+    source.body.block.add_op(moved)
+    assert inside.parent_op() is g and g.parent_op() is source
+    target = Module.from_text('"test.op"() {x = "a longer text"} : () -> ()\n' * 50)
+    target.body.block.add_op(source)
+    assert inside.parent_op() is g and g.parent_op() is source and source.parent_op() is target
+    inside.attributes["seen"] = UnitAttr()
+    assert str(target).count("seen") == 1
+    target.verify()
+
+
+def test_an_attribute_has_a_text_as_its_name(module):
+    attributes = module.ops.first.attributes
+    assert "value" in attributes and "x" not in attributes
+    assert 1 not in attributes and None not in attributes
+
+
 # ---- Copies --------------------------------------------------------------------------------------
 
 
@@ -306,6 +329,20 @@ def test_a_copy_learns_what_stands_for_what(module):
     assert values[block.first_op.results[0]] is new.first_op.results[0]
     assert list(new.first_op.operands) == [other.results[0]] * 2
     assert copy.parent is None and loop.parent is module.body.block
+
+
+def test_a_copy_of_a_function_learns_it_too():
+    """A function could share its body with its copy, but not if someone wants to know the parts."""
+    text = '"test.op"() ({\n^bb0(%a: i32):\n  "test.op"(%a) : (i32) -> ()\n}) : () -> ()'
+    module = Module.from_text(f"module @f {{\n{text}\n}}")
+    values, blocks = {}, {}
+    by_value, by_block = module.clone(values), module.clone(None, blocks)
+
+    def block(module):
+        return next(op for op in module.walk() if op.name == "test.op").regions[0].block
+
+    assert values[block(module).args[0]] is block(by_value).args[0]
+    assert blocks[block(module)] is block(by_block)
 
 
 # ---- Memory and threads --------------------------------------------------------------------------
