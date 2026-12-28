@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from forklift.dialects.builtin import SymbolNameConstraint
+from forklift.dialects.builtin import IntegerAttr, IntegerType, SymbolNameConstraint
+from forklift.interfaces import (
+    HasFolderInterface,
+    LoopLikeOpInterface,
+    RegionBranchOpInterface,
+    RegionBranchTerminatorOpInterface,
+)
 from forklift.ir import (
     Attribute,
     Block,
@@ -21,6 +27,7 @@ from forklift.irdl import (
     irdl_op_definition,
     opt_prop_def,
     prop_def,
+    result_def,
     traits_def,
     var_operand_def,
     var_region_def,
@@ -30,10 +37,13 @@ from forklift.irdl import (
 from forklift.parser import AttrParser
 from forklift.printer import Printer
 from forklift.traits import (
+    ConstantLike,
     IsTerminator,
     MemoryReadEffect,
     MemoryWriteEffect,
     Pure,
+    RegionBranchPoint,
+    RegionSuccessor,
     SymbolOpInterface,
 )
 
@@ -246,6 +256,28 @@ class TestWriteOp(IRDLOperation):
         )
 
 
+@irdl_op_definition
+class TestConstantOp(IRDLOperation, HasFolderInterface):
+    """
+    Minimal integer constant op for tests that need a `ConstantLike` producer.
+    """
+
+    name = "test.constant"
+
+    result = result_def(IntegerType)
+    value = prop_def(IntegerAttr)
+
+    traits = traits_def(Pure(), ConstantLike())
+
+    def __init__(self, value: int | IntegerAttr, value_type: IntegerType):
+        if isinstance(value, int):
+            value = IntegerAttr(value, value_type)
+        super().__init__(result_types=[value_type], properties={"value": value})
+
+    def fold(self) -> tuple[Attribute]:
+        return (self.value,)
+
+
 @irdl_attr_definition
 class TestType(Data[str], TypeAttribute):
     """
@@ -303,6 +335,73 @@ class TestSymbolOp(IRDLOperation):
         )
 
 
+@irdl_op_definition
+class TestRegionBranchOp(IRDLOperation, RegionBranchOpInterface):
+    """
+    This operation can take an arbitrary number of operands, results and regions.
+    It implements RegionBranchOpInterface, and is used in filecheck testing of
+    the RegionBranchOpTrait verifier.
+    """
+
+    name = "test.region_branch_op"
+
+    res = var_result_def()
+    ops = var_operand_def()
+    regs = var_region_def()
+
+    def successor_regions(self, point: RegionBranchPoint) -> Sequence[RegionSuccessor]:
+        """
+        Enters the first region, if any. Every region branches back to the parent
+        operation.
+        """
+        if point.is_parent() and self.regions:
+            return [RegionSuccessor(self.regions[0])]
+        return [RegionSuccessor(self)]
+
+
+@irdl_op_definition
+class TestLoopLikeOp(IRDLOperation, LoopLikeOpInterface):
+    """
+    This operation can take an arbitrary number of operands, results and regions.
+    It implements LoopLikeOpInterface with all of its regions as loop regions, and
+    prints a line for every call of an interface method, so that filecheck tests can
+    check which methods a transformation calls.
+    """
+
+    name = "test.loop_like"
+
+    res = var_result_def()
+    ops = var_operand_def()
+    regs = var_region_def()
+
+    def get_loop_regions(self) -> Sequence[Region]:
+        print(f"{self.name}: get_loop_regions")
+        return tuple(self.regs)
+
+    def move_out_of_loop(self, op: Operation) -> None:
+        results = ", ".join(f"%{res.name_hint}" for res in op.results)
+        print(f"{self.name}: move_out_of_loop({results} = {op.name})")
+        super().move_out_of_loop(op)
+
+
+@irdl_op_definition
+class TestRegionBranchTerminatorOp(IRDLOperation, RegionBranchTerminatorOpInterface):
+    """
+    This terminator can take an arbitrary number of operands, results and
+    successors. It implements RegionBranchTerminatorOpInterface, and is used in
+    filecheck testing of the RegionBranchTerminatorOpTrait verifier, which rejects
+    results and successors.
+    """
+
+    name = "test.region_branch_terminator"
+
+    res = var_result_def()
+    ops = var_operand_def()
+    successor = var_successor_def()
+
+    traits = traits_def(IsTerminator())
+
+
 Test = Dialect(
     "test",
     [
@@ -312,6 +411,9 @@ Test = Dialect(
         TestTermOp,
         TestWriteOp,
         TestSymbolOp,
+        TestRegionBranchOp,
+        TestRegionBranchTerminatorOp,
+        TestLoopLikeOp,
     ],
     [
         TestType,
