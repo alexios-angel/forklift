@@ -10,7 +10,7 @@ use super::print::PrintOptions;
 use super::sanitized;
 use crate::body::{BlockId, Body, OpId, OpRef, RegionId, Source, ValueId};
 use crate::context::Context;
-use crate::data::{Attr, Location};
+use crate::data::{Attr, Location, TypeData};
 use crate::dialect::Trait;
 use crate::ids::Id as _;
 
@@ -164,7 +164,11 @@ impl Namer<'_> {
         self.names.bodies.get_mut(&std::ptr::from_ref(body)).expect("a body that was added")
     }
     fn name_region(&mut self, body: &Body, region: RegionId) {
-        self.name_blocks(body, body.region_blocks(region));
+        self.name_blocks(body, body.region_blocks(region), self.block_name(body, region));
+        for (value, name) in self.own_arg_names(body, region) {
+            let name = self.kept(body, value).unwrap_or(name);
+            self.set(body, value, Some(name));
+        }
         for (block, number) in body.region_blocks(region).zip(0..) {
             for index in 0..body.args(block).len() {
                 self.name_arg(body, block, index, number == 0);
@@ -172,16 +176,25 @@ impl Namer<'_> {
             body.block_ops(block).for_each(|op| self.name_op(body, op));
         }
     }
+    /// How the operation around a region names the blocks in it, if it does.
+    fn block_name(&self, body: &Body, region: RegionId) -> Option<fn(usize) -> String> {
+        let op = body.owner(region).filter(|_| !self.options.generic)?;
+        body.op(op).def(self.cx)?.interfaces.block_name
+    }
     /// Numbers blocks. One that was given a name keeps it, with a number if another one has it too.
-    fn name_blocks(&mut self, body: &Body, blocks: impl Iterator<Item = BlockId>) {
+    fn name_blocks(
+        &mut self,
+        body: &Body,
+        blocks: impl Iterator<Item = BlockId>,
+        own_name: Option<fn(usize) -> String>,
+    ) {
         let mut used = FxHashSet::default();
         for (block, number) in blocks.zip(0..) {
             self.names(body).blocks[block.row()] = number;
-            let Some(stem) = body.block_name(block).map(|name| self.cx.text(name)) else {
-                continue;
-            };
+            let kept = body.block_name(block).map(|name| self.cx.text(name).to_owned());
+            let Some(stem) = kept.or_else(|| Some(own_name?(number as usize))) else { continue };
             let mut later = (1..).map(|number| format!("{stem}_{number}"));
-            let mut name = stem.to_owned();
+            let mut name = stem.clone();
             while !used.insert(name.clone()) {
                 name = later.next().expect("numbers don't end");
             }
@@ -199,8 +212,10 @@ impl Namer<'_> {
             body.operands(user).for_each(|value| self.name_if_new(body, value));
         }
         match op.successors().first().and_then(|&block| body.region_of(block)) {
-            Some(region) => self.name_blocks(body, body.region_blocks(region)),
-            None => self.name_blocks(body, op.successors().iter().copied()),
+            Some(region) => {
+                self.name_blocks(body, body.region_blocks(region), self.block_name(body, region));
+            }
+            None => self.name_blocks(body, op.successors().iter().copied(), None),
         }
     }
     fn name_if_new(&mut self, body: &Body, value: ValueId) {
@@ -211,12 +226,15 @@ impl Namer<'_> {
         }
     }
     fn name_arg(&mut self, body: &Body, block: BlockId, index: usize, in_entry: bool) {
+        let value = body.args(block)[index];
+        if self.names(body).values[value.row()] != 0 {
+            return;
+        }
         let mut name = None;
         if in_entry {
             name = Some(format!("arg{}", self.next.argument));
             self.next.argument += 1;
         }
-        let value = body.args(block)[index];
         let from_loc = self.name_in_loc(body.arg_loc(block, index).to_attr(self.cx));
         self.set(body, value, self.kept(body, value).or(from_loc).or(name));
     }
@@ -269,7 +287,33 @@ impl Namer<'_> {
         } else if let Some(shape) = &def.shape {
             shape.name_results(self.cx, op, &mut give);
         }
+        if given.is_empty() {
+            let named = op.results().map(|value| self.name_by_type(op.body, value));
+            given = named.collect::<Option<_>>().unwrap_or_default();
+        }
         given
+    }
+    /// The names that the operation around a region gives to arguments in it. If it gives none, the
+    /// types of the arguments of the first block can.
+    fn own_arg_names(&self, body: &Body, region: RegionId) -> Vec<(ValueId, String)> {
+        let mut given = Vec::new();
+        let Some(op) = body.owner(region).filter(|_| !self.options.generic) else { return given };
+        let op = OpRef { body, id: op };
+        if let Some(names) = op.def(self.cx).and_then(|def| def.interfaces.argument_names) {
+            names(self.cx, op, region, &mut |value, name| given.push((value, name.to_owned())));
+        }
+        if given.is_empty() {
+            let args = body.entry(region).map_or(&[][..], |entry| body.args(entry));
+            given.extend(args.iter().filter_map(|&arg| self.name_by_type(body, arg)));
+        }
+        given
+    }
+    fn name_by_type(&self, body: &Body, value: ValueId) -> Option<(ValueId, String)> {
+        let TypeData::Dialect { definition, .. } = self.cx.type_data(body.type_of(value)) else {
+            return None;
+        };
+        let name = self.cx.type_def(*definition).1.value_name.as_ref()?;
+        Some((value, name.clone()))
     }
     fn name_in_loc(&self, loc: Attr) -> Option<String> {
         if self.options.names_from_locations { find_name(self.cx, loc) } else { None }

@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use crate::body::{Body, OpId, OpRef, ValueId};
+use crate::body::{Body, OpId, OpRef, RegionId, ValueId};
 use crate::context::Context;
 use crate::data::{Attr, DYNAMIC, Sign, Signature, Type, TypeData};
 use crate::dialect::Trait;
@@ -91,6 +91,10 @@ pub type SetName<'a> = &'a mut dyn FnMut(ValueId, &str);
 pub struct Interfaces {
     /// Names for results.
     pub result_names: Option<fn(&Context, OpRef<'_>, SetName<'_>)>,
+    /// Names for the arguments of the blocks in a region.
+    pub argument_names: Option<fn(&Context, OpRef<'_>, RegionId, SetName<'_>)>,
+    /// The name of the block with this number in a region.
+    pub block_name: Option<fn(usize) -> String>,
     /// What the block with this number among the successors gets.
     pub branch: Option<fn(&Context, OpRef<'_>, usize) -> Passed>,
     /// How control moves between its regions.

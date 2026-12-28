@@ -346,3 +346,53 @@ module {
     let body = parse(&cx, source, 0..text.len()).unwrap();
     assert_eq!(print_op(&cx, body.op(body.root()), &PrintOptions::default()), text);
 }
+
+const NAMES: &str = r#"
+name = "called"
+[type.cat]
+[op.names]
+regions = { body = "any" }
+[op.stop]
+traits = ["Terminator"]
+[op.makes]
+results = { out = "Any*" }
+[type_constraint.Any]
+summary = "any type"
+is = "any"
+"#;
+
+/// An operation can name what is in its regions, and a type its values. Neither is in the generic
+/// form. The arguments of all blocks get their names first, so their numbers come first too.
+#[test]
+fn operations_and_types_give_names() {
+    let mut dialect = load(NAMES).unwrap();
+    dialect.type_mut("cat").value_name = Some("tom".to_owned());
+    let interfaces = &mut dialect.op_mut("names").interfaces;
+    interfaces.block_name = Some(|number| format!("part{number}"));
+    interfaces.argument_names = Some(|_, op, region, set| {
+        let args = op.body.region_blocks(region).flat_map(|block| op.body.args(block));
+        args.skip(1).for_each(|&arg| set(arg, "it"));
+    });
+    let cx = Context::new(vec![dialect]);
+    let text = "\
+module {
+  %tom = \"called.makes\"() : () -> !called.cat
+  %0:2 = \"called.makes\"() : () -> (!called.cat, i32)
+  \"called.names\"() ({
+  ^part0(%arg0: i32, %it: !called.cat):
+    %tom_1 = \"called.makes\"() : () -> !called.cat
+    \"called.stop\"() : () -> ()
+  ^part1(%it_0: i32):  // no predecessors
+    \"called.stop\"() : () -> ()
+  }) : () -> ()
+}
+";
+    let source = cx.add_source("t", text);
+    let body = parse(&cx, source, 0..text.len()).unwrap();
+    let show = |generic| {
+        let options = PrintOptions { generic, ..PrintOptions::default() };
+        print_op(&cx, body.op(body.root()), &options)
+    };
+    assert_eq!(show(false), text);
+    assert!(show(true).contains("^bb0(%arg0: i32, %arg1: !called.cat):"), "{}", show(true));
+}

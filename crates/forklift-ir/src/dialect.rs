@@ -48,6 +48,22 @@ impl Dialect {
         let found = self.ops.iter_mut().find(is_named);
         found.unwrap_or_else(|| panic!("the dialect has no operation '{name}'"))
     }
+    /// The declaration of a type, to add what is written by hand.
+    ///
+    /// # Panics
+    /// If the dialect has no such type.
+    pub fn type_mut(&mut self, name: &str) -> &mut ParamDef {
+        let found = self.types.iter_mut().find(|ty| ty.name == name);
+        found.unwrap_or_else(|| panic!("the dialect has no type '{name}'"))
+    }
+    /// The declaration of an attribute, to add what is written by hand.
+    ///
+    /// # Panics
+    /// If the dialect has no such attribute.
+    pub fn attr_mut(&mut self, name: &str) -> &mut ParamDef {
+        let found = self.attrs.iter_mut().find(|attr| attr.name == name);
+        found.unwrap_or_else(|| panic!("the dialect has no attribute '{name}'"))
+    }
     /// The part of a format with this name.
     #[must_use]
     pub fn directive(&self, name: &str) -> Option<&Directive> {
@@ -247,6 +263,8 @@ pub struct ParamDef {
     pub typed_by: Option<usize>,
     /// Whether each gets its name as a short name: `#mode = #toy.mode<fast>`.
     pub alias: bool,
+    /// The name of values of the type, if nothing else names them.
+    pub value_name: Option<String>,
     /// How the parameters are written.
     pub format: Option<Vec<Element>>,
     /// Reads them, if there is no format.
