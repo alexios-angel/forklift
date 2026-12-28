@@ -125,7 +125,7 @@ impl<'a> Reader<'a> {
             return self.fail_at(at, message);
         }
         if literal.hex.is_none() && literal.tokens.is_empty() && element_count(cx, ty) > 0 {
-            let shown = cx.show_type(ty);
+            let shown = cx.quoted(ty);
             let message = format!("parsed zero elements, but type ({shown}) expected at least 1");
             return self.fail_at(at, message);
         }
@@ -140,7 +140,7 @@ impl<'a> Reader<'a> {
         if found == wanted || !splat && literal.shape.is_empty() {
             return Ok(());
         }
-        let shown = self.cx.show_type(if splat { self.cx.scalar_type(ty) } else { ty });
+        let shown = self.cx.quoted(if splat { self.cx.scalar_type(ty) } else { ty });
         let message =
             format!("parsed {found} elements, but type ({shown}) expected {wanted} elements");
         self.fail_at(at, message)
@@ -210,7 +210,7 @@ impl<'a> Reader<'a> {
         };
         let whole = element_count(self.cx, ty).saturating_mul(size);
         if bytes.len() != size && bytes.len() != whole {
-            let shown = self.cx.show_type(ty);
+            let shown = self.cx.quoted(ty);
             let message = format!("elements hex data size is invalid for provided type: {shown}");
             return self.fail_at(at, message);
         }
@@ -227,7 +227,7 @@ impl<'a> Reader<'a> {
             TypeData::Integer { width, .. } => (*width, false),
             TypeData::Float(kind) => (kind.bits(), true),
             _ => {
-                let shown = cx.show_type(element);
+                let shown = cx.quoted(element);
                 return self.fail_at(at, format!("expected integer or float type, got: {shown}"));
             }
         };
@@ -406,7 +406,7 @@ fn check_indices(cx: &Context, ty: Type, bytes: &[u8], rows: i64) -> Result<(), 
             return Err(format!(
                 "sparse index #{row} is not contained within the value shape, with \
                  index=[{index}], and type={}",
-                cx.show_type(ty)
+                cx.quoted(ty)
             ));
         }
     }

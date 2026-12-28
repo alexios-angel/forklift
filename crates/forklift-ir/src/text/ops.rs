@@ -292,10 +292,10 @@ impl<'a> OpReader<'a> {
         }
         let (old, new) = (self.body().type_of(before.value), self.body().type_of(value));
         if old != new {
-            let new = self.cx().show_type(new);
+            let new = self.cx().quoted(new);
             let message =
                 format!("definition of SSA value '{}#{}' has type {new}", name.name, name.number);
-            let note = format!("previously used here with type {}", self.cx().show_type(old));
+            let note = format!("previously used here with type {}", self.cx().quoted(old));
             let error = self.text.error_at(name.at, message);
             return Err(error.note(self.text.loc_at(before.at), note));
         }
@@ -369,7 +369,7 @@ impl<'a> OpReader<'a> {
         let body = self.bodies.iter().find(|body| body.0 == found.body);
         let got = body.map(|body| body.1.type_of(found.value));
         if let Some(got) = got.filter(|&got| got != ty) {
-            let (want, got) = (self.cx().show_type(ty), self.cx().show_type(got));
+            let (want, got) = (self.cx().quoted(ty), self.cx().quoted(got));
             let message = format!(
                 "use of value '{}' expects different type than prior uses: {want} vs {got}",
                 operand.name

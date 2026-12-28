@@ -153,7 +153,7 @@ fn errors_name_the_place() {
         ),
         (
             "%1 = \"toy.less\"(%0#0, %0#1) : (i32, i32) -> i32",
-            "2:6: error: 'toy.less' op result #0 must be 1-bit signless integer, but got i32",
+            "2:6: error: 'toy.less' op result #0 must be 1-bit signless integer, but got 'i32'",
         ),
     ];
     for (text, error) in cases {

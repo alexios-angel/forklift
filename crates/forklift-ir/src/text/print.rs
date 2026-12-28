@@ -155,6 +155,11 @@ impl Context {
         printer.ty(ty);
         printer.out
     }
+    /// A type as messages show it.
+    #[must_use]
+    pub fn quoted(&self, ty: Type) -> String {
+        format!("'{}'", self.show_type(ty))
+    }
 }
 
 impl<'a> Printer<'a> {

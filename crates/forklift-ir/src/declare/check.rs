@@ -286,7 +286,7 @@ impl Values<'_> {
             };
             if let Some(number) = group.into_iter().find(|number| !fits(number)) {
                 let what = described(&slot.constraint, &slot.count);
-                let ty = cx.show_type(self.types[number]);
+                let ty = cx.quoted(self.types[number]);
                 let message = format!("{kind} #{number} must be {what}, but got {ty}");
                 return Err(op.op_error(cx, &message));
             }

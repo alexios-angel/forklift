@@ -441,8 +441,7 @@ impl<'a> Reader<'a> {
             TypeData::Integer { .. } | TypeData::Index | TypeData::Float(_)
         ) || is_dialect_type(cx, element);
         if !fits {
-            let shown = cx.show_type(element);
-            let message = format!("vector elements must be int/index/float type but got {shown}");
+            let message = "failed to verify 'elementType': VectorElementTypeInterface instance";
             return self.fail_at(at, message);
         }
         if shape.iter().any(|&size| size <= 0) {
@@ -622,8 +621,8 @@ impl<'a> Reader<'a> {
         match (ty, self.cx.attr_type(attr)) {
             (Some(want), Some(got)) if want != got => self.fail(format!(
                 "attribute type different than expected: expected {}, but got {}",
-                self.cx.show_type(want),
-                self.cx.show_type(got)
+                self.cx.quoted(want),
+                self.cx.quoted(got)
             )),
             _ => Ok(attr),
         }
@@ -631,7 +630,7 @@ impl<'a> Reader<'a> {
     fn opaque_attr(&self, dialect: &str, text: &'a str, at: usize, ty: Type) -> Checked<Attr> {
         let cx = self.cx;
         self.check_unregistered(at, dialect, || {
-            format!("#{dialect}<\"{text}\"> : {} attribute", cx.show_type(ty))
+            format!("#{dialect}<\"{text}\"> : {} attribute", cx.quoted(ty))
         })?;
         let text = cx.str(&self.without_aliases(text, at)?);
         Ok(cx.attr(AttrData::Opaque { dialect: cx.str(dialect), text, ty }))

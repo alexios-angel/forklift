@@ -1,0 +1,18 @@
+edges.mlir:7:21: error: expected i1 type for 'true' or 'false' values
+"a.b"() {a = dense<[true, 2]> : tensor<2xi8>} : () -> ()
+                    ^
+edges.mlir:10:15: error: expected '}' in attribute dictionary
+"a.b"() {b = 1 / 2} : () -> ()
+              ^
+edges.mlir:12:17: error: integer bitwidth is limited to 16777215 bits
+"a.b"() : () -> i16777216
+                ^
+edges.mlir:20:13: error: expected attribute value
+"a.b"() {a = opaque<"x_y$z", "0x1"> : tensor<1xi8>} : () -> !x_y$z<"q">
+            ^
+edges.mlir:29:20: error: expected integer elements, but parsed floating-point
+"a.b"() {a = dense<1.0> : tensor<2xi8>} : () -> ()
+                   ^
+edges.mlir:38:22: error: integer bitwidth is limited to 16777215 bits
+%0 = "a.c"() : () -> i16777216
+                     ^

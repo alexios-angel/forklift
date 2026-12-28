@@ -605,7 +605,7 @@ impl<'a> OpReader<'a> {
             |&&ty: &&Type| constraint.condition.holds_in(cx, Some(dialect), Subject::Type(ty));
         let Some(&wrong) = types.iter().find(|ty| !holds(ty)) else { return Ok(()) };
         let message =
-            format!("'{name}' must be {}, but got {}", constraint.summary, cx.show_type(wrong));
+            format!("'{name}' must be {}, but got {}", constraint.summary, cx.quoted(wrong));
         Err(crate::location::Diagnostic::error(self.op_loc(), message))
     }
 }

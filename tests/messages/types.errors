@@ -1,0 +1,66 @@
+types.mlir:2:14: error: inferred shape of elements literal ([2]) does not match type ([3])
+"a.b"() {x = dense<[1, 2]> : tensor<3xi32>} : () -> ()
+             ^
+types.mlir:4:14: error: parsed zero elements, but type ('tensor<3xi32>') expected at least 1
+"a.b"() {x = dense<> : tensor<3xi32>} : () -> ()
+             ^
+types.mlir:6:14: error: elements hex data size is invalid for provided type: 'tensor<3xi32>'
+"a.b"() {x = dense<"0x0102"> : tensor<3xi32>} : () -> ()
+             ^
+types.mlir:8:20: error: expected integer or float type, got: 'index'
+"a.b"() {x = array<index: 1>} : () -> ()
+                   ^
+types.mlir:10:20: error: element type bitwidth must be a multiple of 8
+"a.b"() {x = array<i3: 1>} : () -> ()
+                   ^
+types.mlir:12:17: error: failed to verify 'elementType': VectorElementTypeInterface instance
+"a.b"() : () -> vector<4x!foo<"x">>
+                ^
+types.mlir:14:17: error: vector types must have positive constant sizes but got 0
+"a.b"() : () -> vector<0xi32>
+                ^
+types.mlir:16:14: error: sparse index #0 is not contained within the value shape, with index=[0, 5], and type='tensor<2x2xi32>'
+"a.b"() {x = sparse<[[0, 5]], 1> : tensor<2x2xi32>} : () -> ()
+             ^
+types.mlir:18:14: error: inferred shape of elements literal ([2]) does not match type ([3])
+"a.b"() {x = dense<[(1, 2), (3, 4)]> : tensor<3xcomplex<i32>>} : () -> ()
+             ^
+types.mlir:21:7: error: use of value '%0' expects different type than prior uses: 'i64' vs 'i32'
+"a.c"(%0) : (i64) -> ()
+      ^
+types.mlir:20:1: note: prior use here
+%0 = "a.b"() : () -> i32
+^
+types.mlir:24:1: error: definition of SSA value '%0#0' has type 'i32'
+%0 = "a.b"() : () -> i32
+^
+types.mlir:23:7: note: previously used here with type 'i64'
+"a.c"(%0) : (i64) -> ()
+      ^
+types.mlir:28:23: error: floating point value not valid for specified type
+"a.b"() {x = 1.5 : i32} : () -> ()
+                      ^
+types.mlir:30:14: error: integer constant out of range for attribute
+"a.b"() {x = 300 : i8} : () -> ()
+             ^
+types.mlir:32:21: error: expected integer elements, but parsed floating-point
+"a.b"() {x = dense<[1.5]> : tensor<1xi32>} : () -> ()
+                    ^
+types.mlir:34:32: error: tensor literal is invalid; ranks are not consistent between elements
+"a.b"() {x = dense<[[1], [2, 3]]> : tensor<2x2xi32>} : () -> ()
+                               ^
+types.mlir:36:26: error: invalid memref element type
+"a.b"() : () -> memref<4xtoken>
+                         ^
+types.mlir:38:25: error: invalid element type for complex
+"a.b"() : () -> complex<index>
+                        ^
+types.mlir:40:26: error: invalid tensor element type
+"a.b"() : () -> tensor<4xnone>
+                         ^
+types.mlir:42:15: error: negative integer literal not valid for unsigned integer type
+"a.b"() {x = -1 : ui8} : () -> ()
+              ^
+types.mlir:44:20: error: expected nested symbol reference identifier
+"a.b"() {x = @foo::bar} : () -> i128<
+                   ^
