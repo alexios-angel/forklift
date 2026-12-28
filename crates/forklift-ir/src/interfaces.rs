@@ -48,6 +48,8 @@ pub struct RegionBranch {
     pub operands: fn(&Context, OpRef<'_>, Next) -> Range<usize>,
     /// The values that they become, as do the operands of the operation that ends a region.
     pub inputs: fn(&Context, OpRef<'_>, Next) -> Vec<ValueId>,
+    /// Whether a value of the first type can become one of the second. Mostly they are the same.
+    pub fits: fn(&Context, Type, Type) -> bool,
 }
 
 /// What the operation that ends a region does with its operands.
@@ -417,7 +419,7 @@ fn check_edge(cx: &Context, op: OpRef<'_>, from: Option<OpRef<'_>>, to: Next) ->
     };
     let operands = from.unwrap_or(op).operands_in(range).collect();
     let types = |values: Vec<ValueId>| values.iter().map(|&v| op.body.type_of(v)).collect();
-    let Some(problem) = misfit(cx, types(operands), types((flow.inputs)(cx, op, to))) else {
+    let Some(problem) = misfit(cx, flow, types(operands), types((flow.inputs)(cx, op, to))) else {
         return Ok(());
     };
     let source = match from {
@@ -433,7 +435,12 @@ fn check_edge(cx: &Context, op: OpRef<'_>, from: Option<OpRef<'_>>, to: Next) ->
 }
 
 /// Says why values of these types can't become others of those types, if they can't.
-fn misfit(cx: &Context, operands: Vec<Type>, inputs: Vec<Type>) -> Option<String> {
+fn misfit(
+    cx: &Context,
+    flow: &RegionBranch,
+    operands: Vec<Type>,
+    inputs: Vec<Type>,
+) -> Option<String> {
     if operands.len() != inputs.len() {
         return Some(format!(
             "region branch point has {} operands, but region successor needs {} inputs",
@@ -442,7 +449,7 @@ fn misfit(cx: &Context, operands: Vec<Type>, inputs: Vec<Type>) -> Option<String
         ));
     }
     let mut pairs = operands.into_iter().zip(inputs).enumerate();
-    let (at, (operand, input)) = pairs.find(|(_, (operand, input))| operand != input)?;
+    let (at, (operand, input)) = pairs.find(|&(_, (from, to))| !(flow.fits)(cx, from, to))?;
     Some(format!(
         "successor operand type #{at} {} should match successor input type #{at} {}",
         cx.quoted(operand),

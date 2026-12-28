@@ -38,6 +38,7 @@ const PLAIN: RegionBranch = RegionBranch {
     onward: |_, _, _| vec![After],
     operands: |_, _, _| 0..0,
     inputs: |_, op, next| if next == After { op.results().collect() } else { Vec::new() },
+    fits: |_, from, to| from == to,
 };
 
 const FLOWS: [(&str, RegionBranch); 7] = [
@@ -61,6 +62,7 @@ const FLOWS: [(&str, RegionBranch); 7] = [
                 After => op.results().collect(),
                 Region(_) => entry_args(op, 0).iter().skip(1).copied().collect(),
             },
+            ..PLAIN
         },
     ),
     (
@@ -73,6 +75,7 @@ const FLOWS: [(&str, RegionBranch); 7] = [
                 After => op.results().collect(),
                 Region(number) => entry_args(op, number).to_vec(),
             },
+            ..PLAIN
         },
     ),
     // The body is for all threads at once, so control doesn't come back to it. The results come
