@@ -25,7 +25,7 @@ fn verify_in(cx: &Context, op: OpRef<'_>, around: Option<OpRef<'_>>) -> Checked 
     let check = Verifier { cx, body: op.body, start: op.id, around };
     check.op(op.id)?;
     if !op.regions().is_empty() {
-        check.dominance(op.id, &Dominance::new(op.body))?;
+        check.dominance(op.id, &Dominance::new(op.body, op.id))?;
     }
     Ok(())
 }
@@ -354,7 +354,10 @@ impl<'a> Verifier<'a> {
                 let Some(region) = body.region_of(block) else { return error };
                 let index = body.region_blocks(region).take_while(|&other| other != block).count();
                 let note = format!("operand defined as a block argument (block #{index} {place})");
-                error.note(body.loc(body.owner(region)), note)
+                match body.owner(region) {
+                    Some(owner) => error.note(body.loc(owner), note),
+                    None => error,
+                }
             }
         }
     }

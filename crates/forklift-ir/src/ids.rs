@@ -54,6 +54,14 @@ impl<I: Id, T> Table<I, T> {
         self.rows.push(row);
         I::new(self.rows.len() - 1)
     }
+    /// Adds rows after those that are there.
+    pub fn extend(&mut self, rows: impl IntoIterator<Item = T>) {
+        self.rows.extend(rows);
+    }
+    /// Gives all rows away, oldest first.
+    pub fn into_rows(self) -> impl Iterator<Item = T> {
+        self.rows.into_iter()
+    }
     /// How many rows there are.
     #[must_use]
     pub fn len(&self) -> usize {

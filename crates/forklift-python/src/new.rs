@@ -70,7 +70,7 @@ fn stub(body: &mut Body, state: &OpState, regions: usize) -> OpId {
     let mut child = Body::new(state.name, state.loc, regions);
     child.set_properties(child.root(), state.properties);
     child.set_attrs(child.root(), state.attrs.unwrap_or(Attr::EMPTY));
-    body.create_stub(Box::new(child))
+    body.create_stub(std::sync::Arc::new(child))
 }
 
 impl Op {

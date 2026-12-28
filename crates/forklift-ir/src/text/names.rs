@@ -162,8 +162,9 @@ impl Namer<'_> {
             name = Some(format!("arg{}", self.next.argument));
             self.next.argument += 1;
         }
+        let value = body.args(block)[index];
         let from_loc = self.name_in_loc(body.arg_loc(block, index).to_attr(self.cx));
-        self.set(body, body.args(block)[index], from_loc.or(name));
+        self.set(body, value, self.kept(body, value).or(from_loc).or(name));
     }
     fn name_op(&mut self, body: &Body, op: OpId) {
         if body.result_count(op) == 0 {
@@ -174,6 +175,9 @@ impl Namer<'_> {
             }
             return;
         }
+        if self.kept_names(body, op) {
+            return;
+        }
         let from_loc = self.name_in_loc(body.loc(op).to_attr(self.cx));
         for (value, name) in self.own_names(body.op(op)) {
             self.set(body, value, from_loc.clone().or(Some(name)));
@@ -182,6 +186,24 @@ impl Namer<'_> {
         if self.names(body).values[first.row()].is_none() {
             self.set(body, first, from_loc);
         }
+    }
+    /// The name that a value was given in this body.
+    fn kept(&self, body: &Body, value: ValueId) -> Option<String> {
+        body.value_name(value).map(|name| self.cx.text(name).to_owned())
+    }
+    /// Uses the names that the results were given in this body, if there are any. A result without
+    /// one goes with those before it.
+    fn kept_names(&mut self, body: &Body, op: OpId) -> bool {
+        let kept: SmallVec<[_; 1]> = body.results(op).map(|value| self.kept(body, value)).collect();
+        if kept.iter().all(Option::is_none) {
+            return false;
+        }
+        for ((value, name), number) in body.results(op).zip(kept).zip(0..) {
+            if name.is_some() || number == 0 {
+                self.set(body, value, name);
+            }
+        }
+        true
     }
     /// The names that an operation gives to its results.
     fn own_names(&self, op: OpRef<'_>) -> Vec<(ValueId, String)> {

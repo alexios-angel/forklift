@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 use std::ops::Range;
+use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
@@ -123,7 +124,7 @@ pub fn parse(cx: &Context, source: u32, part: Range<usize>) -> Result<Body, Vec<
         && file.name(only) == file.name(file.root())
         && let Some(child) = file.take_child(only)
     {
-        return Ok(*child);
+        return Ok(Arc::unwrap_or_clone(child));
     }
     Ok(file)
 }
@@ -723,7 +724,7 @@ impl<'a> OpReader<'a> {
         }
         self.body().finish_root(state);
         let (_, child) = self.bodies.pop().expect("the body of this operation");
-        Ok(self.body().create_stub(Box::new(child)))
+        Ok(self.body().create_stub(Arc::new(child)))
     }
     /// Reads `loc(...)` after something, if it is there.
     pub(super) fn trailing_loc(&mut self) -> Checked<Option<Loc>> {

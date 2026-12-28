@@ -10,7 +10,7 @@ use crate::body::{BlockId, Body, OpId, RegionId, Source, ValueId};
 use crate::context::Context;
 use crate::dialect::Trait;
 
-/// The dominator trees of all regions in one body.
+/// The dominator trees of all regions in one operation, without those of the bodies inside.
 pub struct Dominance {
     /// For each block that can be reached, in a region of several: its place in a walk of the tree,
     /// and the number of blocks under it, itself included.
@@ -18,11 +18,11 @@ pub struct Dominance {
 }
 
 impl Dominance {
-    /// Finds the trees. They hold until blocks or jumps change.
+    /// Finds the trees of all that is inside an operation. They hold until blocks or jumps change.
     #[must_use]
-    pub fn new(body: &Body) -> Self {
+    pub fn new(body: &Body, op: OpId) -> Self {
         let mut found = Self { blocks: FxHashMap::default() };
-        let mut regions = body.regions(body.root()).to_vec();
+        let mut regions = body.regions(op).to_vec();
         while let Some(region) = regions.pop() {
             if body.single_block(region).is_none() {
                 found.add_region(body, region);
@@ -98,13 +98,13 @@ impl Dominance {
 
 /// The block around the one that a block is in.
 fn parent_block(body: &Body, block: BlockId) -> Option<BlockId> {
-    body.block_of(body.owner(body.region_of(block)?))
+    body.block_of(body.owner(body.region_of(block)?)?)
 }
 
 /// Whether the operations of a block run one after another. In a graph region they don't.
 fn in_order(cx: &Context, body: &Body, block: BlockId) -> bool {
     let Some(region) = body.region_of(block) else { return true };
-    let def = cx.op_def(body.name(body.owner(region)));
+    let def = body.owner(region).and_then(|owner| cx.op_def(body.name(owner)));
     body.single_block(region).is_none() || def.is_some_and(|def| !def.has(Trait::GraphRegion))
 }
 

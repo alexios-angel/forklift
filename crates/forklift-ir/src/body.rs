@@ -4,6 +4,9 @@
 //! of its own: a module, a function. It is the first operation of its body. The body around it holds
 //! a *stub* in its place. So passes can work on many functions at once without locks.
 
+use std::sync::Arc;
+
+use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 use crate::context::Context;
@@ -61,8 +64,8 @@ struct OpRow {
 struct Extra {
     successors: SmallVec<[BlockId; 2]>,
     regions: SmallVec<[RegionId; 2]>,
-    /// In a stub, the body that it stands for.
-    child: Option<Box<Body>>,
+    /// In a stub, the body that it stands for. Copies of a body share it until one is changed.
+    child: Option<Arc<Body>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -97,7 +100,7 @@ struct BlockRow {
 
 #[derive(Clone, Debug)]
 struct RegionRow {
-    owner: OpId,
+    owner: Option<OpId>,
     first: Option<BlockId>,
     last: Option<BlockId>,
 }
@@ -187,9 +190,47 @@ pub enum Place {
 #[derive(Clone, Default, Debug)]
 pub struct Mapping {
     /// New values for old ones.
-    pub values: rustc_hash::FxHashMap<ValueId, ValueId>,
+    pub values: FxHashMap<ValueId, ValueId>,
     /// New blocks for old ones.
-    pub blocks: rustc_hash::FxHashMap<BlockId, BlockId>,
+    pub blocks: FxHashMap<BlockId, BlockId>,
+}
+
+/// How far the numbers of all that was in one body moved when another body took it in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Shift {
+    ops: usize,
+    uses: usize,
+    values: usize,
+    blocks: usize,
+    regions: usize,
+    extras: usize,
+}
+
+fn later<I: ids::Id>(id: I, by: usize) -> I {
+    I::new(id.row() + by)
+}
+
+impl Shift {
+    /// The new number of an operation.
+    #[must_use]
+    pub fn op(self, id: OpId) -> OpId {
+        later(id, self.ops)
+    }
+    /// The new number of a value.
+    #[must_use]
+    pub fn value(self, id: ValueId) -> ValueId {
+        later(id, self.values)
+    }
+    /// The new number of a block.
+    #[must_use]
+    pub fn block(self, id: BlockId) -> BlockId {
+        later(id, self.blocks)
+    }
+    /// The new number of a region.
+    #[must_use]
+    pub fn region(self, id: RegionId) -> RegionId {
+        later(id, self.regions)
+    }
 }
 
 /// An arena of operations. Its first one is its *root* and holds all others.
@@ -201,6 +242,9 @@ pub struct Body {
     blocks: Table<BlockId, BlockRow>,
     regions: Table<RegionId, RegionRow>,
     extras: Table<ExtraId, Extra>,
+    /// The names that values and blocks should have in a text, for the few bodies that keep them.
+    value_names: FxHashMap<ValueId, Str>,
+    block_names: FxHashMap<BlockId, Str>,
 }
 
 fn number(count: usize) -> u32 {
@@ -228,7 +272,7 @@ impl Body {
         debug_assert!(state.operands.is_empty() && state.results.is_empty());
         let root = self.root();
         for &region in &state.regions {
-            self.regions[region].owner = root;
+            self.regions[region].owner = Some(root);
         }
         let extra = Extra { regions: state.regions, ..Extra::default() };
         self.ops[root].extra = Some(self.extras.push(extra));
@@ -273,16 +317,16 @@ impl Body {
     /// The body that a stub stands for, to change it.
     pub fn child_mut(&mut self, op: OpId) -> Option<&mut Body> {
         let extra = self.ops[op].extra?;
-        self.extras[extra].child.as_deref_mut()
+        self.extras[extra].child.as_mut().map(Arc::make_mut)
     }
     /// Takes the body out of a stub, so that another thread can work on it. Give it back with
     /// [`Body::put_child`].
-    pub fn take_child(&mut self, op: OpId) -> Option<Box<Body>> {
+    pub fn take_child(&mut self, op: OpId) -> Option<Arc<Body>> {
         let extra = self.ops[op].extra?;
         self.extras[extra].child.take()
     }
     /// Gives a body back to its stub.
-    pub fn put_child(&mut self, op: OpId, child: Box<Body>) {
+    pub fn put_child(&mut self, op: OpId, child: Arc<Body>) {
         let extra = self.ops[op].extra.expect("a stub has a place for its body");
         self.extras[extra].child = Some(child);
     }
@@ -378,7 +422,7 @@ impl Body {
     /// The operation around this one, in this body.
     #[must_use]
     pub fn parent(&self, op: OpId) -> Option<OpId> {
-        self.region_of(self.block_of(op)?).map(|region| self.owner(region))
+        self.regions[self.region_of(self.block_of(op)?)?].owner
     }
     /// Whether `inner` is `outer` or is somewhere inside it.
     #[must_use]
@@ -506,15 +550,15 @@ impl Body {
     pub fn region_blocks(&self, region: RegionId) -> impl Iterator<Item = BlockId> + Clone + '_ {
         std::iter::successors(self.entry(region), |&block| self.next_block(block))
     }
-    /// The operation that holds a region.
+    /// The operation that holds a region, if one was made with it.
     #[must_use]
-    pub fn owner(&self, region: RegionId) -> OpId {
+    pub fn owner(&self, region: RegionId) -> Option<OpId> {
         self.regions[region].owner
     }
     /// The region around another one, in this body.
     #[must_use]
     pub fn outer_region(&self, region: RegionId) -> Option<RegionId> {
-        self.region_of(self.block_of(self.owner(region))?)
+        self.region_of(self.block_of(self.owner(region)?)?)
     }
     /// The blocks that a block's last operation can jump to.
     #[must_use]
@@ -523,11 +567,8 @@ impl Body {
     }
     /// For each block of a region, the blocks that jump to it, each as often as it does.
     #[must_use]
-    pub fn predecessors(
-        &self,
-        region: RegionId,
-    ) -> rustc_hash::FxHashMap<BlockId, SmallVec<[BlockId; 2]>> {
-        let mut all = rustc_hash::FxHashMap::<_, SmallVec<_>>::default();
+    pub fn predecessors(&self, region: RegionId) -> FxHashMap<BlockId, SmallVec<[BlockId; 2]>> {
+        let mut all = FxHashMap::<_, SmallVec<_>>::default();
         for block in self.region_blocks(region) {
             for &next in self.block_successors(block) {
                 all.entry(next).or_default().push(block);
@@ -576,9 +617,9 @@ impl Body {
 
     // ---- Making things --------------------------------------------------------------------------
 
-    /// Makes an empty region. It belongs to the root until an operation is made with it.
+    /// Makes an empty region. An operation has to be made with it.
     pub fn new_region(&mut self) -> RegionId {
-        self.regions.push(RegionRow { owner: OpId::new(0), first: None, last: None })
+        self.regions.push(RegionRow { owner: None, first: None, last: None })
     }
     /// Makes a block that is in no region yet.
     pub fn new_block(&mut self) -> BlockId {
@@ -690,7 +731,7 @@ impl Body {
         if let Some(extra) = extra {
             for at in 0..self.extras[extra].regions.len() {
                 let region = self.extras[extra].regions[at];
-                self.regions[region].owner = op;
+                self.regions[region].owner = Some(op);
             }
         }
         op
@@ -702,7 +743,7 @@ impl Body {
         op
     }
     /// Makes a stub for a body, in no block yet.
-    pub fn create_stub(&mut self, child: Box<Body>) -> OpId {
+    pub fn create_stub(&mut self, child: Arc<Body>) -> OpId {
         let state = OpState::new(child.name(child.root()), child.loc(child.root()));
         let op = self.create(state);
         let extra = Extra { child: Some(child), ..Extra::default() };
@@ -939,14 +980,121 @@ impl Body {
         }
     }
 
+    // ---- Putting bodies together ----------------------------------------------------------------
+
+    /// Takes in all that is in another body, which is then in no block here.
+    pub fn absorb(&mut self, other: Self) -> Shift {
+        let by = Shift {
+            ops: self.ops.len(),
+            uses: self.uses.len(),
+            values: self.values.len(),
+            blocks: self.blocks.len(),
+            regions: self.regions.len(),
+            extras: self.extras.len(),
+        };
+        let op = |id: Option<OpId>| id.map(|id| by.op(id));
+        let block = |id: Option<BlockId>| id.map(|id| by.block(id));
+        self.ops.extend(other.ops.into_rows().map(|row| OpRow {
+            block: block(row.block),
+            previous: op(row.previous),
+            next: op(row.next),
+            operands: number(row.operands as usize + by.uses),
+            results: number(row.results as usize + by.values),
+            extra: row.extra.map(|id| later(id, by.extras)),
+            ..row
+        }));
+        self.uses.extend(other.uses.into_rows().map(|row| Use {
+            value: row.value.map(|id| by.value(id)),
+            owner: by.op(row.owner),
+            previous: row.previous.map(|id| later(id, by.uses)),
+            next: row.next.map(|id| later(id, by.uses)),
+        }));
+        self.absorb_values(other.values, by);
+        self.regions.extend(other.regions.into_rows().map(|row| RegionRow {
+            owner: op(row.owner),
+            first: block(row.first),
+            last: block(row.last),
+        }));
+        self.absorb_blocks(other.blocks, by);
+        self.extras.extend(other.extras.into_rows().map(|mut row| {
+            row.successors.iter_mut().for_each(|id| *id = by.block(*id));
+            row.regions.iter_mut().for_each(|id| *id = by.region(*id));
+            row
+        }));
+        self.value_names
+            .extend(other.value_names.into_iter().map(|(id, name)| (by.value(id), name)));
+        self.block_names
+            .extend(other.block_names.into_iter().map(|(id, name)| (by.block(id), name)));
+        by
+    }
+    fn absorb_values(&mut self, values: Table<ValueId, ValueRow>, by: Shift) {
+        self.values.extend(values.into_rows().map(|row| ValueRow {
+            source: match row.source {
+                Source::Op(op) => Source::Op(by.op(op)),
+                Source::Block(block) => Source::Block(by.block(block)),
+            },
+            first_use: row.first_use.map(|id| later(id, by.uses)),
+            ..row
+        }));
+    }
+    fn absorb_blocks(&mut self, blocks: Table<BlockId, BlockRow>, by: Shift) {
+        self.blocks.extend(blocks.into_rows().map(|mut row| {
+            row.args.iter_mut().for_each(|id| *id = by.value(*id));
+            BlockRow {
+                region: row.region.map(|id| by.region(id)),
+                previous: row.previous.map(|id| by.block(id)),
+                next: row.next.map(|id| by.block(id)),
+                first: row.first.map(|id| by.op(id)),
+                last: row.last.map(|id| by.op(id)),
+                ..row
+            }
+        }));
+    }
+    /// Takes in the body that a stub stands for. Its root takes the stub's place.
+    pub fn absorb_child(&mut self, stub: OpId) -> Option<Shift> {
+        let child = self.take_child(stub)?;
+        let by = self.absorb(Arc::unwrap_or_clone(child));
+        if self.block_of(stub).is_some() {
+            self.put(by.op(OpId::new(0)), Place::Before(stub));
+        }
+        self.forget(stub);
+        Some(by)
+    }
+
+    // ---- Names ----------------------------------------------------------------------------------
+
+    /// The name that a value should have in a text, without the `%`.
+    #[must_use]
+    pub fn value_name(&self, value: ValueId) -> Option<Str> {
+        self.value_names.get(&value).copied()
+    }
+    /// The name that a block should have in a text, without the `^`.
+    #[must_use]
+    pub fn block_name(&self, block: BlockId) -> Option<Str> {
+        self.block_names.get(&block).copied()
+    }
+    /// Sets the name that a value should have in a text.
+    pub fn set_value_name(&mut self, value: ValueId, name: Option<Str>) {
+        match name {
+            Some(name) => self.value_names.insert(value, name),
+            None => self.value_names.remove(&value),
+        };
+    }
+    /// Sets the name that a block should have in a text.
+    pub fn set_block_name(&mut self, block: BlockId, name: Option<Str>) {
+        match name {
+            Some(name) => self.block_names.insert(block, name),
+            None => self.block_names.remove(&block),
+        };
+    }
+
     // ---- Copying --------------------------------------------------------------------------------
 
     /// Copies an operation and what is in it, from this body or from another one. The copy is in no
     /// block yet. Operands without an entry in the mapping stay the same.
     pub fn copy_op(&mut self, from: Option<&Self>, op: OpId, map: &mut Mapping) -> OpId {
         let source = from.unwrap_or(self);
-        if let Some(child) = source.child(op) {
-            let child = Box::new(child.clone());
+        if let Some(child) = source.extra(op).and_then(|extra| extra.child.clone()) {
             return self.create_stub(child);
         }
         let mut state = source.state_of(op, map);

@@ -166,7 +166,7 @@ impl Block {
     fn detached(&self, op: &Operation) -> PyResult<OpId> {
         let free = op.around(|body| {
             // The block must not be inside the operation.
-            let outer = body.region_of(self.id).map(|region| body.owner(region));
+            let outer = body.region_of(self.id).and_then(|region| body.owner(region));
             let around = outer.is_some_and(|outer| outer == op.id || body.encloses(op.id, outer));
             body.block_of(op.id).is_none() && !around
         })?;
@@ -202,7 +202,7 @@ fn copy_out(
     }
     let mut copy = Body::new(body.name(op), Loc::UNKNOWN, 0);
     if op == body.root() {
-        let stub = copy.create_stub(Box::new(body.clone()));
+        let stub = copy.create_stub(std::sync::Arc::new(body.clone()));
         return Ok((copy, stub, Vec::new()));
     }
     let arguments = copy.new_block();
@@ -227,7 +227,7 @@ fn uses_from_outside(body: &Body, op: OpId) -> BTreeSet<ValueId> {
     let is_outside = |&value: &ValueId| {
         let maker = match body.source(value) {
             Source::Op(maker) => Some(maker),
-            Source::Block(block) => body.region_of(block).map(|region| body.owner(region)),
+            Source::Block(block) => body.region_of(block).and_then(|region| body.owner(region)),
         };
         !maker.is_some_and(|maker| maker == op || body.encloses(op, maker))
     };
@@ -297,7 +297,7 @@ impl Block {
     /// The operation around it.
     #[getter]
     fn parent_op(&self, py: Python<'_>) -> PyResult<Option<Py<Operation>>> {
-        let op = self.read(|body| body.region_of(self.id).map(|region| body.owner(region)))?;
+        let op = self.read(|body| body.region_of(self.id).and_then(|region| body.owner(region)))?;
         self.spot.optional_op(py, op)
     }
     /// The next block of the region.
@@ -393,8 +393,8 @@ pub struct Region {
 impl Region {
     fn read<T>(&self, read: impl FnOnce(&Body) -> T) -> PyResult<T> {
         let alive = |body: &Body| {
-            let owner = body.owner(self.id);
-            body.is_alive(owner) && body.regions(owner).contains(&self.id)
+            let holds = |owner| body.is_alive(owner) && body.regions(owner).contains(&self.id);
+            body.owner(self.id).is_some_and(holds)
         };
         self.spot.read(|_, body| alive(body).then(|| read(body)))?.ok_or_else(|| removed("region"))
     }
@@ -435,7 +435,7 @@ impl Region {
     #[getter]
     fn parent_op(&self, py: Python<'_>) -> PyResult<Py<Operation>> {
         let owner = self.read(|body| body.owner(self.id))?;
-        self.spot.op(py, owner)
+        self.spot.op(py, owner.ok_or_else(|| removed("region"))?)
     }
     /// Adds a block with arguments of these types at the end.
     #[pyo3(signature = (arg_types = Vec::new()))]

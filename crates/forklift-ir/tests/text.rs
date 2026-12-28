@@ -38,6 +38,60 @@ fn everything_comes_back() {
     assert_eq!(generic(&cx, &body), text);
 }
 
+/// Two modules in a module, each with blocks, arguments and several results.
+fn nested_modules() -> String {
+    let inner = "\"builtin.module\"() ({\n  %0:2 = \"a.b\"() ({\n  ^bb0(%arg0: i1):\n    \
+                 \"a.c\"(%arg0)[^bb1] : (i1) -> ()\n  ^bb1:  // pred: ^bb0\n    \"a.d\"() : () -> \
+                 ()\n  }) : () -> (i1, i2)\n  \"a.e\"(%0#1, %0#0) : (i2, i1) -> ()\n}) : () -> ()\n";
+    format!("\"builtin.module\"() ({{\n{inner}{inner}}}) : () -> ()\n")
+}
+
+#[test]
+fn a_body_that_took_in_others_reads_the_same() {
+    let cx = context();
+    let show = |body: &Body, op| {
+        print_op(&cx, body.op(op), &PrintOptions { generic: true, ..PrintOptions::default() })
+    };
+    let apart = read(&cx, &nested_modules()).unwrap();
+    let expected = show(&apart, apart.root());
+    assert_eq!(expected.matches("^bb1:  // pred: ^bb0").count(), 2, "{expected}");
+
+    let mut body =
+        read(&cx, "\"a.b\"() ({\n^bb0(%x: i1):\n  \"a.c\"(%x) : (i1) -> ()\n}) : () -> ()")
+            .unwrap();
+    let before = show(&body, body.root());
+    let root = body.absorb(apart).op(body.root());
+    let stubs: Vec<OpId> = body.stubs().collect();
+    assert_eq!(stubs.len(), 2);
+    for stub in stubs {
+        body.absorb_child(stub).expect("a stub");
+    }
+    verify(&cx, body.op(root)).unwrap();
+    assert_eq!(show(&body, root), expected);
+    assert_eq!(show(&body, body.root()), before, "what was there is as it was");
+}
+
+#[test]
+fn names_that_a_body_keeps_are_printed() {
+    let cx = context();
+    let text = "%0:3 = \"a.b\"() : () -> (i1, i1, i1)\n%1 = \"a.c\"() ({\n^bb0(%arg0: i1):\n  \
+                \"a.d\"(%0#0, %0#1, %0#2, %arg0) : (i1, i1, i1, i1) -> ()\n}) : () -> i1\n";
+    let mut body = read(&cx, text).unwrap();
+    let only_block = |body: &Body, op| body.entry(body.regions(op)[0]).unwrap();
+    let ops: Vec<OpId> = body.block_ops(only_block(&body, body.root())).collect();
+    let arg = body.args(only_block(&body, ops[1]))[0];
+    for (value, name) in [(body.result(ops[0], 1), "x"), (body.result(ops[1], 0), "y"), (arg, "x")]
+    {
+        body.set_value_name(value, Some(cx.str(name)));
+    }
+    let shown = generic(&cx, &body);
+    for part in
+        ["%0, %x:2 = \"a.b\"()", "%y = \"a.c\"()", "^bb0(%x_0: i1", "(%0, %x#0, %x#1, %x_0)"]
+    {
+        assert!(shown.contains(part), "{part} in {shown}");
+    }
+}
+
 #[test]
 fn errors_name_the_place() {
     let cases = [

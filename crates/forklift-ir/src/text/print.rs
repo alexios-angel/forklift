@@ -1043,9 +1043,10 @@ impl<'a> Printer<'a> {
             return;
         }
         self.text("{\n");
-        let owner = OpRef { body, id: body.owner(region) };
-        let own = owner.def(self.cx).is_some_and(|def| def.has(Trait::DefaultDialect));
-        let dialect = self.cx.op_name(owner.name()).split('.').next().filter(|_| own);
+        let owner = body.owner(region).map(|id| OpRef { body, id });
+        let owner =
+            owner.filter(|op| op.def(self.cx).is_some_and(|def| def.has(Trait::DefaultDialect)));
+        let dialect = owner.and_then(|op| self.cx.op_name(op.name()).split('.').next());
         self.default_dialects.push(dialect.unwrap_or(""));
         let predecessors = body.predecessors(region);
         for (index, block) in body.region_blocks(region).enumerate() {
