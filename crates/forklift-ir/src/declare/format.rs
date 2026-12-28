@@ -154,7 +154,7 @@ impl Format {
         let written = |at| self.has_type(&Element::Result(at));
         let all_written = self.has_all_result_types();
         let none_written = !all_written && !(0..shape.results.len()).any(written);
-        if none_written && shape.has(Trait::InfersTypes) {
+        if none_written && shape.has_interface("InferTypeOpInterface") {
             return Ok(vec![TypeSource::Inferred; shape.results.len()]);
         }
         let one = |(at, slot): (usize, &super::Slot)| {

@@ -13,13 +13,14 @@ use crate::records::{Record, Records};
 
 /// Traits that change nothing here. `Scalarizable` and the two after it are about how vectors are
 /// made, which no pass of ours does. The others only help C++ classes or passes that aren't here.
-const WITHOUT_USE: [&str; 6] = [
+const WITHOUT_USE: [&str; 7] = [
     "Scalarizable",
     "Vectorizable",
     "Tensorizable",
     "MemRefsNormalizable",
     "HasParallelRegion",
     "DistinctObjectsTrait",
+    "InferTypeOpAdaptor",
 ];
 
 /// What is left out, each with its reason: `op test.multi_way_br: the trait ...`.
@@ -33,7 +34,7 @@ const FORMATS: [(&str, &str); 2] = [
 ];
 
 /// MLIR's C++ names of traits, where the declarations use the names of the `.td` files.
-const TRAITS: [(&str, &str); 11] = [
+const TRAITS: [(&str, &str); 10] = [
     ("IsTerminator", "Terminator"),
     ("IsIsolatedFromAbove", "IsolatedFromAbove"),
     ("IsCommutative", "Commutative"),
@@ -41,7 +42,6 @@ const TRAITS: [(&str, &str); 11] = [
     ("IsInvolution", "Involution"),
     ("HasOnlyGraphRegion", "GraphRegion"),
     ("HasRecursiveMemoryEffects", "RecursiveMemoryEffects"),
-    ("InferTypeOpAdaptor", "InferTypeOpInterface"),
     ("RecursivelySpeculatableImplTrait", "RecursivelySpeculatable"),
     ("TokenConsumerTrait", "TokenConsumer"),
     ("TokenProducerTrait", "TokenProducer"),

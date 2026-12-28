@@ -96,7 +96,7 @@ class = "IfOp"
 operands = { condition = "I1" }
 results = { results = "AnyType*" }
 regions = { thenRegion = "1", elseRegion = "at most 1" }
-traits = ["InferTypeOpInterface", "SingleBlockImplicitTerminator(scf.yield)", "RecursiveMemoryEffects", "RecursivelySpeculatable", "NoRegionArguments"]
+traits = ["SingleBlockImplicitTerminator(scf.yield)", "RecursiveMemoryEffects", "RecursivelySpeculatable", "NoRegionArguments"]
 interfaces = ["RegionBranchOpInterface", "PromotableRegionOpInterface", "InferTypeOpInterface", "ConditionallySpeculatable"]
 by_hand = ["verify", "syntax", "fold", "canonicalize"]
 

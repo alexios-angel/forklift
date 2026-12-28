@@ -576,25 +576,18 @@ impl<'a> OpReader<'a> {
         for source in format.result_types.iter().chain(&format.operand_types) {
             self.check_source(source, declared, state)?;
         }
-        let infers = format.result_types.contains(&TypeSource::Inferred);
         if format.has_all_result_types() {
             op.results.extend(state.all_result_types.iter().copied());
-        } else if !infers {
+        } else if format.result_types.contains(&TypeSource::Inferred) {
+            // In MLIR, C++ code of the operation works them out.
+            let message = format!("the result types of '{}' can't be inferred", declared.def.name);
+            return Err(self.refuse_op(&message));
+        } else {
             for (source, written) in format.result_types.iter().zip(&state.result_types) {
                 op.results.extend(self.source_types(source, written, declared, state, op)?);
             }
         }
-        self.finish_operands(declared, state, op)?;
-        if !infers {
-            return Ok(());
-        }
-        let Some(infer) = &declared.def.infer else {
-            let message = format!("the result types of '{}' can't be inferred", declared.def.name);
-            return Err(self.refuse_op(&message));
-        };
-        let results = infer(self, op)?;
-        op.results.extend(results);
-        Ok(())
+        self.finish_operands(declared, state, op)
     }
     fn finish_operands(
         &mut self,

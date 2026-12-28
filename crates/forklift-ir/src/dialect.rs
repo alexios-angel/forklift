@@ -172,8 +172,6 @@ traits! {
     SameInputOutputTensorDims = "SameInputOutputTensorDims",
     /// The condition is one `i1`, or has the shape of the result.
     ConditionFitsShape = "BooleanConditionOrMatchingShape",
-    /// Its result types can be computed from its operands.
-    InfersTypes = "InferTypeOpInterface",
 }
 
 /// A check of one operation, beyond what its declaration says.
@@ -184,9 +182,6 @@ pub type Print = Arc<dyn for<'a> Fn(&mut Printer<'a>, OpRef<'a>) + Send + Sync>;
 
 /// Reads what [`Print`] writes.
 pub type Parse = Arc<dyn for<'a> Fn(&mut OpReader<'a>, &mut ParsedOp) -> Checked + Send + Sync>;
-
-/// Works out the types of the results of an operation from its other parts.
-pub type Infer = fn(&mut OpReader<'_>, &ParsedOp) -> Checked<Vec<Type>>;
 
 /// What is known about a kind of operation.
 #[derive(Clone, Default)]
@@ -209,8 +204,6 @@ pub struct OpDef {
     pub print: Option<Print>,
     /// Reads the operation's own syntax.
     pub parse: Option<Parse>,
-    /// Works out the types of the results from what else was read.
-    pub infer: Option<Infer>,
     /// What it answers to questions that can be asked about any operation.
     pub interfaces: Interfaces,
 }
