@@ -9,6 +9,7 @@ use std::sync::{Arc, OnceLock};
 
 use forklift_ir::affine::{AffineExpr, AffineMap, AffineOp, IntegerSet};
 use forklift_ir::data::{Attr, AttrData, Location, Params, Sign, Str, Type, TypeData};
+use forklift_ir::declare::{Condition, ParamKind, ParamSlot};
 use forklift_ir::dialect::ParamDef;
 use forklift_ir::float::{Float, FloatKind};
 use forklift_ir::int::Int;
@@ -29,6 +30,8 @@ static AFFINE: FromPython = FromPython::new("forklift.ir", "affine");
 static WRITE: FromPython = FromPython::new("forklift.printer", "attribute_text");
 /// Makes the object for the parameters of a class.
 static READ: FromPython = FromPython::new("forklift.parser", "read_parameters");
+/// What classes of attributes with a type of their own have in common.
+static TYPED: FromPython = FromPython::new("forklift.ir", "TypedAttribute");
 /// Finds the class for what Rust declares.
 static LOAD: FromPython = FromPython::new("forklift.dialects", "class_of_attribute");
 
@@ -111,12 +114,40 @@ fn declared_from(given: &Bound<'_, PyAny>) -> PyResult<Attr> {
     if state::is_of_rust(definition, is_type) {
         return read(&(full_name(definition, is_type) + &text));
     }
-    let params = [Some(cx().string(&text))].into();
-    Ok(if is_type {
-        cx().type_attr(cx().ty(TypeData::Dialect { definition, params }))
-    } else {
-        cx().attr(AttrData::Dialect { definition, params })
-    })
+    if is_type {
+        let params = [Some(cx().string(&text))].into();
+        return Ok(cx().type_attr(cx().ty(TypeData::Dialect { definition, params })));
+    }
+    // As in MLIR, the type is kept beside the attribute, and what prints it can leave it out.
+    let ty = type_after(given, &text)?;
+    let without = ty.map_or(&*text, |(_, at)| &text[..at]);
+    let ty = ty.map(|(ty, _)| cx().type_attr(ty));
+    let params = [Some(cx().string(without)), ty].into();
+    Ok(cx().attr(AttrData::Dialect { definition, params }))
+}
+
+/// The type of an attribute, and where ` : TYPE` begins in its text, if it ends in that.
+fn type_after(given: &Bound<'_, PyAny>, text: &str) -> PyResult<Option<(Type, usize)>> {
+    if !given.is_instance(TYPED.get(given.py())?)? {
+        return Ok(None);
+    }
+    let Some(ty) = cx().as_type(read_attr(&given.call_method0("get_type")?)?) else {
+        return Ok(None);
+    };
+    let without = text.strip_suffix(&format!(" : {}", cx().show_type(ty)));
+    Ok(without.map(|without| (ty, without.len())))
+}
+
+/// What Rust keeps for an attribute of a class with a type: the text, and the type.
+fn typed_params() -> Vec<ParamSlot> {
+    let slot = |name: &str, kind| ParamSlot {
+        name: name.to_owned(),
+        kind,
+        optional: true,
+        default: None,
+        cpp: None,
+    };
+    vec![slot("text", ParamKind::String), slot("type", ParamKind::Type(Condition::ANY))]
 }
 
 /// The name of a declared type or attribute, as it is written.
@@ -148,13 +179,18 @@ pub fn declare_attribute(
     dialect: &str,
     name: &str,
     is_type: bool,
-) -> u32 {
+) -> PyResult<u32> {
     let reader = class.clone_ref(py);
+    let has_type = class.bind(py).is_subclass(TYPED.get(py)?)?;
     let def = ParamDef {
         name: name.to_owned(),
-        parse: Some(Arc::new(move |text, _| {
+        parse: Some(Arc::new(move |text, ty| {
             let start = text.place();
-            let written = text.text_after_name()?;
+            let mut written = text.text_after_name()?;
+            // The type comes after the attribute, and may have been read already.
+            if let Some(ty) = ty.filter(|_| has_type) {
+                written = Cow::Owned(format!("{written} : {}", text.context().show_type(ty)));
+            }
             let names = Names::of(text.context());
             let read = Python::attach(|py| {
                 let params = params_from_text(py, &reader, names, &written);
@@ -167,9 +203,11 @@ pub fn declare_attribute(
             })
         })),
         print: Some(Arc::new(|out, params| out.text(params_text(params)))),
+        params: if has_type { typed_params() } else { vec![] },
+        typed_by: has_type.then_some(1),
         ..ParamDef::default()
     };
-    state::declare_params(dialect, def, is_type, class.bind(py))
+    Ok(state::declare_params(dialect, def, is_type, class.bind(py)))
 }
 
 /// The text that Rust keeps for parameters that Python writes.
