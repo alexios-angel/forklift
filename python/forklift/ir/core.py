@@ -141,11 +141,10 @@ class Attribute(_native.Attribute, ABC):
             self._verify()
         except VerifyException as e:
             raise ValueError(str(e)) from e
-        if not isinstance(self, Data | ParametrizedAttribute):
-            raise TypeError("Attributes should only be Data or ParametrizedAttribute")
 
     def _verify(self) -> None:
         self.verify()
+        raise TypeError("Attributes should only be Data or ParametrizedAttribute")
 
     def verify(self) -> None:
         """Raise a `VerifyException` if the attribute isn't right."""
@@ -200,6 +199,9 @@ class Data(Attribute, ABC, Generic[DataElement]):
     """An attribute that holds a Python object. Two are equal if the objects are."""
 
     data: DataElement
+
+    def _verify(self) -> None:
+        self.verify()
 
     @classmethod
     def new(cls, params: Any) -> Self:  # noqa: ANN401 - whatever the subclass holds
@@ -265,7 +267,7 @@ class ParametrizedAttribute(Attribute):
 
     def _verify(self) -> None:
         self.get_irdl_definition().verify(self)
-        super()._verify()
+        self.verify()
 
 
 class TypedAttribute(ParametrizedAttribute, ABC):
