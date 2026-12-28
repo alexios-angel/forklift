@@ -20,6 +20,14 @@ forklift-all.workspace = true
 forklift-ir.workspace = true
 num-bigint.workspace = true
 rustc-hash.workspace = true
+smallvec.workspace = true
 
-[lints]
-workspace = true
+# As in the workspace, but unsafe code can be allowed here, one place at a time.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+too_many_lines = "warn"
+undocumented_unsafe_blocks = "warn"

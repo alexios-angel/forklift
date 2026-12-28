@@ -1,294 +1,584 @@
-//! Handles to operations.
+//! Operations.
 
-use forklift_ir::body::{Body, OpId, OpRef, Place};
-use forklift_ir::data::Attr;
+use forklift_ir::body::{BlockId, Body, OpId, OpState, Shift, ValueId};
+use forklift_ir::data::{Attr, OpName, Type};
+use forklift_ir::dialect::{OpDef, Trait};
+use forklift_ir::ids::Id as _;
 use forklift_ir::location::Loc;
-use forklift_ir::text::{PrintOptions, print_op};
-use forklift_ir::{context, ids::Id as _};
+use forklift_ir::text::print_op;
+use forklift_ir::verify::{verify_alone, verify_in};
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyTuple};
+use pyo3::types::{PyDict, PyMapping, PyTuple, PyType};
+use pyo3::{PyTraverseError, PyVisit};
+use rustc_hash::FxHashSet;
+use smallvec::SmallVec;
+use std::sync::OnceLock;
 
-use crate::block::{Block, Region, Value, values_in};
-use crate::data::Attribute;
-use crate::module::{Module, Spot, Walk, removed};
-use crate::wrong;
+use crate::ErasedError;
+use crate::arena::{Arena, Handles, Home, Row, blank, current, join, lend, read_alive, seen_from};
+use crate::attribute::{read_attr, read_type, show_attr, show_type};
+use crate::block::{Block, uses_erased};
+use crate::copy::{Copying, copy_op, open_op};
+use crate::region::Region;
+use crate::state::{self, FromPython, cx, verify_error};
+use crate::text::Style;
+use crate::value::read_value;
+use crate::views::{AttributeMap, OpOperands};
 
-/// An operation in a module. There is one such object for each, so `is` tells whether two are the
-/// same.
-#[pyclass(frozen, module = "forklift")]
+static UNREGISTERED: FromPython = FromPython::new("forklift.dialects.builtin", "UnregisteredOp");
+pub static SSA_VALUES: FromPython = FromPython::new("forklift.ir", "SSAValues");
+static LOAD: FromPython = FromPython::new("forklift.dialects", "class_of_operation");
+
+/// An operation. `forklift.ir.Operation` adds to it what can be written with the rest.
+#[pyclass(frozen, subclass, module = "forklift._native", name = "Operation")]
 pub struct Operation {
-    pub spot: Spot,
-    /// The operation in the body that its block is in. For a function that is its stub.
-    pub id: OpId,
+    pub home: Home<OpId>,
+    /// The results never change, so their tuple is kept.
+    results: OnceLock<Py<PyAny>>,
+}
+
+impl Row for OpId {
+    type Handle = Operation;
+    const WHAT: &'static str = "operation";
+    fn is_alive(self, body: &Body) -> bool {
+        body.is_alive(self)
+    }
+    fn moved(self, by: Shift) -> Self {
+        by.op(self)
+    }
+    fn table(handles: &mut Handles) -> &mut Vec<Option<Py<Operation>>> {
+        &mut handles.ops
+    }
+    fn home(handle: &Operation) -> &Home<Self> {
+        &handle.home
+    }
+    fn handle(self, py: Python<'_>, arena: &Py<Arena>) -> PyResult<Py<Operation>> {
+        let about = |body: &Body, id| (body.name(id), body.child(id).is_some());
+        let (name, is_stub) = read_alive(py, arena, self, about)?;
+        let new = blank::<Operation>(&class_of(py, name)?)?;
+        if is_stub {
+            let child = Arena::child(arena, py, self)?;
+            let root = Self::new(0);
+            new.get().home.set(child.clone_ref(py), root);
+            Arena::keep(&child, py, root, &new);
+        } else {
+            new.get().home.set(arena.clone_ref(py), self);
+        }
+        Ok(new)
+    }
+}
+
+/// The class for operations of a kind.
+fn class_of(py: Python<'_>, name: OpName) -> PyResult<Bound<'_, PyAny>> {
+    if let Some(class) = state::op_class(py, name) {
+        return Ok(class.into_bound(py).into_any());
+    }
+    let text = cx().op_name(name);
+    if cx().op_def(name).is_some() {
+        // The module of the dialect says so when it is imported.
+        return LOAD.get(py)?.call1((text,));
+    }
+    let class = UNREGISTERED.get(py)?.call_method1("with_name", (text,))?;
+    state::set_op_class(name, class.cast::<PyType>()?.clone().unbind(), false);
+    Ok(class)
+}
+
+/// The number of the kind of operation that Rust declares with this name, if there is one. From now
+/// on its operations are of the class, and `checks` says whether Python has something to check too.
+#[pyfunction]
+pub fn rust_kind(class: Py<PyType>, name: &str, checks: bool) -> Option<u32> {
+    let kind = cx().name(name);
+    cx().op_def(kind)?;
+    state::set_op_class(kind, class, checks);
+    Some(kind.number())
+}
+
+/// The number of the kind of operation that has only a name.
+#[pyfunction]
+pub fn bare_kind(class: Py<PyType>, name: &str, checks: bool) -> u32 {
+    let kind = cx().beside().name(name);
+    state::set_op_class(kind, class, checks);
+    kind.number()
+}
+
+/// Declares a kind of operation for a class, and gives its number. Another class with the same name
+/// is another kind.
+#[pyfunction]
+pub fn declare_operation(
+    class: Py<PyType>,
+    name: &str,
+    properties: Vec<String>,
+    traits: Vec<String>,
+    checks: bool,
+) -> u32 {
+    let traits = traits.iter().filter_map(|name| Trait::from_name(name)).collect();
+    let def = OpDef { name: name.to_owned(), properties, traits, ..OpDef::default() };
+    let kind = state::declare(def);
+    state::set_op_class(kind, class, checks);
+    kind.number()
+}
+
+/// Finds the operations of some kinds in an operation, with the arena of each.
+fn find_kinds(
+    py: Python<'_>,
+    (arena, op): (Py<Arena>, OpId),
+    kinds: &FxHashSet<OpName>,
+    found: &mut Vec<(Py<Arena>, OpId)>,
+) -> PyResult<()> {
+    let ops = arena.get().read(py, |body| {
+        let mut ops = vec![op];
+        ops.extend(body.regions(op).iter().flat_map(|&region| body.ops_inside(region)));
+        let about = |op: OpId| (op, body.child(op).is_some(), kinds.contains(&body.name(op)));
+        ops.into_iter().map(about).filter(|about| about.1 || about.2).collect::<Vec<_>>()
+    })?;
+    for (op, is_function, is_asked) in ops {
+        if !is_function {
+            found.push((arena.clone_ref(py), op));
+        } else if is_asked || arena.get().read(py, |body| holds_kinds(body.child(op), kinds))? {
+            let inside = Arena::handle(&arena, py, op)?.get().home.get(py)?;
+            find_kinds(py, inside, kinds, found)?;
+        }
+    }
+    Ok(())
+}
+
+fn holds_kinds(body: Option<&Body>, kinds: &FxHashSet<OpName>) -> bool {
+    let Some(body) = body else { return false };
+    let all = body.regions(body.root()).iter().flat_map(|&region| body.ops_inside(region));
+    let mut all = all.chain([body.root()]);
+    all.any(|op| kinds.contains(&body.name(op)) || holds_kinds(body.child(op), kinds))
 }
 
 impl Operation {
-    /// Reads from the body that the operation's place is in.
-    pub fn around<T>(&self, read: impl FnOnce(&Body) -> T) -> PyResult<T> {
-        let alive = |body: &Body| body.is_alive(self.id);
-        self.spot
-            .read(|_, body| alive(body).then(|| read(body)))?
-            .ok_or_else(|| removed("operation"))
+    /// Where the operation is among others. For a function with an arena of its own that is the stub
+    /// in the arena around it.
+    pub fn place(&self, py: Python<'_>) -> PyResult<(Py<Arena>, OpId)> {
+        let (arena, id) = self.home.get(py)?;
+        Ok(arena.get().stub(py, id)?.unwrap_or((arena, id)))
     }
-    /// Reads what the operation itself has.
-    fn read<T>(&self, read: impl FnOnce(&context::Context, OpRef<'_>) -> T) -> PyResult<T> {
-        let alive = |body: &Body| body.is_alive(self.id);
-        self.spot
-            .read(|cx, body| alive(body).then(|| read(cx, body.op(self.id))))?
-            .ok_or_else(|| removed("operation"))
+    /// Reads where the operation is among others.
+    pub fn outside<T>(&self, py: Python<'_>, read: impl FnOnce(&Body, OpId) -> T) -> PyResult<T> {
+        let (arena, id) = self.place(py)?;
+        read_alive(py, &arena, id, read)
     }
-    /// Changes what the operation itself has.
-    fn change<T>(&self, change: impl FnOnce(&mut Body, OpId) -> T) -> PyResult<T> {
-        let alive = |body: &Body| body.is_alive(self.id);
-        let result = self.spot.write(|body| {
-            if !alive(body) {
-                return None;
-            }
-            Some(match body.child_mut(self.id) {
-                Some(child) => {
-                    let root = child.root();
-                    change(child, root)
-                }
-                None => change(body, self.id),
-            })
-        })?;
-        result.ok_or_else(|| removed("operation"))
+    fn find_outside<J: Row>(
+        &self,
+        py: Python<'_>,
+        find: impl FnOnce(&Body, OpId) -> Option<J>,
+    ) -> PyResult<Option<Py<J::Handle>>> {
+        let (arena, id) = self.place(py)?;
+        let found = read_alive(py, &arena, id, find)?;
+        found.map(|id| Arena::handle(&arena, py, id)).transpose()
     }
-    /// The body that holds the operation's regions.
-    fn content(&self, py: Python<'_>) -> PyResult<Spot> {
-        let own = self.around(|body| body.child(self.id).is_some())?;
-        Ok(if own { self.spot.inside(py, self.id) } else { self.spot.clone_ref(py) })
+    fn map(slf: &Bound<'_, Self>, properties: bool) -> AttributeMap {
+        AttributeMap { op: slf.clone().unbind(), properties }
     }
-    fn move_to(&self, other: &Self, place: Place) -> PyResult<()> {
-        if self.spot.is(&other.spot) && self.id == other.id {
-            return self.around(|_| ());
-        }
-        let blocks = self.around(|body| body.encloses(self.id, other.id))?;
-        let target = other.around(|body| body.block_of(other.id))?;
-        if !self.spot.is(&other.spot) {
-            return Err(wrong("the operations are in different functions; use insert_copy"));
-        }
-        if blocks || target.is_none() || self.id.row() == 0 {
-            return Err(wrong("the operation can't be moved there"));
-        }
-        self.spot.write(|body| body.move_op(self.id, place))
+    /// Fails with a message if the operation was erased.
+    pub fn ensure_alive(&self, py: Python<'_>, message: &'static str) -> PyResult<()> {
+        if self.is_erased(py) { Err(ErasedError::new_err(message)) } else { Ok(()) }
     }
-    /// Sets both kinds of attributes, each where it belongs.
-    fn set(&self, name: &str, value: Option<Attr>) -> PyResult<()> {
-        let cx = &*self.spot.cx().0;
-        let name = cx.str(name);
-        let (named, old) = self.read(|cx, op| {
-            let is_named = op
-                .def(cx)
-                .is_some_and(|def| def.properties.iter().any(|property| property == cx.text(name)));
-            let named = op.body.properties(op.id).unwrap_or(Attr::EMPTY);
-            let has = cx.entry(named, cx.text(name)).is_some();
-            if is_named || has { (true, named) } else { (false, op.body.attrs(op.id)) }
-        })?;
-        let mut entries = cx.entries(old).to_vec();
-        entries.retain(|entry| entry.0 != name);
-        entries.extend(value.map(|value| (name, value)));
-        let new = cx.dict(entries);
-        self.change(|body, op| {
-            if named { body.set_properties(op, Some(new)) } else { body.set_attrs(op, new) }
+    /// The region after so many others, from the front or from the end.
+    pub fn region_at(
+        &self,
+        py: Python<'_>,
+        others: usize,
+        from_end: bool,
+    ) -> PyResult<Option<Py<Region>>> {
+        self.home.find(py, |body, id| {
+            let mut regions = body.regions(id).iter();
+            let region = if from_end { regions.nth_back(others) } else { regions.nth(others) };
+            region.copied()
         })
+    }
+    /// Whether a block is somewhere inside the operation.
+    pub fn is_around(&self, py: Python<'_>, block: &Home<BlockId>) -> PyResult<bool> {
+        if self.home.read(py, |body, id| body.regions(id).is_empty())? {
+            return Ok(false);
+        }
+        let (inside, block) = block.get(py)?;
+        let owner = inside.get().read(py, |body| body.owner(body.region_of(block)?))?;
+        let Some(owner) = owner else { return Ok(false) };
+        let (arena, this) = self.home.get(py)?;
+        let Some(inner) = seen_from(py, &arena, (inside, owner))? else { return Ok(false) };
+        arena.get().read(py, |body| body.encloses(this, inner))
+    }
+    /// Moves the operation, which is in no block, to the arena of a block, and gives its number
+    /// there. A function goes with its own arena.
+    pub fn bring(&self, py: Python<'_>, block: &Home<BlockId>) -> PyResult<OpId> {
+        let (arena, id) = self.home.get(py)?;
+        if arena.get().is_body_of(id) {
+            return Arena::settle(&arena, py, &block.get(py)?.0);
+        }
+        join(py, &arena, &block.get(py)?.0)?;
+        Ok(self.home.get(py)?.1)
+    }
+}
+
+/// Homes that end up in one arena.
+struct Together(Option<Py<Arena>>);
+
+impl Together {
+    fn add<I: Row>(&mut self, py: Python<'_>, home: &Home<I>) -> PyResult<()> {
+        let (arena, _) = home.get(py)?;
+        match &self.0 {
+            Some(first) => join(py, first, &arena),
+            None => {
+                self.0 = Some(arena);
+                Ok(())
+            }
+        }
+    }
+    fn arena(self, py: Python<'_>) -> PyResult<Py<Arena>> {
+        self.0.map_or_else(|| Arena::empty(py), |arena| Ok(current(py, &arena)))
+    }
+}
+
+/// The numbers of things that are in one arena now.
+fn ids<I: Row, H: std::ops::Deref<Target = Py<I::Handle>>, C: FromIterator<I>>(
+    py: Python<'_>,
+    handles: impl IntoIterator<Item = H>,
+) -> PyResult<C> {
+    handles.into_iter().map(|handle| Ok(I::home(handle.get()).get(py)?.1)).collect()
+}
+
+fn read_types(types: &Bound<'_, PyAny>) -> PyResult<SmallVec<[Type; 2]>> {
+    types.try_iter()?.map(|ty| read_type(&ty?)).collect()
+}
+
+/// A dictionary attribute from a mapping of names to attributes.
+pub fn read_dict(given: &Bound<'_, PyAny>) -> PyResult<Attr> {
+    let mut entries = Vec::new();
+    if let Ok(dict) = given.cast::<PyDict>() {
+        for (name, value) in dict {
+            entries.push((cx().str(name.extract()?), read_attr(&value)?));
+        }
+    } else {
+        for item in given.cast::<PyMapping>()?.items()? {
+            let (name, value): (String, Bound<'_, PyAny>) = item.extract()?;
+            entries.push((cx().str(&name), read_attr(&value)?));
+        }
+    }
+    Ok(cx().dict(entries))
+}
+
+fn read_loc(given: Option<&Bound<'_, PyAny>>) -> PyResult<Loc> {
+    let Some(given) = given.filter(|given| !given.is_none()) else { return Ok(Loc::UNKNOWN) };
+    let attr = read_attr(given)?;
+    match cx().location(attr) {
+        Some(_) => Ok(Loc::attribute(attr)),
+        None => Err(PyTypeError::new_err(format!("{} isn't a location", cx().show_attr(attr)))),
     }
 }
 
 #[pymethods]
 impl Operation {
-    /// The name of its kind, such as `arith.addi`.
-    #[getter]
-    fn name(&self) -> PyResult<String> {
-        self.read(|cx, op| cx.op_name(op.name()).to_owned())
+    #[new]
+    #[pyo3(signature = (*_args, **_kwargs))]
+    fn new(_args: &Bound<'_, PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>) -> Self {
+        Self { home: Home::empty(), results: OnceLock::new() }
     }
-    /// The module that it is in.
-    #[getter]
-    fn module(&self, py: Python<'_>) -> Py<Module> {
-        self.spot.module.clone_ref(py)
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(self.results.get())?;
+        self.home.traverse(&visit)
     }
-    /// Whether it was erased. All else raises `RemovedError` then.
-    #[getter]
-    fn is_removed(&self) -> bool {
-        self.around(|_| ()).is_err()
+
+    /// Makes the operation. `kind` is the number of its declaration.
+    #[pyo3(name = "_make", signature = (kind, operands, result_types, properties, attributes, location, successors, regions))]
+    #[expect(clippy::too_many_arguments, reason = "an operation has as many parts")]
+    fn make(
+        slf: &Bound<'_, Self>,
+        kind: u32,
+        operands: Vec<Bound<'_, PyAny>>,
+        result_types: &Bound<'_, PyAny>,
+        properties: &Bound<'_, PyAny>,
+        attributes: &Bound<'_, PyAny>,
+        location: Option<&Bound<'_, PyAny>>,
+        successors: Vec<Py<Block>>,
+        regions: Vec<Py<Region>>,
+    ) -> PyResult<()> {
+        let py = slf.py();
+        let operands = operands.iter().map(read_value).collect::<PyResult<Vec<_>>>()?;
+        let mut state = OpState::new(
+            cx().op_numbered(kind).ok_or_else(state::unknown_number)?,
+            read_loc(location)?,
+        );
+        state.results = read_types(result_types)?;
+        state.properties = Some(read_dict(properties)?).filter(|&all| all != Attr::EMPTY);
+        state.attrs = Some(read_dict(attributes)?);
+        let mut together = Together(None);
+        for value in &operands {
+            together.add(py, &value.get().home)?;
+        }
+        for block in &successors {
+            together.add(py, &block.get().home)?;
+        }
+        for region in &regions {
+            region.get().ensure_detached(py)?;
+            together.add(py, &region.get().home)?;
+        }
+        let arena = together.arena(py)?;
+        state.operands = ids(py, &operands)?;
+        state.successors = ids(py, &successors)?;
+        state.regions = ids(py, &regions)?;
+        let id = arena.get().write(py, |body| body.create(state))?;
+        slf.get().home.set(arena.clone_ref(py), id);
+        Arena::keep(&arena, py, id, slf.as_unbound());
+        Ok(())
     }
+
+    /// The full name of its kind, also for one without a declaration.
+    #[getter(_full_name)]
+    fn full_name(&self, py: Python<'_>) -> PyResult<&'static str> {
+        Ok(cx().op_name(self.home.read(py, Body::name)?))
+    }
+    /// Whether it was erased.
+    #[getter]
+    pub fn is_erased(&self, py: Python<'_>) -> bool {
+        self.home.read(py, |_, _| ()).is_err()
+    }
+
+    // ---- Operands and results -------------------------------------------------------------------
+
     /// The values that it uses.
     #[getter]
-    fn operands<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        let ids = self.read(|_, op| op.operands().collect::<Vec<_>>())?;
-        PyTuple::new(py, ids.into_iter().map(|id| self.spot.value(py, id)))
+    fn operands(slf: &Bound<'_, Self>) -> OpOperands {
+        OpOperands { op: slf.clone().unbind() }
     }
-    #[setter]
-    fn set_operands(&self, values: Vec<Bound<'_, PyAny>>) -> PyResult<()> {
-        let values = values_in(&self.spot, &values)?;
-        self.around(|_| ())?;
-        self.spot.write(|body| body.set_operands(self.id, &values))
+    #[setter(operands)]
+    fn replace_operands(&self, py: Python<'_>, new: Vec<Bound<'_, PyAny>>) -> PyResult<()> {
+        self.set_operands(py, new)
     }
-    /// Uses another value for one operand.
-    fn set_operand(&self, index: usize, value: Bound<'_, PyAny>) -> PyResult<()> {
-        let value = values_in(&self.spot, &[value])?[0];
-        if index >= self.around(|body| body.operand_count(self.id))? {
-            return Err(wrong(format!("there is no operand {index}")));
+    /// Uses other values, which can be more or fewer than before.
+    fn set_operands(&self, py: Python<'_>, new: Vec<Bound<'_, PyAny>>) -> PyResult<()> {
+        let new = new.iter().map(read_value).collect::<PyResult<Vec<_>>>()?;
+        let mut together = Together(None);
+        together.add(py, &self.home)?;
+        for value in &new {
+            together.add(py, &value.get().home)?;
         }
-        self.spot.write(|body| body.set_operand(self.id, index, value))
+        let new: Vec<ValueId> = ids(py, &new)?;
+        self.home.write(py, |body, id| body.set_operands(id, &new))
+    }
+    /// The types of the values that it uses.
+    #[getter]
+    fn operand_types<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        let types = self.home.read(py, |body, id| {
+            body.operands(id).map(|value| body.type_of(value)).collect::<SmallVec<[_; 4]>>()
+        })?;
+        show_types(py, &types)
     }
     /// The values that it gives.
     #[getter]
-    fn results<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        let ids = self.read(|_, op| op.results().collect::<Vec<_>>())?;
-        PyTuple::new(py, ids.into_iter().map(|id| self.spot.value(py, id)))
-    }
-    /// The only value that it gives.
-    #[getter]
-    pub fn result(&self, py: Python<'_>) -> PyResult<Value> {
-        let ids = self.read(|_, op| op.results().collect::<Vec<_>>())?;
-        match ids[..] {
-            [id] => Ok(self.spot.value(py, id)),
-            _ => Err(wrong(format!("the operation has {} results, not one", ids.len()))),
+    pub fn results(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        if let Some(results) = self.results.get() {
+            return Ok(results.clone_ref(py));
         }
+        let values = self.home.find_all(py, |body, id| body.results(id).collect::<Vec<_>>())?;
+        let results = SSA_VALUES.get(py)?.call1((PyTuple::new(py, values)?,))?.unbind();
+        Ok(self.results.get_or_init(|| results).clone_ref(py))
     }
-    /// The type of its only result.
+    /// The types of the values that it gives.
     #[getter]
-    fn r#type(&self, py: Python<'_>) -> PyResult<crate::data::Type> {
-        self.result(py)?.r#type()
+    fn result_types<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        let types = self.home.read(py, |body, id| {
+            body.results(id).map(|value| body.type_of(value)).collect::<SmallVec<[_; 2]>>()
+        })?;
+        show_types(py, &types)
     }
-    /// Its regions.
+
+    // ---- Attributes -----------------------------------------------------------------------------
+
+    /// The attributes that its declaration names. Changing the mapping changes the operation.
     #[getter]
-    fn regions(&self, py: Python<'_>) -> PyResult<Vec<Region>> {
-        let spot = self.content(py)?;
-        let ids = self.read(|_, op| op.regions().to_vec())?;
-        Ok(ids.into_iter().map(|id| spot.region(py, id)).collect())
+    fn properties(slf: &Bound<'_, Self>) -> AttributeMap {
+        Self::map(slf, true)
     }
-    /// The blocks that it can jump to.
+    /// All other attributes. Changing the mapping changes the operation.
     #[getter]
-    fn successors(&self, py: Python<'_>) -> PyResult<Vec<Block>> {
-        let ids = self.read(|_, op| op.successors().to_vec())?;
-        Ok(ids.into_iter().map(|id| self.spot.block(py, id)).collect())
+    fn attributes(slf: &Bound<'_, Self>) -> AttributeMap {
+        Self::map(slf, false)
     }
-    /// A copy of the attributes that its declaration doesn't name.
-    #[getter]
-    fn attributes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let dict = self.read(|_, op| op.body.attrs(op.id))?;
-        self.spot.cx().show_dict(py, dict)
+    #[setter(properties)]
+    fn replace_properties(&self, py: Python<'_>, new: &Bound<'_, PyAny>) -> PyResult<()> {
+        let new = Some(read_dict(new)?).filter(|&all| all != Attr::EMPTY);
+        self.home.write(py, |body, id| body.set_properties(id, new))
     }
-    #[setter]
-    fn set_attributes(&self, given: &Bound<'_, PyDict>) -> PyResult<()> {
-        let dict = self.spot.cx().read_dict(given)?;
-        self.change(|body, op| body.set_attrs(op, dict))
-    }
-    /// A copy of the attributes that its declaration names.
-    #[getter]
-    fn properties<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let dict = self.read(|_, op| op.body.properties(op.id))?;
-        self.spot.cx().show_dict(py, dict.unwrap_or(Attr::EMPTY))
-    }
-    #[setter]
-    fn set_properties(&self, given: &Bound<'_, PyDict>) -> PyResult<()> {
-        let dict = self.spot.cx().read_dict(given)?;
-        self.change(|body, op| body.set_properties(op, Some(dict)))
-    }
-    /// An attribute, whether its declaration names it or not.
-    fn get_attr(&self, name: &str) -> PyResult<Option<Attribute>> {
-        let attr = self.read(|cx, op| op.attr(cx, name))?;
-        Ok(attr.map(|attr| self.spot.cx().attr(attr)))
-    }
-    /// Sets an attribute, whether its declaration names it or not.
-    fn set_attr(&self, name: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.set(name, Some(self.spot.cx().read_attr(value)?))
-    }
-    /// Takes an attribute away, if it is there.
-    fn remove_attr(&self, name: &str) -> PyResult<()> {
-        self.set(name, None)
+    #[setter(attributes)]
+    fn replace_attributes(&self, py: Python<'_>, new: &Bound<'_, PyAny>) -> PyResult<()> {
+        let new = read_dict(new)?;
+        self.home.write(py, |body, id| body.set_attrs(id, new))
     }
     /// Where it came from.
     #[getter]
-    fn location(&self) -> PyResult<Attribute> {
-        let loc = self.read(|cx, op| op.loc().to_attr(cx))?;
-        Ok(self.spot.cx().attr(loc))
+    fn location(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        show_attr(py, self.home.read(py, |body, id| body.loc(id).to_attr(cx()))?)
     }
     #[setter]
-    fn set_location(&self, given: &Attribute) -> PyResult<()> {
-        let cx = self.spot.cx();
-        let attr = cx.read_location(given)?;
-        self.change(|body, op| body.set_loc(op, Loc::attribute(attr)))?;
-        self.spot.write(|body| body.set_loc(self.id, Loc::attribute(attr)))
+    fn set_location(&self, py: Python<'_>, new: &Bound<'_, PyAny>) -> PyResult<()> {
+        let new = read_loc(Some(new))?;
+        self.home.write(py, |body, id| body.set_loc(id, new))
     }
+
+    // ---- Blocks and regions ---------------------------------------------------------------------
+
+    /// The blocks that it can jump to, as they are now.
+    #[pyo3(name = "_get_successors")]
+    fn get_successors<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        PyTuple::new(py, self.home.find_all(py, |body, id| body.successors(id).to_vec())?)
+    }
+    /// Lets it jump to other blocks.
+    #[pyo3(name = "_set_successors")]
+    fn set_successors(&self, py: Python<'_>, new: Vec<Py<Block>>) -> PyResult<()> {
+        let mut together = Together(None);
+        together.add(py, &self.home)?;
+        for block in &new {
+            together.add(py, &block.get().home)?;
+        }
+        let new: Vec<BlockId> = ids(py, &new)?;
+        self.home.write(py, |body, id| body.set_successors(id, &new))
+    }
+    /// Its regions.
+    #[getter]
+    fn regions<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        PyTuple::new(py, self.home.find_all(py, |body, id| body.regions(id).to_vec())?)
+    }
+    /// Adds a region that belongs to no operation yet.
+    fn add_region(&self, py: Python<'_>, region: &Bound<'_, Region>) -> PyResult<()> {
+        region.get().ensure_detached(py)?;
+        let mut together = Together(None);
+        together.add(py, &self.home)?;
+        together.add(py, &region.get().home)?;
+        let (_, region) = region.get().home.get(py)?;
+        self.home.write(py, |body, id| body.add_region(id, region))
+    }
+    /// Takes away the region at an index.
+    #[pyo3(name = "_detach_region_at")]
+    fn detach_region_at(&self, py: Python<'_>, index: usize) -> PyResult<Py<Region>> {
+        let region = self.home.find(py, |body, id| body.regions(id).get(index).copied())?;
+        let region = region.ok_or_else(|| pyo3::exceptions::PyIndexError::new_err(index))?;
+        region.get().home.write(py, Body::detach_region)?;
+        Ok(region)
+    }
+
+    // ---- Where it is ----------------------------------------------------------------------------
+
     /// The block that it is in.
     #[getter]
-    fn parent(&self, py: Python<'_>) -> PyResult<Option<Block>> {
-        let block = self.around(|body| body.block_of(self.id))?;
-        Ok(block.map(|id| self.spot.block(py, id)))
+    fn parent(&self, py: Python<'_>) -> PyResult<Option<Py<Block>>> {
+        self.find_outside(py, Body::block_of)
+    }
+    /// The block that it is in.
+    fn parent_block(&self, py: Python<'_>) -> PyResult<Option<Py<Block>>> {
+        self.parent(py)
+    }
+    /// The region that it is in.
+    fn parent_region(&self, py: Python<'_>) -> PyResult<Option<Py<Region>>> {
+        self.find_outside(py, |body, id| body.region_of(body.block_of(id)?))
     }
     /// The operation around it.
-    #[getter]
     fn parent_op(&self, py: Python<'_>) -> PyResult<Option<Py<Self>>> {
-        let parent = self.around(|body| body.parent(self.id))?;
-        self.spot.optional_op(py, parent)
+        self.find_outside(py, Body::parent)
     }
     /// The next operation in the block.
     #[getter]
-    fn next_op(&self, py: Python<'_>) -> PyResult<Option<Py<Self>>> {
-        let next = self.around(|body| body.next(self.id))?;
-        self.spot.optional_op(py, next)
+    pub fn next_op(&self, py: Python<'_>) -> PyResult<Option<Py<Self>>> {
+        self.find_outside(py, Body::next)
     }
-    /// The previous operation in the block.
+    /// The operation before it in the block.
     #[getter]
-    fn prev_op(&self, py: Python<'_>) -> PyResult<Option<Py<Self>>> {
-        let previous = self.around(|body| body.previous(self.id))?;
-        self.spot.optional_op(py, previous)
+    pub fn prev_op(&self, py: Python<'_>) -> PyResult<Option<Py<Self>>> {
+        self.find_outside(py, Body::previous)
     }
-    /// It and all inside it, each before what it holds. See `Module.walk`.
-    #[pyo3(signature = (*names))]
-    fn walk(&self, py: Python<'_>, names: Vec<String>) -> PyResult<Walk> {
-        self.around(|_| ())?;
-        Walk::new(py, &self.spot, self.id, &names)
-    }
-    /// Takes it out of its block and keeps it, to put it elsewhere in the same function.
-    fn detach(&self) -> PyResult<()> {
-        self.not_root()?;
-        self.spot.write(|body| body.detach(self.id))
-    }
-    /// Erases it and all inside it. Nothing may use its results.
-    fn erase(&self) -> PyResult<()> {
-        self.not_root()?;
-        if !self.around(|body| body.all_unused(self.id))? {
-            return Err(wrong("the results are still used"));
+    /// Whether it comes before another operation in the same block.
+    fn is_before_in_block(&self, py: Python<'_>, other: &Bound<'_, Self>) -> PyResult<bool> {
+        let ((arena, id), (other_arena, other)) = (self.place(py)?, other.get().place(py)?);
+        if !arena.is(&other_arena) {
+            return Ok(false);
         }
-        self.spot.write(|body| body.erase(self.id))
+        arena.get().read(py, |body| {
+            let block = body.block_of(id);
+            block.is_some() && block == body.block_of(other) && body.is_before(id, other)
+        })
     }
-    /// Moves it before another operation of the same function.
-    fn move_before(&self, other: &Self) -> PyResult<()> {
-        self.move_to(other, Place::Before(other.id))
+    /// Takes it out of its block, and keeps it.
+    fn detach(&self, py: Python<'_>) -> PyResult<()> {
+        let (arena, id) = self.place(py)?;
+        if self.outside(py, Body::block_of)?.is_none() {
+            return Err(PyValueError::new_err("Cannot detach a toplevel operation."));
+        }
+        arena.get().write(py, |body| body.detach(id))
     }
-    /// Moves it after another operation of the same function.
-    fn move_after(&self, other: &Self) -> PyResult<()> {
-        self.move_to(other, Place::After(other.id))
+
+    // ---- All of it ------------------------------------------------------------------------------
+
+    /// Checks it as far as declarations and the parts in Rust say what has to hold, and also all in
+    /// it if `nested`.
+    #[pyo3(name = "_check")]
+    fn check(&self, py: Python<'_>, nested: bool) -> PyResult<()> {
+        let around = self.parent_op(py)?.map(|op| op.get().home.get(py)).transpose()?;
+        let around =
+            around.map(|(arena, op)| Ok::<_, PyErr>((arena.get().share(py)?, op))).transpose()?;
+        if lend(py, &self.home, uses_erased)? {
+            return Err(PyValueError::new_err("Erased SSA value is used by the operation"));
+        }
+        let checked = lend(py, &self.home, |op| {
+            let around = around.as_ref().map(|(body, op)| body.op(*op));
+            let check = if nested { verify_in } else { verify_alone };
+            check(cx(), op, around)
+        })?;
+        checked.map_err(|problem| verify_error(py, &problem))
     }
-    /// Its text.
-    #[pyo3(signature = (*, generic = false, locations = false))]
-    fn to_text(&self, generic: bool, locations: bool) -> PyResult<String> {
-        let options = PrintOptions { generic, locations, ..PrintOptions::default() };
-        let text = self.read(|cx, op| print_op(cx, op, &options))?;
-        Ok(text.trim_end().to_owned())
+    /// An error about it as text, which says where it is and shows it.
+    #[pyo3(name = "_error_text")]
+    fn error_text(&self, py: Python<'_>, message: &str) -> PyResult<String> {
+        lend(py, &self.home, |op| op.error(cx(), message).render(cx()))
     }
-    fn __str__(&self) -> PyResult<String> {
-        self.to_text(false, false)
+    /// The operations in it that have something to check in Python, it among them.
+    #[pyo3(name = "_checked_in_python")]
+    fn checked_in_python(&self, py: Python<'_>) -> PyResult<Vec<Py<Self>>> {
+        let kinds = state::checked_in_python();
+        let mut found = Vec::new();
+        if !kinds.is_empty() {
+            find_kinds(py, self.home.get(py)?, &kinds, &mut found)?;
+        }
+        found.into_iter().map(|(arena, op)| Arena::handle(&arena, py, op)).collect()
     }
-    fn __repr__(&self) -> String {
-        let name = self.name().unwrap_or_else(|_| "that was erased".to_owned());
-        format!("<Operation {name}>")
+    /// Its text, with all in it, and without the end of the last line.
+    #[pyo3(name = "_text")]
+    fn text(&self, py: Python<'_>, style: &Bound<'_, Style>) -> PyResult<String> {
+        let options = &style.get().0;
+        let mut text = lend(py, &self.home, |op| print_op(cx(), op, options))?;
+        text.truncate(text.trim_end_matches('\n').len());
+        Ok(text)
     }
-    fn __traverse__(&self, visit: pyo3::PyVisit<'_>) -> Result<(), pyo3::PyTraverseError> {
-        visit.call(&self.spot.module)
+    /// Copies it with all in it. The dictionaries say what stands for what, and learn what was
+    /// copied.
+    #[pyo3(name = "_copy", signature = (value_mapper = None, block_mapper = None, names = true))]
+
+    fn copy(
+        &self,
+        py: Python<'_>,
+        value_mapper: Option<Py<PyDict>>,
+        block_mapper: Option<Py<PyDict>>,
+        names: bool,
+    ) -> PyResult<Py<Self>> {
+        copy_op(py, self, &Copying { values: value_mapper, blocks: block_mapper, names })
+    }
+    /// Erases it with all in it. Nothing may use its results.
+    #[pyo3(name = "_forget")]
+    fn forget(&self, py: Python<'_>) -> PyResult<()> {
+        // What was taken out of a function lives on in its arena, so that can't go with it.
+        open_op(py, self)?;
+        if self.home.read(py, Body::all_unused)? {
+            return self.home.write(py, Body::erase);
+        }
+        Err(PyValueError::new_err("an operation whose results are used can't be erased"))
     }
 }
 
-impl Operation {
-    fn not_root(&self) -> PyResult<()> {
-        self.around(|_| ())?;
-        if self.id.row() == 0 {
-            return Err(wrong("this isn't possible for the module itself"));
-        }
-        Ok(())
-    }
+/// Types as a tuple.
+pub fn show_types<'py>(py: Python<'py>, types: &[Type]) -> PyResult<Bound<'py, PyTuple>> {
+    let types = types.iter().map(|&ty| show_type(py, ty)).collect::<PyResult<Vec<_>>>()?;
+    PyTuple::new(py, types)
 }

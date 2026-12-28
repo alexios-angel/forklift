@@ -6,7 +6,7 @@ readme = "README.md"
 license = "Apache-2.0 WITH LLVM-exception"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["typing-extensions>=4.13"]
 
 [dependency-groups]
 dev = ["pytest>=9", "ruff>=0.17", "ty>=0.0.1"]
@@ -19,6 +19,7 @@ build-backend = "maturin"
 testpaths = ["tests"]
 addopts = "--strict-markers --strict-config"
 filterwarnings = ["error"]
+python_classes = [] # `TestOp` and the like are operations.
 
 [tool.ruff]
 line-length = 100
@@ -28,6 +29,58 @@ select = ["ANN", "ARG", "B", "C90", "D1", "E", "F", "I", "PTH", "RUF", "SIM", "U
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["ANN", "ARG", "D"]
+# Ported from xDSL and kept close to it, so that its changes are easy to take over.
+"python/forklift/{builder,rewriter,traits}.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
+"python/forklift/dialects/{builtin,test}.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
+"python/forklift/{irdl,utils,ir/affine}/*.py" = ["ANN", "ARG", "B", "C90", "D1", "E501", "E741", "F403", "SIM", "UP042"]
+
+[tool.kernel-style-hooks]
+# Ported from xDSL, as above.
+exclude = [
+    "python/forklift/builder.py",
+    "python/forklift/context.py",
+    "python/forklift/rewriter.py",
+    "python/forklift/traits.py",
+    "python/forklift/dialects/builtin.py",
+    "python/forklift/dialects/test.py",
+    "python/forklift/ir/affine/*",
+    "python/forklift/irdl/*",
+    "python/forklift/utils/*",
+]
+
+# In a test it is enough that it fails if there is no first operation, or if a value is wrong.
+[[tool.ty.overrides]]
+include = ["tests/"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+invalid-assignment = "ignore"
+missing-union-attribute = "ignore"
+
+# xDSL is checked with pyright, which judges generic classes otherwise than ty does.
+[[tool.ty.overrides]]
+include = [
+    "python/forklift/builder.py",
+    "python/forklift/rewriter.py",
+    "python/forklift/dialects/builtin.py",
+    "python/forklift/irdl/",
+    "python/forklift/utils/",
+]
+
+[tool.ty.overrides.rules]
+deprecated = "ignore"
+incompatible-method-override = "ignore"
+invalid-argument-type = "ignore"
+invalid-assignment = "ignore"
+invalid-explicit-return = "ignore"
+invalid-generic-class = "ignore"
+invalid-parameter-default = "ignore"
+invalid-type-arguments = "ignore"
+invalid-type-form = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
+no-matching-overload = "ignore"
+redundant-cast = "ignore"
 
 [tool.maturin]
 manifest-path = "crates/forklift-python/Cargo.toml"

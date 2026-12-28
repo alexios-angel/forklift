@@ -1,44 +1,60 @@
-//! What Python sees of `forklift-ir`. Only conversions belong here.
+//! The half of the Python package that is written in Rust.
 //!
-//! A module's operations stay in Rust. Python gets *handles*: small objects that say which module
-//! they mean, and where in it.
+//! What Python sees of a module are *handles*: small objects that say in which arena something is,
+//! and where. The other half, in `python/forklift`, adds to them what xDSL's classes can do besides.
 
 use pyo3::create_exception;
-use pyo3::exceptions::PyException;
+use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
+use pyo3::types::PyType;
 
+mod arena;
+mod attribute;
 mod block;
-mod data;
-mod module;
-mod new;
+mod copy;
+mod names;
 mod operation;
+mod parser;
+mod region;
+mod state;
+mod text;
+mod value;
+mod views;
 
-create_exception!(forklift, ForkliftError, PyException, "What is wrong with a module.");
 create_exception!(
     forklift,
-    RemovedError,
-    ForkliftError,
+    ErasedError,
+    PyRuntimeError,
     "What a handle stood for was erased from its module."
 );
 
-/// An error with a message.
-fn wrong(message: impl Into<String>) -> PyErr {
-    ForkliftError::new_err(message.into())
+/// `class[item]`, for type checkers. It means the same as the class.
+fn alias(class: &Bound<'_, PyType>, item: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+    let types = class.py().import("types")?;
+    Ok(types.getattr("GenericAlias")?.call1((class, item))?.unbind())
 }
 
 /// The compiled half of the package.
 #[pymodule]
 mod _native {
     #[pymodule_export]
-    use super::block::{Block, Region, Use, Value};
+    use super::ErasedError;
     #[pymodule_export]
-    use super::data::{Attribute, Context, Type};
+    use super::attribute::{Attribute, declare_attribute};
     #[pymodule_export]
-    use super::module::{Module, Walk};
+    use super::block::Block;
     #[pymodule_export]
-    use super::new::Op;
+    use super::operation::{Operation, bare_kind, declare_operation, rust_kind};
     #[pymodule_export]
-    use super::operation::Operation;
+    use super::parser::TextReader;
     #[pymodule_export]
-    use super::{ForkliftError, RemovedError};
+    use super::region::Region;
+    #[pymodule_export]
+    use super::state::Names;
+    #[pymodule_export]
+    use super::text::{Style, read_attribute, read_text, read_type};
+    #[pymodule_export]
+    use super::value::{BlockArgument, ErasedSSAValue, OpResult, SSAValue, Use, Uses};
+    #[pymodule_export]
+    use super::views::{AttributeMap, OpOperands, Siblings, Walk};
 }

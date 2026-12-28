@@ -1,31 +1,10 @@
-"""Read, check, change and print MLIR modules."""
+"""MLIR without LLVM: read, change and write modules from Python.
 
-from forklift._native import (
-    Attribute,
-    Block,
-    Context,
-    ForkliftError,
-    Module,
-    Op,
-    Operation,
-    Region,
-    RemovedError,
-    Type,
-    Use,
-    Value,
-)
+The API is that of xDSL, with `forklift` for `xdsl` in the imports. The work is done in Rust.
+"""
 
-__all__ = [
-    "Attribute",
-    "Block",
-    "Context",
-    "ForkliftError",
-    "Module",
-    "Op",
-    "Operation",
-    "Region",
-    "RemovedError",
-    "Type",
-    "Use",
-    "Value",
-]
+from forklift.dialects.builtin import ModuleOp as Module
+from forklift.ir import ErasedError
+from forklift.utils.exceptions import ParseError, VerifyException
+
+__all__ = ["ErasedError", "Module", "ParseError", "VerifyException"]

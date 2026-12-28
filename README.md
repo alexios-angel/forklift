@@ -18,21 +18,39 @@ MLIR and is no replacement for the whole.
 
 ## From Python
 
-```python
-from forklift import Module, Op
+The API is that of [xDSL](https://xdsl.dev), so code moves over by writing `forklift` for `xdsl` in its
+imports. The work is done in Rust.
 
-module = Module.from_text('%0 = "my.op"() {n = 1 : i32} : () -> i32', allow_unregistered=True)
-for op in module.walk("my.op"):
-    op.set_attr("n", 2)
-    op.parent.insert_op_after(Op("my.use", [op.result]), op)
+```python
+from forklift import Module
+from forklift.dialects.builtin import IntegerAttr, i64
+from forklift.dialects.test import TestOp
+from forklift.rewriter import InsertPoint, Rewriter
+
+module = Module.from_text('%0 = "test.op"() {n = 1 : i64} : () -> i32')
+for op in module.walk():
+    if "n" in op.attributes:
+        op.attributes["n"] = IntegerAttr(2, i64)
+        Rewriter.insert_op(TestOp(operands=op.results), InsertPoint.after(op))
 module.verify()
 print(module)
 ```
 
-The operations stay in Rust, and Python holds handles to them. There is one handle for each
-operation, so `is` tells whether two are the same. A handle to something that was erased raises
-`RemovedError`. A walk lists the operations when it begins: it leaves out those that are erased
-before their turn, and doesn't visit new ones.
+```mlir
+module {
+  %0 = "test.op"() {n = 2 : i64} : () -> i32
+  "test.op"(%0) : (i32) -> ()
+}
+```
+
+What differs from xDSL:
+
+- The text is what `mlir-opt` prints, and errors use MLIR's words. They have a file, line and column.
+- Python holds handles to what is in Rust. Using one after the thing was erased raises `ErasedError`.
+- `Module.from_file` and `Module.from_text` read a module in one step.
+- A module can change while it is walked: the operation that the loop has can be moved, replaced or
+  erased. Erasing the one that comes next raises `ErasedError`.
+- An operation declared in Python can't have a syntax of its own yet.
 
 ## How much of MLIR works
 

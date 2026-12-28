@@ -36,6 +36,18 @@ Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm
   crates/*/src/*.toml                     the .td file of the dialect in mlir/include/mlir,
                                           turned into declarations by forklift-declare
 
+Files that come from xDSL, commit 849fa62 of 2026-12-25 (https://github.com/xdslproject/xdsl), which
+is under the same licence. They were changed to fit handles into Rust:
+
+  python/forklift/{builder,context,rewriter,traits}.py  xdsl/{builder,context,rewriter,traits}.py
+  python/forklift/dialects/{builtin,test}.py            xdsl/dialects/{builtin,test}.py
+  python/forklift/ir/affine/*.py                        xdsl/ir/affine/*.py
+  python/forklift/irdl/*.py                             xdsl/irdl/*.py
+  python/forklift/utils/*.py                            xdsl/utils/*.py
+  parts of python/forklift/ir/core.py                   xdsl/ir/core.py
+  parts of python/forklift/parser.py                    xdsl/parser/{base_parser,core,generic_parser}.py
+  parts of python/forklift/printer.py                   xdsl/printer.py, xdsl/utils/base_printer.py
+
 Files copied unchanged from the LLVM Project, release 23.1.4 (licence: tests/LLVM-LICENSE.txt):
 
   tests/mlir                              mlir/test
