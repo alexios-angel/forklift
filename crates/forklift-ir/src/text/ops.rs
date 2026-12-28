@@ -646,18 +646,19 @@ impl<'a> OpReader<'a> {
         if def.owns_body() {
             self.open_body(name, loc);
         }
-        let op = self.own_syntax(full, def, at)?;
+        let op = self.own_syntax(name, def, at)?;
         self.finish_op(name, loc, op)
     }
     /// Reads what follows the name of an operation, as its dialect writes it.
-    fn own_syntax(&mut self, full: &'a str, def: &'a OpDef, at: usize) -> Checked<ParsedOp> {
+    fn own_syntax(&mut self, name: OpName, def: &OpDef, at: usize) -> Checked<ParsedOp> {
+        let full = self.cx().op_name(name);
         let own = full.split('.').next().filter(|_| def.has(Trait::DefaultDialect));
         self.default_dialects.push(own.unwrap_or(""));
         let around = self.text.own_syntax_of.replace(full);
         let mut op = ParsedOp::default();
         match &def.parse {
             Some(parse) => parse(self, &mut op)?,
-            None => self.by_format(def, &mut op, at)?,
+            None => self.by_format(name, &mut op, at)?,
         }
         self.text.own_syntax_of = around;
         self.default_dialects.pop();
@@ -688,7 +689,7 @@ impl<'a> OpReader<'a> {
     fn unknown_dialect(&self, at: usize, full: &str, what: String) -> Box<Diagnostic> {
         let dialect = full.split('.').next().unwrap_or("");
         let message = format!("Dialect `{dialect}' not found for custom op {what}");
-        let mut known: Vec<_> = self.cx().dialects().iter().map(|d| d.name.as_str()).collect();
+        let mut known: Vec<_> = self.cx().dialects().map(|d| d.name.as_str()).collect();
         known.sort_unstable();
         let note = format!(
             "Available dialects: {} ; for more info on dialect registration see \

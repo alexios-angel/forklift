@@ -102,7 +102,7 @@ impl<'a> Printer<'a> {
     /// operation that doesn't fit its declaration is written in the generic form.
     pub(in crate::text) fn can_format(&self, op: OpRef<'a>) -> bool {
         let cx = self.context();
-        let Some(declared) = op.def(cx).and_then(|def| Declared::of(cx, def)) else { return false };
+        let Some(declared) = Declared::of(cx, op.name()) else { return false };
         let shape = declared.shape;
         let is_missing = |slot: &AttrSlot| {
             !slot.optional && slot.default.is_none() && op.attr(cx, &slot.name).is_none()
@@ -120,7 +120,7 @@ impl<'a> Printer<'a> {
     }
     pub(in crate::text) fn by_format(&mut self, op: OpRef<'a>) {
         let cx = self.context();
-        let Some(declared) = op.def(cx).and_then(|def| Declared::of(cx, def)) else { return };
+        let Some(declared) = Declared::of(cx, op.name()) else { return };
         let shape = declared.shape;
         let shown = Shown {
             op,

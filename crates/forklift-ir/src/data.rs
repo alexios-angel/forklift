@@ -1,6 +1,10 @@
 //! What a type and an attribute can be.
 
+use std::sync::OnceLock;
+use std::sync::atomic::AtomicU64;
+
 use crate::affine::{AffineMap, IntegerSet};
+use crate::dialect::Dialect;
 use crate::float::FloatKind;
 use crate::int::Int;
 use crate::store::Store;
@@ -268,12 +272,43 @@ pub enum Location {
     },
 }
 
-/// Everything that a context keeps once.
+/// A kind of operation. Two dialects can declare the same name; their operations are of two kinds.
+#[derive(Debug)]
+pub(crate) struct Kind {
+    pub(crate) text: Str,
+    /// Where its declaration is, if it has one.
+    pub(crate) declared: Option<Declared>,
+    /// What missing attributes stand for, and whether they can stay missing.
+    pub(crate) defaults: OnceLock<Box<[(Str, Attr, bool)]>>,
+}
+
+/// A place in a dialect: the dialect's number and the place among its operations, types or
+/// attributes.
+pub(crate) type Declared = (u32, u32);
+
+impl PartialEq for Kind {
+    fn eq(&self, other: &Self) -> bool {
+        (self.text, self.declared) == (other.text, other.declared)
+    }
+}
+impl Eq for Kind {}
+impl std::hash::Hash for Kind {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (self.text, self.declared).hash(state);
+    }
+}
+
+/// Everything that is kept once. Contexts can share it.
 #[derive(Default)]
 pub(crate) struct Stores {
     pub(crate) texts: Store<Box<str>>,
     pub(crate) types: Store<TypeData>,
     pub(crate) attrs: Store<AttrData>,
-    pub(crate) names: Store<Str>,
+    pub(crate) names: Store<Kind>,
     pub(crate) sources: Store<crate::location::Source>,
+    pub(crate) dialects: Store<Dialect>,
+    pub(crate) type_defs: Store<Declared>,
+    pub(crate) attr_defs: Store<Declared>,
+    /// How many `distinct` attributes there are.
+    pub(crate) distinct: AtomicU64,
 }

@@ -2,6 +2,7 @@
 //! `mlir-opt` 23.1.4 prints for the same formats in MLIR's own dialects.
 
 use forklift_ir::Context;
+use forklift_ir::body::Body;
 use forklift_ir::declare::load;
 use forklift_ir::location::Diagnostic;
 use forklift_ir::text::{PrintOptions, parse, print_op};
@@ -216,4 +217,33 @@ fn errors_name_the_place() {
             .then(|| format!("{text}\n  want {error}\n  got {got:?}\n"))
     });
     assert_eq!(wrong.collect::<String>(), "");
+}
+
+/// Two dialects that declare the same names, each in a context of its own over one store.
+#[test]
+fn contexts_that_share_what_is_stored_keep_their_own_names() {
+    let one = "name = 'pair'\n[op.make]\nresults = { value = 'Any' }\n\
+               format = 'attr-dict `:` type($value)'\n[attr.unit]\n\
+               [type_constraint.Any]\nsummary = 'any type'\nis = 'any'\n";
+    let two = "name = 'pair'\n[op.make]\nformat = '`nothing` attr-dict'\n[attr.unit]\n";
+    let first = Context::new(vec![load(one).unwrap()]);
+    let mut second = first.beside();
+    second.load(load(two).unwrap());
+    assert!(second.dialect("builtin").is_none(), "only what was loaded is known");
+    second.know_op(first.name("builtin.module"));
+    let read = |cx: &Context, text: &str| {
+        let source = cx.add_source("a.mlir", text);
+        parse(cx, source, 0..text.len())
+    };
+    let show =
+        |cx: &Context, body: &Body| print_op(cx, body.op(body.root()), &PrintOptions::default());
+    let body = read(&first, "%0 = pair.make : i32").unwrap();
+    let other = read(&second, "pair.make nothing").unwrap();
+    assert!(read(&first, "pair.make nothing").is_err());
+    // Each operation keeps its declaration, whichever context looks at it.
+    assert!(show(&second, &body).contains("%0 = pair.make : i32"));
+    assert!(show(&first, &other).contains("pair.make nothing"));
+    assert_ne!(first.name("pair.make"), second.name("pair.make"));
+    assert_ne!(first.attr_number("pair", "unit"), second.attr_number("pair", "unit"));
+    assert_eq!(first.str("a"), second.str("a"));
 }

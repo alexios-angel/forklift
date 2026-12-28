@@ -9,7 +9,7 @@ mod read;
 use super::Operand;
 use crate::body::{BlockId, RegionId};
 use crate::context::Context;
-use crate::data::Type;
+use crate::data::{OpName, Type};
 use crate::declare::format::{Element, Format, Group};
 use crate::declare::{AttrSlot, Condition, Constraint, Rule, Shape, Subject};
 use crate::dialect::{Dialect, OpDef};
@@ -58,8 +58,8 @@ struct Declared<'d> {
 }
 
 impl<'d> Declared<'d> {
-    fn of(cx: &'d Context, def: &'d OpDef) -> Option<Self> {
-        let dialect = cx.dialect(def.name.split('.').next()?)?;
+    fn of(cx: &'d Context, name: OpName) -> Option<Self> {
+        let (def, dialect) = (cx.op_def(name)?, cx.op_dialect(name)?);
         Some(Self { def, shape: def.shape.as_deref()?, format: def.format.as_deref()?, dialect })
     }
     /// The operation that ends each region and that the text leaves out.

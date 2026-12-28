@@ -4,23 +4,24 @@ use super::super::{Kind, OpReader, Operand, ParsedOp, parse_type};
 use super::{Declared, FormatState, unit_anchor, unit_attr};
 use crate::body::{BlockId, OpState, Place, RegionId};
 use crate::context::Context;
-use crate::data::{Attr, AttrData, Type};
+use crate::data::{Attr, AttrData, OpName, Type};
 use crate::declare::format::{Element, Group, TypeSource};
 use crate::declare::{AttrSlot, Condition, Count, Derived, Shape, Subject};
-use crate::dialect::{OpDef, Trait};
+use crate::dialect::Trait;
 use crate::location::{Checked, Diagnostic};
 
 impl<'a> OpReader<'a> {
     /// Reads an operation by its declared format, after its name, which begins at `at`.
     pub(in crate::text) fn by_format(
         &mut self,
-        def: &OpDef,
+        name: OpName,
         op: &mut ParsedOp,
         at: usize,
     ) -> Checked {
         let cx = self.text.context();
-        let Some(declared) = Declared::of(cx, def) else {
-            return self.text.refuse(format!("'{}' op has no custom assembly form", def.name));
+        let Some(declared) = Declared::of(cx, name) else {
+            let message = format!("'{}' op has no custom assembly form", cx.op_name(name));
+            return self.text.refuse(message);
         };
         let shape = declared.shape;
         let mut state = FormatState {

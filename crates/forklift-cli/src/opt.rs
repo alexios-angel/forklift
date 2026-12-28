@@ -136,7 +136,7 @@ impl Print {
 pub fn run(config: &Config) -> Result<bool, String> {
     if config.show_dialects {
         let cx = Context::new(dialects());
-        let mut names: Vec<_> = cx.dialects().iter().map(|d| d.name.as_str()).collect();
+        let mut names: Vec<_> = cx.dialects().map(|d| d.name.as_str()).collect();
         names.sort_unstable();
         println!("Available Dialects: {}", names.join(","));
         return Ok(true);

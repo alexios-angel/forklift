@@ -1,14 +1,16 @@
 //! The context: the dialects in use, and everything that is kept once.
 
 use std::hash::{BuildHasher, BuildHasherDefault};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
 
 use num_bigint::BigInt;
 use rustc_hash::FxHashMap;
 
 use crate::affine::AffineMap;
-use crate::data::{Attr, AttrData, Location, OpName, Sign, Stores, Str, Type, TypeData};
+use crate::data::{
+    Attr, AttrData, Declared, Kind, Location, OpName, Sign, Stores, Str, Type, TypeData,
+};
 use crate::dialect::{Dialect, OpDef, ParamDef};
 use crate::float::{Float, FloatKind};
 use crate::int::Int;
@@ -17,70 +19,103 @@ use crate::text::PrintOptions;
 
 /// The dialects in use, and the types, attributes, names and sources that modules share.
 ///
-/// The dialects are given once, when the context is made. All else is added through `&self`, from any
-/// number of threads. Its parts are only ever added, so memory is given back when the context goes.
+/// A context says what is known by which name. What is stored once is added through `&self`, from
+/// any number of threads, and is only ever added. Contexts can share it: see [`Context::beside`].
+/// A copy of a context shares it too.
+#[derive(Clone)]
 pub struct Context {
-    stores: Stores,
-    dialects: Vec<Dialect>,
-    /// Where each operation's declaration is: the dialect, and the place in it.
-    ops: Vec<(u32, u32)>,
-    types: Vec<(u32, u32)>,
-    attrs: Vec<(u32, u32)>,
-    dialect_names: FxHashMap<Box<str>, u32>,
+    stores: Arc<Stores>,
+    /// The numbers of the dialects, `builtin` first.
+    dialects: Vec<u32>,
+    ops: FxHashMap<Str, OpName>,
+    /// The declared types by the names of their dialect and their own.
+    types: FxHashMap<(Str, Str), u32>,
+    attrs: FxHashMap<(Str, Str), u32>,
+    dialect_names: FxHashMap<Str, u32>,
     /// Whether operations, types and attributes of unknown dialects are let in.
     allow_unregistered: bool,
     /// Whether errors about an operation show it.
     show_ops: bool,
     /// How errors show an operation.
     print_options: PrintOptions,
-    distinct: AtomicU64,
-    /// What missing attributes of each operation stand for, and whether they can stay missing.
-    defaults: FxHashMap<OpName, Vec<(Str, Attr, bool)>>,
 }
 
 impl Context {
     /// A context with these dialects, and `builtin`.
     #[must_use]
-    pub fn new(mut dialects: Vec<Dialect>) -> Self {
-        dialects.insert(0, crate::builtin::dialect());
-        let mut cx = Self {
-            stores: Stores::default(),
-            dialects: Vec::new(),
-            ops: Vec::new(),
-            types: Vec::new(),
-            attrs: Vec::new(),
-            dialect_names: FxHashMap::default(),
-            allow_unregistered: false,
-            show_ops: false,
-            print_options: PrintOptions::default(),
-            distinct: AtomicU64::new(0),
-            defaults: FxHashMap::default(),
-        };
+    pub fn new(dialects: Vec<Dialect>) -> Self {
+        let mut cx = Self::over(Arc::default());
         for data in Type::fixed() {
             cx.ty(data);
         }
         for data in Attr::fixed() {
             cx.attr(data);
         }
-        for (at, dialect) in (0..).zip(&dialects) {
-            cx.dialect_names.insert(dialect.name.clone().into(), at);
-            for (op, place) in dialect.ops.iter().zip(0..) {
-                let name = cx.str(&op.name);
-                cx.stores.names.intern(name);
-                cx.ops.push((at, place));
-            }
-            cx.types.extend((0..).take(dialect.types.len()).map(|place| (at, place)));
-            cx.attrs.extend((0..).take(dialect.attrs.len()).map(|place| (at, place)));
+        cx.load(crate::builtin::dialect());
+        for dialect in dialects {
+            cx.load(dialect);
         }
-        cx.dialects = dialects;
-        cx.find_defaults();
         cx
+    }
+    /// A context that shares what is stored with this one, and knows no dialect yet. Types,
+    /// attributes and operations made with one of them mean the same to the other.
+    #[must_use]
+    pub fn beside(&self) -> Self {
+        Self::over(Arc::clone(&self.stores))
+    }
+    fn over(stores: Arc<Stores>) -> Self {
+        Self {
+            stores,
+            dialects: Vec::new(),
+            ops: FxHashMap::default(),
+            types: FxHashMap::default(),
+            attrs: FxHashMap::default(),
+            dialect_names: FxHashMap::default(),
+            allow_unregistered: false,
+            show_ops: false,
+            print_options: PrintOptions::default(),
+        }
+    }
+    /// Adds a dialect, and gives its number.
+    pub fn load(&mut self, dialect: Dialect) -> u32 {
+        let number = self.stores.dialects.add(dialect);
+        self.know(number);
+        self.find_defaults(number);
+        number
+    }
+    /// Makes the dialect with this number known here, by the name it has. Its number comes from
+    /// [`Context::load`], maybe of another context that shares what is stored.
+    pub fn know(&mut self, number: u32) {
+        let stores = Arc::clone(&self.stores);
+        let dialect = stores.dialects.get(number);
+        let name = self.str(&dialect.name);
+        self.dialects.push(number);
+        self.dialect_names.entry(name).or_insert(number);
+        for (op, place) in dialect.ops.iter().zip(0..) {
+            let kind = self.kind(self.str(&op.name), Some((number, place)));
+            self.know_op(kind);
+        }
+        for (ty, place) in dialect.types.iter().zip(0..) {
+            let definition = stores.type_defs.intern((number, place));
+            self.types.insert((name, self.str(&ty.name)), definition);
+        }
+        for (attr, place) in dialect.attrs.iter().zip(0..) {
+            let definition = stores.attr_defs.intern((number, place));
+            self.attrs.insert((name, self.str(&attr.name)), definition);
+        }
+    }
+    /// Makes one kind of operation known here, by the name it has.
+    pub fn know_op(&mut self, name: OpName) {
+        self.ops.insert(self.stores.names.get(name.row()).text, name);
+    }
+    fn kind(&self, text: Str, declared: Option<Declared>) -> OpName {
+        let kind = Kind { text, declared, defaults: OnceLock::new() };
+        OpName::of(self.stores.names.intern(kind))
     }
     /// Reads the attributes that missing ones stand for. A text that can't be read is a mistake in a
     /// declaration, so the attribute then has no default.
-    fn find_defaults(&mut self) {
-        let mut all = FxHashMap::default();
-        for def in self.dialects.iter().flat_map(|dialect| &dialect.ops) {
+    fn find_defaults(&self, number: u32) {
+        for (def, place) in self.stores.dialects.get(number).ops.iter().zip(0..) {
             let Some(shape) = &def.shape else { continue };
             let read = |slot: &crate::declare::AttrSlot| {
                 let value = crate::text::parse_attr(self, slot.default.as_deref()?).ok()?;
@@ -90,21 +125,23 @@ impl Context {
             for (name, count) in shape.segments() {
                 defaults.push((self.str(name), self.i32_array(&vec![0; count]), false));
             }
-            if !defaults.is_empty() {
-                all.insert(self.name(&def.name), defaults);
-            }
+            let kind = self.kind(self.str(&def.name), Some((number, place)));
+            // A dialect is loaded once, so the place is still empty.
+            let _ = self.stores.names.get(kind.row()).defaults.set(defaults.into());
         }
-        self.defaults = all;
+    }
+    fn defaults(&self, op: OpName) -> &[(Str, Attr, bool)] {
+        self.stores.names.get(op.row()).defaults.get().map_or(&[], |all| all)
     }
     /// The attribute that a missing one stands for.
     #[must_use]
     pub fn default_attr(&self, op: OpName, attr: &str) -> Option<Attr> {
-        let mut defaults = self.defaults.get(&op)?.iter();
+        let mut defaults = self.defaults(op).iter();
         defaults.find(|default| self.text(default.0) == attr).map(|default| default.1)
     }
     /// Adds the attributes that missing ones stand for, except where one can stay missing.
     pub fn add_defaults(&self, op: OpName, attrs: &mut Vec<(Str, Attr)>) {
-        for &(name, value, optional) in self.defaults.get(&op).into_iter().flatten() {
+        for &(name, value, optional) in self.defaults(op) {
             if !optional && !attrs.iter().any(|attr| attr.0 == name) {
                 attrs.push((name, value));
             }
@@ -150,64 +187,52 @@ impl Context {
     }
 
     /// The dialects, `builtin` first.
-    #[must_use]
-    pub fn dialects(&self) -> &[Dialect] {
-        &self.dialects
+    pub fn dialects(&self) -> impl Iterator<Item = &Dialect> {
+        self.dialects.iter().map(|&number| self.stores.dialects.get(number))
     }
     /// The dialect with this name.
     #[must_use]
     pub fn dialect(&self, name: &str) -> Option<&Dialect> {
-        self.dialect_names.get(name).map(|&at| &self.dialects[at as usize])
+        let number = *self.dialect_names.get(&self.str(name))?;
+        Some(self.stores.dialects.get(number))
     }
-    /// The declaration of an operation, if its dialect is known and has it.
+    /// The declaration of an operation, if it has one.
     #[must_use]
     pub fn op_def(&self, name: OpName) -> Option<&OpDef> {
-        let &(dialect, place) = self.ops.get(name.row() as usize)?;
-        Some(&self.dialects[dialect as usize].ops[place as usize])
+        let (dialect, place) = self.stores.names.get(name.row()).declared?;
+        Some(&self.stores.dialects.get(dialect).ops[place as usize])
     }
-    /// The dialect that an operation's name begins with, if it is known.
+    /// The dialect that declares an operation, or the one that its name begins with, if it is known.
     #[must_use]
     pub fn op_dialect(&self, name: OpName) -> Option<&Dialect> {
-        match self.ops.get(name.row() as usize) {
-            Some(&(dialect, _)) => Some(&self.dialects[dialect as usize]),
+        match self.stores.names.get(name.row()).declared {
+            Some((dialect, _)) => Some(self.stores.dialects.get(dialect)),
             None => self.dialect(self.op_name(name).split('.').next()?),
         }
     }
     /// The dialect and the declaration of one of its types.
     #[must_use]
     pub fn type_def(&self, definition: u32) -> (&Dialect, &ParamDef) {
-        let (dialect, place) = self.types[definition as usize];
-        let dialect = &self.dialects[dialect as usize];
+        let &(dialect, place) = self.stores.type_defs.get(definition);
+        let dialect = self.stores.dialects.get(dialect);
         (dialect, &dialect.types[place as usize])
     }
     /// The dialect and the declaration of one of its attributes.
     #[must_use]
     pub fn attr_def(&self, definition: u32) -> (&Dialect, &ParamDef) {
-        let (dialect, place) = self.attrs[definition as usize];
-        let dialect = &self.dialects[dialect as usize];
+        let &(dialect, place) = self.stores.attr_defs.get(definition);
+        let dialect = self.stores.dialects.get(dialect);
         (dialect, &dialect.attrs[place as usize])
     }
     /// The number of a declared type, for [`TypeData::Dialect`].
     #[must_use]
     pub fn type_number(&self, dialect: &str, name: &str) -> Option<u32> {
-        self.number(&self.types, |d| &d.types, dialect, name)
+        self.types.get(&(self.str(dialect), self.str(name))).copied()
     }
     /// The number of a declared attribute, for [`AttrData::Dialect`].
     #[must_use]
     pub fn attr_number(&self, dialect: &str, name: &str) -> Option<u32> {
-        self.number(&self.attrs, |d| &d.attrs, dialect, name)
-    }
-    fn number(
-        &self,
-        all: &[(u32, u32)],
-        defs: fn(&Dialect) -> &Vec<ParamDef>,
-        dialect: &str,
-        name: &str,
-    ) -> Option<u32> {
-        let at = *self.dialect_names.get(dialect)?;
-        let place = defs(&self.dialects[at as usize]).iter().position(|def| def.name == name)?;
-        let first = all.iter().position(|&(owner, _)| owner == at)?;
-        u32::try_from(first + place).ok()
+        self.attrs.get(&(self.str(dialect), self.str(name))).copied()
     }
 
     /// Keeps a text.
@@ -219,14 +244,15 @@ impl Context {
     pub fn text(&self, text: Str) -> &str {
         self.stores.texts.get(text.row())
     }
-    /// The number of an operation's name.
+    /// The kind of operation that this name stands for here.
     pub fn name(&self, name: &str) -> OpName {
-        OpName::of(self.stores.names.intern(self.str(name)))
+        let text = self.str(name);
+        self.ops.get(&text).copied().unwrap_or_else(|| self.kind(text, None))
     }
     /// The full name of an operation.
     #[must_use]
     pub fn op_name(&self, name: OpName) -> &str {
-        self.text(*self.stores.names.get(name.row()))
+        self.text(self.stores.names.get(name.row()).text)
     }
     /// Keeps a type. The caller has checked that it makes sense.
     pub fn ty(&self, data: TypeData) -> Type {
@@ -377,7 +403,7 @@ impl Context {
     }
     /// A new `distinct` attribute, which equals no other.
     pub fn distinct(&self, value: Attr) -> Attr {
-        let id = self.distinct.fetch_add(1, Ordering::Relaxed);
+        let id = self.stores.distinct.fetch_add(1, Ordering::Relaxed);
         self.attr(AttrData::Distinct { id, value })
     }
 

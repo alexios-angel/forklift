@@ -38,7 +38,7 @@ fn place(row: u32) -> (usize, usize) {
     ((top - FIRST_BITS) as usize, (shifted - (1 << top)) as usize)
 }
 
-impl<T: Eq + Hash> Store<T> {
+impl<T> Store<T> {
     /// The value with this number.
     pub(crate) fn get(&self, row: u32) -> &T {
         let (block, at) = place(row);
@@ -56,6 +56,13 @@ impl<T: Eq + Hash> Store<T> {
         row
     }
 
+    /// How many values there are.
+    pub(crate) fn len(&self) -> usize {
+        self.count.load(Ordering::Relaxed) as usize
+    }
+}
+
+impl<T: Eq + Hash> Store<T> {
     /// The number of the value that equals this one, which is added if it is new.
     pub(crate) fn intern(&self, value: T) -> u32 {
         let hash = FxBuildHasher.hash_one(&value);
@@ -68,11 +75,6 @@ impl<T: Eq + Hash> Store<T> {
         let row = self.add(value);
         shard.insert_unique(hash, row, |&row| FxBuildHasher.hash_one(self.get(row)));
         row
-    }
-
-    /// How many values there are.
-    pub(crate) fn len(&self) -> usize {
-        self.count.load(Ordering::Relaxed) as usize
     }
 }
 
