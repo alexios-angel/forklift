@@ -13,7 +13,6 @@ use super::lex::{Kind, Lexer, Token, string_value};
 use crate::affine::AffineMap;
 use crate::context::Context;
 use crate::data::{Attr, AttrData, DYNAMIC, Location, Sign, Str, Type, TypeData};
-use crate::dialect::Dialect;
 use crate::float::{Float, FloatKind, Round};
 use crate::int::Int;
 use crate::location::{Checked, Diagnostic, Loc};
@@ -30,6 +29,8 @@ pub struct Reader<'a> {
     pub(crate) token: Token,
     /// The operation whose own syntax is being read.
     pub(super) own_syntax_of: Option<&'a str>,
+    /// What follows the name of the declared type or attribute that is being read.
+    symbol: Range<usize>,
     pub(super) attr_aliases: FxHashMap<&'a str, (Attr, u32)>,
     pub(super) type_aliases: FxHashMap<&'a str, (Type, u32)>,
     distinct: FxHashMap<u64, Attr>,
@@ -101,6 +102,7 @@ impl<'a> Reader<'a> {
             lexer,
             token,
             own_syntax_of: None,
+            symbol: 0..0,
             attr_aliases: FxHashMap::default(),
             type_aliases: FxHashMap::default(),
             distinct: FxHashMap::default(),
@@ -121,6 +123,11 @@ impl<'a> Reader<'a> {
     pub fn spelling(&self) -> &'a str {
         &self.lexer.text[self.token.start..self.token.end]
     }
+    /// What the next token is.
+    #[must_use]
+    pub fn kind(&self) -> Kind {
+        self.token.kind
+    }
     /// Where the next token begins.
     #[must_use]
     pub fn place(&self) -> usize {
@@ -130,8 +137,8 @@ impl<'a> Reader<'a> {
     pub fn advance(&mut self) {
         self.token = self.lexer.next();
     }
-    /// Goes on reading at another place.
-    pub(super) fn go_to(&mut self, at: usize) {
+    /// Goes on reading at another place, where a token begins.
+    pub fn go_to(&mut self, at: usize) {
         self.lexer = Lexer::new(self.lexer.text, at);
         self.advance();
     }
@@ -625,18 +632,41 @@ impl<'a> Reader<'a> {
     // ---- What dialects define, and aliases ------------------------------------------------------
 
     fn extended_type(&mut self) -> Checked<Type> {
-        let (dialect, text, at, body) = match self.extended_symbol()? {
-            Symbol::Dialect { dialect, text, at, body } => (dialect, text, at, body),
+        match self.extended_symbol()? {
             Symbol::Alias(name) => match self.type_aliases.get(name) {
-                Some(&(ty, depth)) => return self.reach(self.depth + depth).map(|()| ty),
-                None => return self.wrong_token(format!("undefined symbol alias id '{name}'")),
+                Some(&(ty, depth)) => self.reach(self.depth + depth).map(|()| ty),
+                None => self.wrong_token(format!("undefined symbol alias id '{name}'")),
             },
-        };
-        if let Some(known) = self.cx.dialect(dialect) {
-            return self.declared_type(known, text, at, body);
+            Symbol::Dialect { dialect, text, at, body } => {
+                match self.cx.type_number(dialect, symbol_name(text)) {
+                    Some(definition) => self.declared_type(definition, text, body),
+                    None => self.opaque_type(dialect, text, at),
+                }
+            }
+        }
+    }
+    fn declared_type(&mut self, definition: u32, text: &str, body: usize) -> Checked<Type> {
+        let cx = self.cx;
+        self.declared_symbol(body + symbol_name(text).len()..body + text.len(), |r| {
+            let (dialect, def) = cx.type_def(definition);
+            let params = r.declared_params(dialect, def, None)?;
+            Ok(cx.ty(TypeData::Dialect { definition, params }))
+        })
+    }
+    fn opaque_type(&self, dialect: &str, text: &'a str, at: usize) -> Checked<Type> {
+        let cx = self.cx;
+        match cx.dialect(dialect) {
+            Some(known) if known.types.is_empty() => {
+                return self
+                    .fail_at(at, format!("dialect '{dialect}' provides no type parsing hook"));
+            }
+            Some(_) => {
+                let name = symbol_name(text);
+                return self.fail_at(at, format!("unknown  type `{name}` in dialect `{dialect}`"));
+            }
+            None => {}
         }
         self.check_unregistered(at, dialect, || format!("`!{dialect}<\"{text}\">` type"))?;
-        let cx = self.cx;
         let text = cx.str(&self.without_aliases(text, at)?);
         Ok(cx.ty(TypeData::Opaque { dialect: cx.str(dialect), text }))
     }
@@ -648,8 +678,8 @@ impl<'a> Reader<'a> {
             },
             Symbol::Dialect { dialect, text, at, body } => {
                 let ty = if self.accept(":") { Some(self.ty()?) } else { ty };
-                match self.cx.dialect(dialect) {
-                    Some(known) => self.declared_attr(known, text, (at, body), ty)?,
+                match self.cx.attr_number(dialect, symbol_name(text)) {
+                    Some(definition) => self.declared_attr(definition, text, body, ty)?,
                     None => self.opaque_attr(dialect, text, at, ty.unwrap_or(Type::NONE))?,
                 }
             }
@@ -665,48 +695,38 @@ impl<'a> Reader<'a> {
     }
     fn opaque_attr(&self, dialect: &str, text: &'a str, at: usize, ty: Type) -> Checked<Attr> {
         let cx = self.cx;
+        match cx.dialect(dialect) {
+            Some(known) if known.attrs.is_empty() => {
+                return self.fail_at(
+                    at,
+                    format!("dialect '{dialect}' provides no attribute parsing hook"),
+                );
+            }
+            Some(_) => {
+                let name = symbol_name(text);
+                return self
+                    .fail_at(at, format!("unknown attribute `{name}` in dialect `{dialect}`"));
+            }
+            None => {}
+        }
         self.check_unregistered(at, dialect, || {
             format!("#{dialect}<\"{text}\"> : {} attribute", cx.quoted(ty))
         })?;
         let text = cx.str(&self.without_aliases(text, at)?);
         Ok(cx.attr(AttrData::Opaque { dialect: cx.str(dialect), text, ty }))
     }
-    fn declared_type(
-        &mut self,
-        dialect: &Dialect,
-        text: &'a str,
-        at: usize,
-        body: usize,
-    ) -> Checked<Type> {
-        let of = &dialect.name;
-        if dialect.types.is_empty() {
-            return self.fail_at(at, format!("dialect '{of}' provides no type parsing hook"));
-        }
-        self.declared_symbol(body, text, |r, name| {
-            let Some(definition) = r.cx.type_number(of, name) else {
-                return r.fail_at(at, format!("unknown  type `{name}` in dialect `{of}`"));
-            };
-            let params = r.declared_params(dialect, r.cx.type_def(definition).1, None)?;
-            Ok(r.cx.ty(TypeData::Dialect { definition, params }))
-        })
-    }
     fn declared_attr(
         &mut self,
-        dialect: &Dialect,
-        text: &'a str,
-        (at, body): (usize, usize),
+        definition: u32,
+        text: &str,
+        body: usize,
         ty: Option<Type>,
     ) -> Checked<Attr> {
-        let of = &dialect.name;
-        if dialect.attrs.is_empty() {
-            return self.fail_at(at, format!("dialect '{of}' provides no attribute parsing hook"));
-        }
-        self.declared_symbol(body, text, |r, name| {
-            let Some(definition) = r.cx.attr_number(of, name) else {
-                return r.fail_at(at, format!("unknown attribute `{name}` in dialect `{of}`"));
-            };
-            let params = r.declared_params(dialect, r.cx.attr_def(definition).1, ty)?;
-            Ok(r.cx.attr(AttrData::Dialect { definition, params }))
+        let cx = self.cx;
+        self.declared_symbol(body + symbol_name(text).len()..body + text.len(), |r| {
+            let (dialect, def) = cx.attr_def(definition);
+            let params = r.declared_params(dialect, def, ty)?;
+            Ok(cx.attr(AttrData::Dialect { definition, params }))
         })
     }
     /// Writes out the aliases in the text of an unknown dialect. Nobody could find them later: the
@@ -772,27 +792,37 @@ impl<'a> Reader<'a> {
         }
         Ok(())
     }
-    /// Reads the text of a declared type or attribute, which was passed as a whole before. Then goes
-    /// back to where the reader was.
+    /// Reads what follows the name of a declared type or attribute, which was passed as a whole
+    /// before. Then goes back to where the reader was.
     fn declared_symbol<T>(
         &mut self,
-        start: usize,
-        text: &'a str,
-        read: impl FnOnce(&mut Self, &'a str) -> Checked<T>,
+        text: Range<usize>,
+        read: impl FnOnce(&mut Self) -> Checked<T>,
     ) -> Checked<T> {
         let after = self.token.start;
-        let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$');
-        let name = text.split(|c| !is_name(c)).next().unwrap_or_default();
-        self.go_to(start + name.len());
+        self.go_to(text.start);
+        let end = text.end;
+        let outer = std::mem::replace(&mut self.symbol, text);
         // Written in full, it is no part of an operation's own syntax.
         let around = self.own_syntax_of.take();
-        let value = self.nested(|r| read(r, name))?;
-        if self.token.start < start + text.len() {
+        let value = self.nested(read)?;
+        if self.token.start < end {
             return self.fail("expected the end of the attribute or type");
         }
         self.own_syntax_of = around;
+        self.symbol = outer;
         self.go_to(after);
         Ok(value)
+    }
+    /// Takes all that follows the name of a declared type or attribute as it is written, for one
+    /// that reads its parameters elsewhere. Only aliases are written out.
+    ///
+    /// # Errors
+    /// The text is too long without its aliases.
+    pub fn text_after_name(&mut self) -> Checked<Cow<'a, str>> {
+        let Range { start, end } = self.symbol;
+        self.go_to(end);
+        self.without_aliases(&self.lexer.text[start..end], start)
     }
     /// Reads `#name`, `#dialect<text>` or `#dialect.name<text>`, and the same with `!`.
     fn extended_symbol(&mut self) -> Checked<Symbol<'a>> {
@@ -1264,6 +1294,12 @@ enum Symbol<'a> {
 }
 
 /// Where a comment begins in a line, if it has one.
+/// The name of a type or attribute at the start of what follows the dialect.
+fn symbol_name(text: &str) -> &str {
+    let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$');
+    text.split(|c| !is_name(c)).next().unwrap_or_default()
+}
+
 fn comment_start(line: &str) -> Option<usize> {
     let (mut in_string, mut escaped) = (false, false);
     let bytes = line.as_bytes();

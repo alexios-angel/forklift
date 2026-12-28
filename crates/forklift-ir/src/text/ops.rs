@@ -12,7 +12,7 @@ use smallvec::SmallVec;
 
 use super::lex::{Kind, string_value};
 use super::read::{Brackets, Reader, u64_value};
-use crate::body::{BlockId, Body, OpId, OpState, Place, RegionId, ValueId};
+use crate::body::{BlockId, Body, OpId, OpState, Place, RegionId, Shift, ValueId};
 use crate::context::Context;
 use crate::data::{Attr, AttrData, Location, OpName, Signature, Str, Type, TypeData};
 use crate::declare::Shape;
@@ -28,6 +28,14 @@ pub struct Operand<'a> {
     at: usize,
 }
 
+impl Operand<'_> {
+    /// Another of the results that share the name.
+    #[must_use]
+    pub fn with_number(self, number: u32) -> Self {
+        Self { number, ..self }
+    }
+}
+
 /// An argument of a region that the text names before the region: `%a: i32 {x.y} loc(...)`.
 #[derive(Clone, Debug)]
 pub struct Argument<'a> {
@@ -38,6 +46,14 @@ pub struct Argument<'a> {
     /// The attributes.
     pub attrs: Vec<(Str, Attr)>,
     loc: Option<Loc>,
+}
+
+impl<'a> Argument<'a> {
+    /// An argument whose name was read before its type.
+    #[must_use]
+    pub fn new(name: Operand<'a>, ty: Type, loc: Option<Loc>) -> Self {
+        Self { name: Some(name), ty, attrs: Vec::new(), loc }
+    }
 }
 
 /// What has been read of an operation.
@@ -99,6 +115,8 @@ pub struct OpReader<'a> {
     /// The bodies that are being filled, the innermost last, and a number that each got.
     bodies: Vec<(u32, Body)>,
     body_count: u32,
+    /// The block of the module around all that is read.
+    top: BlockId,
     names: Vec<IsolatedNames<'a>>,
     blocks: Vec<BlockNames<'a>>,
     /// Where values are used that nothing has defined yet.
@@ -108,6 +126,9 @@ pub struct OpReader<'a> {
     default_dialects: Vec<&'a str>,
     /// The operation that is being read.
     current: Option<(OpName, Loc)>,
+    /// Says which part of its name a value, or with `true` a block, keeps. As in MLIR, names are
+    /// forgotten if this isn't set.
+    pub keep_name: Option<fn(&str, bool) -> &str>,
 }
 
 /// Reads a file, or a part of one. The source was given to the context with
@@ -116,17 +137,8 @@ pub struct OpReader<'a> {
 /// # Errors
 /// What is wrong with the text. The module isn't checked beyond that.
 pub fn parse(cx: &Context, source: u32, part: Range<usize>) -> Result<Body, Vec<Diagnostic>> {
-    let mut file = parse_file(cx, source, part)?;
-    // A file with one module is that module.
-    let block = file.entry(file.regions(file.root())[0]);
-    if let Some(only) = block.and_then(|block| file.first_op(block))
-        && file.next(only).is_none()
-        && file.name(only) == file.name(file.root())
-        && let Some(child) = file.take_child(only)
-    {
-        return Ok(Arc::unwrap_or_clone(child));
-    }
-    Ok(file)
+    check_size(cx, source)?;
+    OpReader::new(cx, source, part).module()
 }
 
 /// Reads a file as [`parse`] does, but always puts a module around what is in it.
@@ -134,27 +146,55 @@ pub fn parse(cx: &Context, source: u32, part: Range<usize>) -> Result<Body, Vec<
 /// # Errors
 /// What is wrong with the text.
 pub fn parse_file(cx: &Context, source: u32, part: Range<usize>) -> Result<Body, Vec<Diagnostic>> {
-    if u32::try_from(cx.source(source).text.len()).is_err() {
-        let message = "a source of 4 GB or more isn't supported";
-        return Err(vec![*Diagnostic::error(Loc::UNKNOWN, message)]);
+    check_size(cx, source)?;
+    OpReader::new(cx, source, part).file()
+}
+
+fn check_size(cx: &Context, source: u32) -> Result<(), Vec<Diagnostic>> {
+    if u32::try_from(cx.source(source).text.len()).is_ok() {
+        return Ok(());
     }
-    let name = cx.str(&cx.source(source).name);
-    let file = cx.attr(AttrData::Location(Location::File { name, start: (0, 0), end: (0, 0) }));
-    let mut reader = OpReader {
-        text: Reader::new(cx, source, part),
-        bodies: Vec::new(),
-        body_count: 0,
-        names: Vec::new(),
-        blocks: Vec::new(),
-        awaited: BTreeSet::new(),
-        late_locs: Vec::new(),
-        default_dialects: vec!["builtin"],
-        current: None,
-    };
-    reader.file(Loc::attribute(file))
+    let message = "a source of 4 GB or more isn't supported";
+    Err(vec![*Diagnostic::error(Loc::UNKNOWN, message)])
 }
 
 impl<'a> OpReader<'a> {
+    /// Begins to read a source, or a part of one. What it holds goes to a module.
+    #[must_use]
+    pub fn new(cx: &'a Context, source: u32, part: Range<usize>) -> Self {
+        let name = cx.str(&cx.source(source).name);
+        let file = Location::File { name, start: (0, 0), end: (0, 0) };
+        let loc = Loc::attribute(cx.attr(AttrData::Location(file)));
+        let module = cx.name("builtin.module");
+        let mut body = Body::new(module, loc, 0);
+        let region = body.new_region();
+        let top = body.append_block(region);
+        body.finish_root(OpState::new(module, loc).region(region));
+        let mut reader = Self {
+            text: Reader::new(cx, source, part),
+            bodies: vec![(0, body)],
+            body_count: 0,
+            top,
+            names: Vec::new(),
+            blocks: Vec::new(),
+            awaited: BTreeSet::new(),
+            late_locs: Vec::new(),
+            default_dialects: vec!["builtin"],
+            current: None,
+            keep_name: None,
+        };
+        reader.open_scope(true);
+        reader
+    }
+    /// Goes back to where nothing is half read, after an error.
+    pub fn give_up(&mut self) {
+        self.bodies.truncate(1);
+        self.names.truncate(1);
+        self.names().regions.truncate(1);
+        self.blocks.truncate(1);
+        self.default_dialects.truncate(1);
+        self.current = None;
+    }
     fn cx(&self) -> &'a Context {
         self.text.cx
     }
@@ -172,14 +212,24 @@ impl<'a> OpReader<'a> {
 
     // ---- Files ----------------------------------------------------------------------------------
 
-    fn file(&mut self, loc: Loc) -> Result<Body, Vec<Diagnostic>> {
-        let module = self.cx().name("builtin.module");
-        self.open_body(module, loc);
-        let body = self.body();
-        let region = body.new_region();
-        let block = body.append_block(region);
-        body.finish_root(OpState::new(module, loc).region(region));
-        self.open_scope(true);
+    /// Reads all that is left. The result is a module, whose text may leave out the module itself.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn module(self) -> Result<Body, Vec<Diagnostic>> {
+        let mut file = self.file()?;
+        // A file with one module is that module.
+        let block = file.entry(file.regions(file.root())[0]);
+        if let Some(only) = block.and_then(|block| file.first_op(block))
+            && file.next(only).is_none()
+            && file.name(only) == file.name(file.root())
+            && let Some(child) = file.take_child(only)
+        {
+            return Ok(Arc::unwrap_or_clone(child));
+        }
+        Ok(file)
+    }
+    fn file(mut self) -> Result<Body, Vec<Diagnostic>> {
         while self.text.token.kind != Kind::End {
             let result = match self.text.token.kind {
                 Kind::Hash => self.attr_alias(),
@@ -187,7 +237,7 @@ impl<'a> OpReader<'a> {
                 Kind::Mark("{-#") => {
                     self.text.fail("dialect resources in a file aren't supported yet")
                 }
-                _ => self.op_at_end(block),
+                _ => self.op_at_end(self.top),
             };
             result.map_err(|error| vec![*error])?;
         }
@@ -198,7 +248,32 @@ impl<'a> OpReader<'a> {
         }
         self.resolve_late_locs().map_err(|error| vec![*error])?;
         self.close_scope()?;
-        Ok(self.bodies.pop().expect("the body made above").1)
+        Ok(self.bodies.pop().expect("the module's body").1)
+    }
+    /// Reads one operation, which is in no block then. Its results keep their names for those that
+    /// are read later.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn next_op(&mut self) -> Checked<OpId> {
+        self.op_at_end(self.top)?;
+        let top = self.top;
+        let body = self.body();
+        let op = body.last_op(top).expect("the operation just read");
+        body.detach(op);
+        Ok(op)
+    }
+    /// Follows what was read when it has become part of another body.
+    pub fn follow(&mut self, by: Shift) {
+        self.top = by.block(self.top);
+        for names in &mut self.names {
+            names.values.values_mut().for_each(|found| found.value = by.value(found.value));
+        }
+        for blocks in &mut self.blocks {
+            blocks.names.values_mut().for_each(|block| *block = by.block(*block));
+            let awaited = std::mem::take(&mut blocks.awaited);
+            blocks.awaited = awaited.into_iter().map(|(block, at)| (by.block(block), at)).collect();
+        }
     }
     fn attr_alias(&mut self) -> Checked {
         let name = &self.text.spelling()[1..];
@@ -274,8 +349,15 @@ impl<'a> OpReader<'a> {
     fn names(&mut self) -> &mut IsolatedNames<'a> {
         self.names.last_mut().expect("a scope that is open")
     }
+    fn name_to_keep(&self, name: &str, is_block: bool) -> Option<Str> {
+        let kept = self.keep_name?(&name[1..], is_block);
+        (!kept.is_empty()).then(|| self.cx().str(kept))
+    }
     /// Gives a name to a value.
-    fn define(&mut self, name: Operand<'a>, value: ValueId) -> Checked {
+    ///
+    /// # Errors
+    /// If another value has the name, or if it was used for a value of another type.
+    pub fn define(&mut self, name: Operand<'a>, value: ValueId) -> Checked {
         let key = (name.name, name.number);
         if let Some(&before) = self.names().values.get(&key) {
             self.replace_stand_in(name, before, value)?;
@@ -286,6 +368,9 @@ impl<'a> OpReader<'a> {
         names.values.insert(key, definition);
         if let Some(region) = names.regions.last_mut() {
             region.push(key);
+        }
+        if let Some(kept) = self.name_to_keep(name.name, false) {
+            self.body().set_value_name(value, Some(kept));
         }
         Ok(())
     }
@@ -334,6 +419,14 @@ impl<'a> OpReader<'a> {
             self.text.advance();
         }
         Ok(Operand { name, number, at })
+    }
+    /// Reads the operand at a place that was gone past before.
+    pub fn operand_at(&mut self, at: usize) -> Checked<Operand<'a>> {
+        let here = self.text.place();
+        self.text.go_to(at);
+        let operand = self.operand()?;
+        self.text.go_to(here);
+        Ok(operand)
     }
     /// Reads operands with commas between them, if there are any.
     pub fn operands(&mut self) -> Checked<Vec<Operand<'a>>> {
@@ -727,7 +820,7 @@ impl<'a> OpReader<'a> {
         Ok(self.body().create_stub(Arc::new(child)))
     }
     /// Reads `loc(...)` after something, if it is there.
-    pub(super) fn trailing_loc(&mut self) -> Checked<Option<Loc>> {
+    pub fn trailing_loc(&mut self) -> Checked<Option<Loc>> {
         if !self.text.accept("loc") {
             return Ok(None);
         }
@@ -843,6 +936,9 @@ impl<'a> OpReader<'a> {
             }
         };
         self.body().put_block(block, region, None);
+        if let Some(kept) = self.name_to_keep(name, true) {
+            self.body().set_block_name(block, Some(kept));
+        }
         if self.text.sees("(") {
             self.block_args(block)?;
         }
