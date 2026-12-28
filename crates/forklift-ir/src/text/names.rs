@@ -268,9 +268,13 @@ impl Namer<'_> {
     }
     fn name_if_new(&mut self, body: &Body, value: ValueId) {
         let (head, _) = self.names.head(body, value);
-        if self.names.value(body, head).is_none() {
-            let kept = self.kept(body, value);
-            self.set(body, if kept.is_some() { value } else { head }, kept);
+        if self.names.value(body, head).is_some() {
+            return;
+        }
+        match body.source(value) {
+            // All its results get their names, so that each is called what a whole module calls it.
+            Source::Op(op) => self.name_op(body, op),
+            _ => self.set(body, value, self.kept(body, value)),
         }
     }
     fn name_arg(&mut self, body: &Body, block: BlockId, index: usize, in_entry: bool) {

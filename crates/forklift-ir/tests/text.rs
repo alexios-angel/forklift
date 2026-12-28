@@ -178,6 +178,21 @@ fn an_operation_alone_names_what_is_outside_first() {
 }
 
 #[test]
+fn an_operation_alone_uses_the_names_of_the_module() {
+    let cx = context();
+    let text = "%0:2 = \"a.b\"() : () -> (i1, i1)\n%1:2 = \"a.b\"() : () -> (i1, i1)\n\
+                \"a.c\"(%0#1, %0#0) : (i1, i1) -> ()\n\"a.c\"(%0#1, %1#1) : (i1, i1) -> ()";
+    let mut body = read(&cx, text).unwrap();
+    let ops: Vec<_> = body.block_ops(body.entry(body.regions(body.root())[0]).unwrap()).collect();
+    for (op, place, name) in [(ops[0], 0, "a"), (ops[0], 1, "b"), (ops[1], 0, "c")] {
+        body.set_value_name(body.result(op, place), Some(cx.str(name)));
+    }
+    let alone = |op: OpId| print_op(&cx, body.op(op), &PrintOptions::default());
+    assert_eq!(alone(ops[2]), "\"a.c\"(%b, %a) : (i1, i1) -> ()\n");
+    assert_eq!(alone(ops[3]), "\"a.c\"(%b, %c#1) : (i1, i1) -> ()\n");
+}
+
+#[test]
 fn a_map_can_be_about_values() {
     let cx = context();
     let read = |text: &str| {
