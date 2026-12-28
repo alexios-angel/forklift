@@ -11,6 +11,7 @@ use crate::declare::property::Convert;
 use crate::declare::{ByHand, Cases, ParamSlot, Shape, Subject};
 use crate::interfaces::Interfaces;
 use crate::location::Checked;
+use crate::rewrite::{Fold, Materialize, Pattern};
 use crate::symbol::SymbolTable;
 use crate::text::{FormatState, OpReader, ParsedOp, Printer, Reader};
 
@@ -37,6 +38,15 @@ pub struct Dialect {
     pub short_name: Option<fn(&Context, Subject) -> Option<String>>,
     /// Checks the attributes that have the dialect's name in theirs, on operations of any dialect.
     pub check_attr: Option<CheckAttr>,
+    /// Makes constants, for what folding its operations gives.
+    pub materialize: Option<Materialize>,
+    /// Folds those of its operations that don't fold themselves.
+    pub fold: Option<Fold>,
+    /// Whether constants inside a region of an operation should stay there. They always do where
+    /// nothing from around can be used.
+    pub keeps_constants: Option<fn(&Context, OpRef<'_>) -> bool>,
+    /// Patterns that bring operations of several kinds into their usual form.
+    pub canonicalize: Vec<Pattern>,
     /// The Rust enum of its operations, if it has one.
     pub view: Option<TypeId>,
 }
@@ -284,6 +294,10 @@ pub struct OpDef {
     pub make: Option<Make>,
     /// What it answers to questions that can be asked about any operation.
     pub interfaces: Interfaces,
+    /// Finds out what it gives while compiling.
+    pub fold: Option<Fold>,
+    /// Patterns that bring it into its usual form.
+    pub canonicalize: Vec<Pattern>,
 }
 
 impl OpDef {

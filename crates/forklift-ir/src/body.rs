@@ -168,8 +168,40 @@ impl OpState {
     }
     /// Adds a region.
     #[must_use]
-    pub fn region(mut self, region: RegionId) -> Self {
-        self.regions.push(region);
+    pub fn region(self, region: RegionId) -> Self {
+        self.regions(&[region])
+    }
+    /// Adds regions.
+    #[must_use]
+    pub fn regions(mut self, regions: &[RegionId]) -> Self {
+        self.regions.extend_from_slice(regions);
+        self
+    }
+    /// Sets an attribute, which can be one that the declaration names.
+    #[must_use]
+    pub fn set(mut self, cx: &Context, name: &str, value: Attr) -> Self {
+        let name = cx.str(name);
+        let to =
+            if cx.is_property(self.name, name) { &mut self.properties } else { &mut self.attrs };
+        let old = to.map_or(&[][..], |all| cx.entries(all));
+        let others = old.iter().filter(|entry| entry.0 != name).copied();
+        *to = Some(cx.dict(others.chain([(name, value)]).collect()));
+        self
+    }
+    /// Says how many values each name stands for.
+    #[must_use]
+    pub fn sizes(self, cx: &Context, name: &str, sizes: &[usize]) -> Self {
+        let sizes = sizes.iter().map(|&size| i32::try_from(size).expect("few enough values"));
+        self.set(cx, name, cx.i32_array(&sizes.collect::<Vec<_>>()))
+    }
+    /// Adds the attributes that missing ones stand for.
+    #[must_use]
+    pub fn with_defaults(mut self, cx: &Context) -> Self {
+        let all = |dict: Option<Attr>| dict.map_or(Vec::new(), |all| cx.entries(all).to_vec());
+        let (mut properties, mut attrs) = (all(self.properties), all(self.attrs));
+        cx.add_defaults(self.name, &mut properties, &mut attrs);
+        self.properties = Some(cx.dict(properties)).filter(|&all| all != Attr::EMPTY);
+        self.attrs = Some(cx.dict(attrs));
         self
     }
 }
@@ -985,6 +1017,28 @@ impl Body {
     /// Sets all other attributes.
     pub fn set_attrs(&mut self, op: OpId, attrs: Attr) {
         self.ops[op].attrs = (attrs != Attr::EMPTY).then_some(attrs);
+    }
+    /// Sets one attribute, which is a property if the declaration names it.
+    pub fn set_attr(&mut self, cx: &Context, op: OpId, name: &str, value: Attr) {
+        self.change_attr(cx, op, name, Some(value));
+    }
+    /// Takes one attribute away.
+    pub fn remove_attr(&mut self, cx: &Context, op: OpId, name: &str) {
+        self.change_attr(cx, op, name, None);
+    }
+    fn change_attr(&mut self, cx: &Context, op: OpId, name: &str, value: Option<Attr>) {
+        if let Some(child) = self.child_mut(op) {
+            return child.change_attr(cx, child.root(), name, value);
+        }
+        let def = cx.op_def(self.name(op));
+        let is_property = def.is_some_and(|def| def.properties.iter().any(|own| own == name));
+        let old = if is_property { self.properties(op) } else { Some(self.attrs(op)) };
+        let name = cx.str(name);
+        let mut entries = old.map_or(Vec::new(), |old| cx.entries(old).to_vec());
+        entries.retain(|entry| entry.0 != name);
+        entries.extend(value.map(|value| (name, value)));
+        let new = cx.dict(entries);
+        if is_property { self.set_properties(op, Some(new)) } else { self.set_attrs(op, new) }
     }
     /// Says which kind of operation it is.
     pub fn set_name(&mut self, op: OpId, name: OpName) {

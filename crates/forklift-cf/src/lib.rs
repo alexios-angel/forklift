@@ -27,10 +27,9 @@ pub use ops::*;
 #[must_use]
 pub fn dialect() -> Dialect {
     let mut dialect = ops::declarations();
-    dialect.op_mut("br").interfaces.branch = Some(|_, op, _| (0..op.operands().len()).into());
-    dialect.op_mut("cond_br").interfaces.branch = Some(|cx, op, number| {
-        op.operand_range(cx, ["trueDestOperands", "falseDestOperands"][number]).into()
-    });
+    dialect.op_mut("br").interfaces.branch = Some(|cx, op, _| op.passes(cx, "destOperands"));
+    dialect.op_mut("cond_br").interfaces.branch =
+        Some(|cx, op, number| op.passes(cx, ["trueDestOperands", "falseDestOperands"][number]));
     let switch = dialect.op_mut("switch");
     switch.verify = Some(Arc::new(verify_switch));
     switch.interfaces.branch = Some(passed_by_switch);
@@ -125,14 +124,10 @@ pub fn case_values(cx: &Context, switch: OpRef<'_>) -> Option<Vec<Attr>> {
 }
 
 fn passed_by_switch(cx: &Context, op: OpRef<'_>, number: usize) -> Passed {
-    if number == 0 {
-        return op.operand_range(cx, "defaultOperands").into();
+    match number.checked_sub(1) {
+        Some(case) => op.passes_group(cx, "caseOperands", case),
+        None => op.passes(cx, "defaultOperands"),
     }
-    let sizes = op.attr(cx, "case_operand_segments").and_then(|sizes| cx.as_ints(sizes));
-    let sizes: Vec<_> = sizes.iter().flatten().map(|&n| usize::try_from(n).unwrap_or(0)).collect();
-    let start =
-        op.operand_range(cx, "caseOperands").start + sizes.iter().take(number - 1).sum::<usize>();
-    (start..start + sizes.get(number - 1).copied().unwrap_or(0)).into()
 }
 
 fn verify_switch(cx: &Context, op: OpRef<'_>) -> Checked {

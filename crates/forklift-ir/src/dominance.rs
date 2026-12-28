@@ -36,7 +36,8 @@ impl Dominance {
     }
     fn add_region(&mut self, body: &Body, region: RegionId) {
         let Some(entry) = body.entry(region) else { return };
-        let order = reverse_post_order(body, entry);
+        let mut order = body.post_order(entry);
+        order.reverse();
         let parents = immediate_dominators(body, &order);
         // A dominator comes before all that it dominates, so one pass from the end counts them.
         let mut sizes = vec![1; order.len()];
@@ -51,6 +52,17 @@ impl Dominance {
             next_child[parent] += sizes[at];
         }
         self.blocks.extend(order.into_iter().zip(starts.into_iter().zip(sizes)));
+    }
+    /// The blocks of a region that can be reached, each after the one that dominates it and before
+    /// all that this one doesn't. Each comes with the number of blocks that it dominates, itself
+    /// included.
+    #[must_use]
+    pub fn tree(&self, body: &Body, region: RegionId) -> Vec<(BlockId, usize)> {
+        let place = |block| self.blocks.get(&block).map_or((0, 1), |&place| place);
+        let blocks = body.region_blocks(region).filter(|&block| self.is_reachable(body, block));
+        let mut blocks: Vec<_> = blocks.collect();
+        blocks.sort_by_key(|&block| place(block).0);
+        blocks.into_iter().map(|block| (block, place(block).1 as usize)).collect()
     }
     /// Whether the start of its region leads to the block.
     #[must_use]
@@ -101,30 +113,36 @@ fn parent_block(body: &Body, block: BlockId) -> Option<BlockId> {
     body.block_of(body.owner(body.region_of(block)?)?)
 }
 
-/// Whether the operations of a block run one after another. In a graph region they don't.
-fn in_order(cx: &Context, body: &Body, block: BlockId) -> bool {
+/// Whether the operations of a block run one after another. In a graph region they don't, and nobody
+/// knows about those of an unknown operation.
+#[must_use]
+pub fn in_order(cx: &Context, body: &Body, block: BlockId) -> bool {
     let Some(region) = body.region_of(block) else { return true };
     let def = body.owner(region).and_then(|owner| cx.op_def(body.name(owner)));
     body.single_block(region).is_none() || def.is_some_and(|def| !def.has(Trait::GraphRegion))
 }
 
-fn reverse_post_order(body: &Body, entry: BlockId) -> Vec<BlockId> {
-    let mut seen = rustc_hash::FxHashSet::from_iter([entry]);
-    let mut order = Vec::new();
-    let mut path = vec![(entry, 0)];
-    while let Some((block, next)) = path.last_mut() {
-        let Some(&successor) = body.block_successors(*block).get(*next) else {
-            order.push(*block);
-            path.pop();
-            continue;
-        };
-        *next += 1;
-        if seen.insert(successor) {
-            path.push((successor, 0));
+impl Body {
+    /// The blocks that a block leads to, itself included. Each comes after those that it leads to,
+    /// but for loops.
+    #[must_use]
+    pub fn post_order(&self, entry: BlockId) -> Vec<BlockId> {
+        let mut seen = rustc_hash::FxHashSet::from_iter([entry]);
+        let mut order = Vec::new();
+        let mut path = vec![(entry, 0)];
+        while let Some((block, next)) = path.last_mut() {
+            let Some(&successor) = self.block_successors(*block).get(*next) else {
+                order.push(*block);
+                path.pop();
+                continue;
+            };
+            *next += 1;
+            if seen.insert(successor) {
+                path.push((successor, 0));
+            }
         }
+        order
     }
-    order.reverse();
-    order
 }
 
 /// The nearest block that dominates both. A dominator always has the lower place.

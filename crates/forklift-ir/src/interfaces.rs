@@ -8,7 +8,9 @@ use std::ops::Range;
 use crate::body::{Body, OpId, OpRef, RegionId, ValueId};
 use crate::context::Context;
 use crate::data::{Attr, DYNAMIC, Sign, Signature, Type, TypeData};
+use crate::declare::Count;
 use crate::dialect::Trait;
+use crate::effects::{Early, Touch};
 use crate::location::Checked;
 use crate::symbol::SymbolTable;
 
@@ -19,13 +21,10 @@ pub struct Passed {
     pub made: usize,
     /// The operands that become the arguments after those.
     pub operands: Range<usize>,
-}
-
-impl From<Range<usize>> for Passed {
-    /// Only operands, all of whose arguments come from the operation.
-    fn from(operands: Range<usize>) -> Self {
-        Self { made: 0, operands }
-    }
+    /// The name in the declaration that these operands belong to.
+    pub slot: &'static str,
+    /// The number of their group, if the name stands for several.
+    pub group: Option<usize>,
 }
 
 /// Where control goes next in an operation with regions.
@@ -99,6 +98,10 @@ pub struct Interfaces {
     pub block_name: Option<fn(usize) -> String>,
     /// What the block with this number among the successors gets.
     pub branch: Option<fn(&Context, OpRef<'_>, usize) -> Passed>,
+    /// What it does to memory, if its declaration can't say.
+    pub effects: Option<fn(&Context, OpRef<'_>) -> Vec<Touch>>,
+    /// Whether it can be done early, if that depends on its parts.
+    pub early: Option<fn(&Context, OpRef<'_>) -> Early>,
     /// How control moves between its regions.
     pub region_branch: Option<RegionBranch>,
     /// What it does as the end of a region. A `ReturnLike` operation passes on all operands.
@@ -124,6 +127,29 @@ impl RegionEnd {
 }
 
 impl<'a> OpRef<'a> {
+    /// The operands with a name in the declaration, as what a jump passes on.
+    #[must_use]
+    pub fn passes(self, cx: &Context, slot: &'static str) -> Passed {
+        Passed { made: 0, operands: self.operand_range(cx, slot), slot, group: None }
+    }
+    /// One group of the operands with a name that stands for several groups.
+    #[must_use]
+    pub fn passes_group(self, cx: &Context, slot: &'static str, group: usize) -> Passed {
+        let mut passed = self.passes(cx, slot);
+        let sizes = self.group_sizes(cx, slot).map(|(_, sizes)| sizes).unwrap_or_default();
+        let size = |&size: &i64| usize::try_from(size).unwrap_or(0);
+        let start = passed.operands.start + sizes.iter().take(group).map(size).sum::<usize>();
+        passed.operands = start..start + sizes.get(group).map_or(0, size);
+        passed.group = Some(group);
+        passed
+    }
+    /// The attribute with the sizes of the groups that a name stands for, and the sizes.
+    fn group_sizes(self, cx: &'a Context, slot: &str) -> Option<(&'a str, Vec<i64>)> {
+        let shape = self.def(cx)?.shape.as_ref()?;
+        let slot = shape.operands.iter().find(|one| one.name == slot)?;
+        let Count::Groups(name) = &slot.count else { return None };
+        Some((name, self.ints(cx, name)))
+    }
     fn interfaces(self, cx: &'a Context) -> Option<&'a Interfaces> {
         self.def(cx).map(|def| &def.interfaces)
     }
@@ -158,6 +184,16 @@ impl<'a> OpRef<'a> {
     pub fn passed_to(self, cx: &'a Context, number: usize) -> Option<Passed> {
         self.interfaces(cx)?.branch.map(|branch| branch(cx, self, number))
     }
+    /// The argument of a block that an operand becomes, if the operation is a jump that passes it on.
+    #[must_use]
+    pub fn argument_for(self, cx: &'a Context, operand: usize) -> Option<ValueId> {
+        let found = (0..self.successors().len()).find_map(|number| {
+            let passed = self.passed_to(cx, number)?;
+            let at = passed.operands.contains(&operand).then(|| operand - passed.operands.start)?;
+            Some((number, passed.made + at))
+        });
+        found.map(|(number, at)| self.body.args(self.successors()[number])[at])
+    }
     /// How control moves between its regions, if it says so.
     #[must_use]
     pub fn region_branch(self, cx: &'a Context) -> Option<&'a RegionBranch> {
@@ -190,10 +226,59 @@ impl<'a> OpRef<'a> {
 }
 
 impl Body {
+    /// Sets the operands that an operation passes to the block with this number among its successors.
+    ///
+    /// # Panics
+    /// If the operation doesn't say what it passes.
+    pub fn set_passed(&mut self, cx: &Context, op: OpId, number: usize, values: &[ValueId]) {
+        let this = OpRef { body: self, id: op };
+        let passed = this.passed_to(cx, number).expect("an operation that says what it passes");
+        let mut operands: Vec<_> = this.operands().collect();
+        let change = count_of(values.len()) - count_of(passed.operands.len());
+        let mut sizes = this.sizes_with(cx, &passed, change);
+        operands.splice(passed.operands, values.iter().copied());
+        self.set_operands(op, &operands);
+        for (name, sizes) in sizes.drain(..) {
+            self.set_attr(cx, op, &name, cx.i32_array(&sizes));
+        }
+    }
     /// The attribute that a value always is, if a constant makes it.
+    ///
+    /// `"test.constant"() {value = 1 : i64} : () -> i32` is allowed, but nobody can say which `i32` it
+    /// is. So there is no answer if the attribute has another type than the value.
     #[must_use]
     pub fn constant(&self, cx: &Context, value: ValueId) -> Option<Attr> {
-        self.op(self.maker(value)?).constant(cx)
+        let attr = self.op(self.maker(value)?).constant(cx)?;
+        let fits = cx.attr_type(attr).is_none_or(|ty| ty == self.type_of(value));
+        fits.then_some(attr)
+    }
+}
+
+fn count_of(size: usize) -> i64 {
+    i64::try_from(size).unwrap_or(i64::MAX)
+}
+
+impl OpRef<'_> {
+    /// The attributes with sizes that change when a jump passes on more or fewer operands.
+    fn sizes_with(self, cx: &Context, passed: &Passed, change: i64) -> Vec<(String, Vec<i32>)> {
+        let mut changed = Vec::new();
+        let mut add = |name: &str, mut sizes: Vec<i64>, at: usize| {
+            sizes[at] += change;
+            let sizes = sizes.into_iter().map(|size| i32::try_from(size).unwrap_or(i32::MAX));
+            changed.push((name.to_owned(), sizes.collect()));
+        };
+        let shape = self.def(cx).and_then(|def| def.shape.as_ref());
+        let at =
+            shape.and_then(|shape| shape.operands.iter().position(|one| one.name == passed.slot));
+        if let Some(at) =
+            at.filter(|_| shape.is_some_and(|shape| shape.has(Trait::OperandSegments)))
+        {
+            add("operandSegmentSizes", self.ints(cx, "operandSegmentSizes"), at);
+        }
+        if let Some(((name, sizes), group)) = self.group_sizes(cx, passed.slot).zip(passed.group) {
+            add(name, sizes, group);
+        }
+        changed
     }
 }
 

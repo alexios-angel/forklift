@@ -11,14 +11,14 @@ use crate::checks::is_integer;
 
 /// Has the operations answer the questions about branches, regions and loops.
 pub fn add(dialect: &mut Dialect) {
-    dialect.op_mut("br").interfaces.branch = Some(|_, op, _| (0..op.operands().len()).into());
+    dialect.op_mut("br").interfaces.branch = Some(|cx, op, _| op.passes(cx, "targetOperands"));
     dialect.op_mut("producing_br").interfaces.branch = Some(|cx, op, number| {
-        op.operand_range(cx, if number == 1 { "firstOperands" } else { "secondOperands" }).into()
+        op.passes(cx, if number == 1 { "firstOperands" } else { "secondOperands" })
     });
     dialect.op_mut("internal_br").interfaces.branch = Some(|cx, op, number| match number {
-        0 => op.operand_range(cx, "successOperands").into(),
+        0 => op.passes(cx, "successOperands"),
         // The operation makes the first argument itself.
-        _ => Passed { made: 1, operands: op.operand_range(cx, "errorOperands") },
+        _ => Passed { made: 1, ..op.passes(cx, "errorOperands") },
     });
     for (name, flow) in FLOWS {
         dialect.op_mut(name).interfaces.region_branch = Some(flow);

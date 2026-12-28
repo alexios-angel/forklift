@@ -195,7 +195,7 @@ impl Context {
             }
         }
     }
-    fn is_property(&self, op: OpName, name: Str) -> bool {
+    pub(crate) fn is_property(&self, op: OpName, name: Str) -> bool {
         let name = self.text(name);
         self.op_def(op).is_some_and(|def| def.properties.iter().any(|property| property == name))
     }
@@ -478,6 +478,15 @@ impl Context {
     pub fn i32_array(&self, values: &[i32]) -> Attr {
         let bytes = values.iter().flat_map(|value| value.to_le_bytes()).collect();
         self.attr(AttrData::DenseArray { element: Type::I32, count: values.len(), bytes })
+    }
+    /// The attribute of a dialect that holds one of a few named numbers.
+    ///
+    /// # Panics
+    /// If the dialect or the attribute isn't declared.
+    pub fn case_attr(&self, dialect: &str, name: &str, number: i64) -> Attr {
+        let definition = self.attr_number(dialect, name).expect("a declared attribute");
+        let params = [Some(self.int(Type::I64, number))].into();
+        self.attr(AttrData::Dialect { definition, params })
     }
     /// A new `distinct` attribute, which equals no other.
     pub fn distinct(&self, value: Attr) -> Attr {

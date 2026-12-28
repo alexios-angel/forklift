@@ -37,12 +37,15 @@ pub(crate) fn is_right(cx: &Context, op: OpRef<'_>) -> bool {
 /// # Errors
 /// As for [`verify`].
 pub fn verify_in(cx: &Context, op: OpRef<'_>, around: &[OpRef<'_>]) -> Checked {
-    let check = Verifier { cx, body: op.body, start: op.id, around };
-    check.op(op.id)?;
-    if !op.regions().is_empty() {
-        check.dominance(op.id, &Dominance::new(op.body, op.id))?;
-    }
-    Ok(())
+    Verifier { cx, body: op.body, start: op.id, around, all: true }.whole(op)
+}
+
+/// Like [`verify_in`], but without the isolated operations inside.
+///
+/// # Errors
+/// As for [`verify`].
+pub fn verify_level(cx: &Context, op: OpRef<'_>, around: &[OpRef<'_>]) -> Checked {
+    Verifier { cx, body: op.body, start: op.id, around, all: false }.whole(op)
 }
 
 /// Checks an operation, but not what is in it, nor what can only be known from that.
@@ -50,7 +53,7 @@ pub fn verify_in(cx: &Context, op: OpRef<'_>, around: &[OpRef<'_>]) -> Checked {
 /// # Errors
 /// What is wrong with it.
 pub fn verify_alone(cx: &Context, op: OpRef<'_>, around: &[OpRef<'_>]) -> Checked {
-    Verifier { cx, body: op.body, start: op.id, around }.op_alone(op.id)
+    Verifier { cx, body: op.body, start: op.id, around, all: true }.op_alone(op.id)
 }
 
 /// Has the dialect that an attribute's name begins with check it.
@@ -71,9 +74,18 @@ struct Verifier<'a> {
     /// Where the check began, and the nearest operation around it in each body.
     start: OpId,
     around: &'a [OpRef<'a>],
+    /// Whether isolated operations inside are checked too.
+    all: bool,
 }
 
 impl<'a> Verifier<'a> {
+    fn whole(&self, op: OpRef<'_>) -> Checked {
+        self.op(op.id)?;
+        if op.regions().is_empty() {
+            return Ok(());
+        }
+        self.dominance(op.id, &Dominance::new(op.body, op.id))
+    }
     fn at(&self, op: OpId) -> OpRef<'a> {
         OpRef { body: self.body, id: op }
     }
@@ -106,7 +118,9 @@ impl<'a> Verifier<'a> {
                 self.block(op, region, block)?;
             }
         }
-        self.isolated_ops(op)?;
+        if self.all {
+            self.isolated_ops(op)?;
+        }
         if self.at(op).def(self.cx).is_some() { self.op_whole(op) } else { self.unregistered(op) }
     }
     /// Checks what doesn't depend on the operations inside.
