@@ -1,6 +1,7 @@
 #!/bin/sh
-# Writes the declarations of MLIR's dialects again, for a new release, and the Rust code that comes
-# from them: the difference shows what changed. It needs `llvm-tblgen` of the same release, and the `mlir` folder of its source:
+# Writes the declarations of MLIR's dialects again, for a new release, and the Rust and Python code
+# that comes from them: the difference shows what changed. It needs `llvm-tblgen` of the same release,
+# and the `mlir` folder of its source:
 #     crates/forklift-declare/import.sh ~/llvm-project/mlir
 set -eu
 mlir=$1
@@ -27,6 +28,10 @@ while read -r dialect file crate; do
     code=crates/$crate/src/ops.rs
     target/debug/forklift-declare rust "$out" > "$code.new"
     mv "$code.new" "$code"
+    module=python/forklift/dialects/$dialect.py
+    [ -f "$module" ] || continue
+    target/debug/forklift-declare python "$out" "$module" > "$module.new"
+    mv "$module.new" "$module"
 done <<'LIST'
 builtin IR/BuiltinOps.td forklift-ir
 func Dialect/Func/IR/FuncOps.td forklift-func

@@ -53,7 +53,7 @@ pub(crate) fn declarations() -> Dialect {{
     Ok(out)
 }
 
-fn shape(op: &OpDef) -> &Shape {
+pub(crate) fn shape(op: &OpDef) -> &Shape {
     op.shape.as_ref().expect("a loaded declaration has a shape")
 }
 
@@ -147,7 +147,7 @@ fn one_part(out: &mut String, part: &Part<'_>) {
         return;
     }
     let about = if about.is_empty() { String::new() } else { format!(": {about}") };
-    let function = snake_case(name);
+    let function = function_name(name);
     let _ = writeln!(
         out,
         "    /// `{name}`{about}.\n    pub fn {function}(self{takes}) -> {gives} {{ {body} }}"
@@ -332,7 +332,7 @@ impl {class} {{
 }
 
 /// `lowerBound` as `lower_bound`.
-fn snake_case(name: &str) -> String {
+pub(crate) fn snake_case(name: &str) -> String {
     let letters: Vec<char> = name.chars().collect();
     let mut out = String::new();
     for (at, letter) in letters.iter().enumerate() {
@@ -344,10 +344,12 @@ fn snake_case(name: &str) -> String {
         }
         out.push(letter.to_ascii_lowercase());
     }
-    if WORDS.contains(&&*out) {
-        out.push('_');
-    }
     out
+}
+
+fn function_name(name: &str) -> String {
+    let name = snake_case(name);
+    if WORDS.contains(&&*name) { name + "_" } else { name }
 }
 
 /// `to_nearest_even` as `ToNearestEven`.
@@ -391,7 +393,7 @@ mod tests {
             ("in", "in_"),
             ("sym_name", "sym_name"),
         ] {
-            assert_eq!(snake_case(from), to);
+            assert_eq!(function_name(from), to);
         }
         assert_eq!(camel_case("to_nearest_even"), "ToNearestEven");
     }
