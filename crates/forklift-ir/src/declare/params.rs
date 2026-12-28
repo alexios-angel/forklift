@@ -64,11 +64,16 @@ impl Dialect {
 /// A type or an attribute that is being read.
 struct Reading<'d> {
     dialect: &'d Dialect,
+    record: Option<&'d str>,
     slots: &'d [ParamSlot],
     values: Vec<Option<Attr>>,
 }
 
-impl Reading<'_> {
+impl<'d> Reading<'d> {
+    fn new(dialect: &'d Dialect, def: &'d ParamDef) -> Self {
+        let values = vec![None; def.params.len()];
+        Self { dialect, record: def.record.as_deref(), slots: &def.params, values }
+    }
     fn is_optional(&self, element: &Element) -> bool {
         match element {
             Element::Attr(at) => self.slots[*at].optional || self.slots[*at].default.is_some(),
@@ -113,8 +118,7 @@ impl Reader<'_> {
         ty: Option<Type>,
     ) -> Checked<Params> {
         let at = self.place();
-        let mut reading =
-            Reading { dialect, slots: &def.params, values: vec![None; def.params.len()] };
+        let mut reading = Reading::new(dialect, def);
         if let Some(typed) = def.typed_by {
             reading.values[typed] = ty.map(|ty| self.context().type_attr(ty));
             if ty.is_none() && !def.params[typed].optional {
@@ -246,7 +250,12 @@ impl Reader<'_> {
     }
     fn param(&mut self, at: usize, reading: &mut Reading<'_>) -> Checked {
         let slot = &reading.slots[at];
-        let value = self.param_value(reading.dialect, &slot.kind)?;
+        let value = self.param_value(reading.dialect, &slot.kind).map_err(|error| {
+            let Some((record, cpp)) = reading.record.zip(slot.cpp.as_ref()) else { return error };
+            let name = &slot.name;
+            let message = format!("failed to parse {record} parameter '{name}' which is to be a");
+            self.also_refuse(error, format!("{message} `{cpp}`"))
+        })?;
         reading.values[at] = Some(value);
         Ok(())
     }

@@ -236,6 +236,8 @@ pub type VerifyParams = Arc<dyn Fn(&Context, &Params) -> Result<(), String> + Se
 pub struct ParamDef {
     /// The name after the dialect's.
     pub name: String,
+    /// The name of its record in the `.td` files of MLIR, for errors.
+    pub record: Option<String>,
     /// The interfaces that it answers, by their names in MLIR.
     pub interfaces: Vec<String>,
     /// The parameters.

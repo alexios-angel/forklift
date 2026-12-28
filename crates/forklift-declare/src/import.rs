@@ -287,15 +287,18 @@ impl Importer<'_> {
         let Some(name) = def.text("mnemonic") else { return Ok(()) };
         let mut text =
             format!("summary = {}\n", quoted(&one_line(def.text("summary").unwrap_or(name))));
-        let mut params = Vec::new();
+        let _ = writeln!(text, "record = {}", quoted(def.name()));
+        let (mut params, mut types) = (Vec::new(), Vec::new());
         for (param, param_name) in def.args("parameters") {
-            let of = param.def("enum").ok_or_else(|| {
-                let cpp = param.text("cppType").unwrap_or_default();
-                format!("{name}: a parameter of type '{cpp}' isn't known")
-            })?;
+            let cpp = param.text("cppType").unwrap_or_default();
+            let of = param
+                .def("enum")
+                .ok_or_else(|| format!("{name}: a parameter of type '{cpp}' isn't known"))?;
             params.push((param_name.to_owned(), format!("enum {}", self.cases(of)?)));
+            types.push((param_name.to_owned(), cpp.to_owned()));
         }
         inline(&mut text, "params", &params);
+        inline(&mut text, "cpp", &types);
         if let Some(format) = def.text("assemblyFormat") {
             let _ = writeln!(text, "format = {}", quoted(&one_line(format)));
         }

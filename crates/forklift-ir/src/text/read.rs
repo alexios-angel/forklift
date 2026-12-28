@@ -225,6 +225,15 @@ impl<'a> Reader<'a> {
     pub fn refuse_at<T>(&self, at: usize, message: impl Into<String>) -> Checked<T> {
         self.fail_at(at, self.with_op(message.into()))
     }
+    /// Adds what the reader of a larger part has to say about the failure of a smaller one.
+    pub(crate) fn also_refuse(
+        &self,
+        mut error: Box<Diagnostic>,
+        message: String,
+    ) -> Box<Diagnostic> {
+        error.more.push(*self.error_at(self.place(), self.with_op(message)));
+        error
+    }
     /// A message about a dialect's own syntax, with the operation that it belongs to.
     pub(super) fn with_op(&self, message: String) -> String {
         match self.own_syntax_of {
@@ -1001,8 +1010,9 @@ impl<'a> Reader<'a> {
             let colon = self.token.start;
             self.advance();
             if !self.accept(":") {
-                // The colon belongs to what comes after.
-                self.go_to(colon);
+                // The colon belongs to what comes after, if anything does.
+                let is_end = matches!(self.token.kind, Kind::End | Kind::Error);
+                self.go_to(if is_end { self.token.start } else { colon });
                 break;
             }
             if self.token.kind != Kind::At {
@@ -1177,7 +1187,10 @@ impl<'a> Reader<'a> {
         self.expect("<", "expected '<' after distinct ID")?;
         let mut value = Attr::UNIT;
         if !self.accept(">") {
-            value = self.attr_of(ty)?;
+            value = self.attr_of(ty).map_err(|mut error| {
+                error.more.push(*self.error_at(self.here(), "expected attribute"));
+                error
+            })?;
             self.expect(">", "expected '>' to close distinct attribute")?;
         }
         let cx = self.cx;

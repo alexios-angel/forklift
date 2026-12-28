@@ -31,3 +31,15 @@ edges.mlir:46:14: error: expected shape ([4, 4]); inferred shape of indices lite
 edges.mlir:48:41: error: non-affine expression: at least one of the multiply operands has to be either a constant or symbolic
 "a.b"() {a = affine_map<(d0, d1) -> (d0 * d1)>} : () -> ()
                                         ^
+edges.mlir:50:18: error: expected ',' or ']'
+"a.b"() {a = [@b:
+                 ^
+edges.mlir:52:26: error: expected attribute value
+"a.b"() {a = distinct[8]<attribute
+                         ^
+edges.mlir:52:26: error: expected attribute
+"a.b"() {a = distinct[8]<attribute
+                         ^
+edges.mlir:54:20: error: expected nested symbol reference identifier
+"a.b"() {a = [@b:: 1]} : () -> ()
+                   ^

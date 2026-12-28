@@ -14,6 +14,7 @@ class = "interface(PoisonAttrInterface)"
 
 [attr.poison]
 summary = "poison"
+record = "PoisonAttr"
 interfaces = ["PoisonAttrInterface"]
 
 [op.poison]

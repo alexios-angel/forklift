@@ -61,8 +61,11 @@ struct EnumText {
 struct ParamText {
     #[serde(default, rename = "summary")]
     _summary: String,
+    record: Option<String>,
     #[serde(default)]
     params: Table,
+    #[serde(default)]
+    cpp: FxHashMap<String, String>,
     typed_by: Option<String>,
     #[serde(default)]
     interfaces: Vec<String>,
@@ -166,8 +169,9 @@ fn declared(table: Table) -> Result<Vec<ParamDef>, String> {
 }
 
 fn param_def(name: &str, value: Value) -> Result<ParamDef, String> {
-    let text: ParamText = part(value)?;
-    let params = each(text.params, param_slot)?;
+    let mut text: ParamText = part(value)?;
+    let mut params = each(text.params, param_slot)?;
+    params.iter_mut().for_each(|slot| slot.cpp = text.cpp.remove(&slot.name));
     let find = |name: &str| params.iter().position(|slot| slot.name == name);
     let typed_by = text.typed_by.as_deref().map(|name| {
         find(name).ok_or_else(|| format!("typed_by names '{name}', which isn't a parameter"))
@@ -175,8 +179,8 @@ fn param_def(name: &str, value: Value) -> Result<ParamDef, String> {
     let element = |name: &str| find(name).map(Element::Attr);
     let format = text.format.as_deref().map(|text| format::parse(text, &element)).transpose()?;
     let typed_by = typed_by.transpose()?;
-    let (name, interfaces) = (name.to_owned(), text.interfaces);
-    Ok(ParamDef { name, interfaces, typed_by, format, params, ..ParamDef::default() })
+    let (name, record, interfaces) = (name.to_owned(), text.record, text.interfaces);
+    Ok(ParamDef { name, record, interfaces, typed_by, format, params, ..ParamDef::default() })
 }
 
 /// Reads `int`, `enum Name?` or `[string] = []`.
@@ -189,7 +193,7 @@ fn param_slot(name: String, text: &str) -> Result<ParamSlot, String> {
         Some(kind) => (kind, true),
         None => (kind, false),
     };
-    Ok(ParamSlot { name, kind: param_kind(kind)?, optional, default })
+    Ok(ParamSlot { name, kind: param_kind(kind)?, optional, default, cpp: None })
 }
 
 fn param_kind(text: &str) -> Result<ParamKind, String> {

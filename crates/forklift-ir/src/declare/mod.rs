@@ -14,6 +14,7 @@ mod tokens;
 
 use std::sync::Arc;
 
+pub use check::shape_fits;
 pub use condition::{Condition, Subject};
 pub use load::load;
 
@@ -236,4 +237,6 @@ pub struct ParamSlot {
     pub optional: bool,
     /// The text of what a missing one stands for.
     pub default: Option<String>,
+    /// Its type in the C++ of MLIR, for errors.
+    pub cpp: Option<String>,
 }
