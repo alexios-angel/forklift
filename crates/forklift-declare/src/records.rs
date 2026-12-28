@@ -86,6 +86,18 @@ impl<'a> Record<'a> {
         args.filter_map(|arg| Some((self.named(arg.get(0)?)?, arg.get(1)?.as_str().unwrap_or(""))))
             .collect()
     }
+    /// The parameters in a dag such as `(ins "int":$a, B:$b)`: the C++ type of each, the record if
+    /// it has one, and its name.
+    pub fn params(self, field: &str) -> Vec<(&'a str, Option<Self>, &'a str)> {
+        let args = self.fields.get(field).and_then(|dag| dag.get("args"));
+        let args = args.and_then(Value::as_array).into_iter().flatten();
+        args.filter_map(|arg| {
+            let of = self.named(arg.get(0)?);
+            let cpp = arg.get(0)?.as_str().or(of.and_then(|of| of.text("cppType")))?;
+            Some((cpp, of, arg.get(1)?.as_str()?))
+        })
+        .collect()
+    }
     /// Whether it comes from a class.
     pub fn is_a(self, class: &str) -> bool {
         self.items("!superclasses").iter().any(|name| name.as_str() == Some(class))

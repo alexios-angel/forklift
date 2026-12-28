@@ -1,5 +1,8 @@
 //! Writes the declarations of a dialect from its TableGen records.
 
+mod params;
+mod property;
+
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -19,8 +22,18 @@ const WITHOUT_USE: [&str; 6] = [
     "DistinctObjectsTrait",
 ];
 
+/// What is left out, each with its reason: `op test.multi_way_br: the trait ...`.
+const LEFT_OUT: &str = include_str!("import/left_out.txt");
+
+/// Formats that differ from the one in the `.td` file. The C++ class of these operations replaces
+/// how `prop-dict` is written.
+const FORMATS: [(&str, &str); 2] = [
+    ("test.with_nice_properties", "custom<NiceProperties>($prop) attr-dict"),
+    ("test.with_versioned_properties", "custom<VersionedProperties>($prop) attr-dict"),
+];
+
 /// MLIR's C++ names of traits, where the declarations use the names of the `.td` files.
-const TRAITS: [(&str, &str); 9] = [
+const TRAITS: [(&str, &str); 11] = [
     ("IsTerminator", "Terminator"),
     ("IsIsolatedFromAbove", "IsolatedFromAbove"),
     ("IsCommutative", "Commutative"),
@@ -30,6 +43,8 @@ const TRAITS: [(&str, &str); 9] = [
     ("HasRecursiveMemoryEffects", "RecursiveMemoryEffects"),
     ("InferTypeOpAdaptor", "InferTypeOpInterface"),
     ("RecursivelySpeculatableImplTrait", "RecursivelySpeculatable"),
+    ("TokenConsumerTrait", "TokenConsumer"),
+    ("TokenProducerTrait", "TokenProducer"),
 ];
 
 /// How a type follows from another, by the C++ text.
@@ -45,37 +60,59 @@ const TRANSFORMS: [(&str, &str); 6] = [
 type Table = BTreeMap<String, String>;
 
 /// What the operations of a dialect use, by name.
+#[derive(Clone, Default)]
+struct Tables {
+    types: Table,
+    attrs: Table,
+    properties: Table,
+    enums: Table,
+}
+
 struct Importer<'a> {
     records: &'a Records,
     dialect: &'a str,
-    types: Table,
-    attrs: Table,
-    enums: Table,
+    tables: Tables,
+    errors: Vec<String>,
 }
 
 /// Writes the declarations of a dialect.
 pub fn import(records: &Records, dialect: &str) -> Result<String, String> {
-    let (types, attrs, enums) = (Table::new(), Table::new(), Table::new());
-    let mut importer = Importer { records, dialect, types, attrs, enums };
+    let mut importer = Importer { records, dialect, tables: Tables::default(), errors: Vec::new() };
     let ops = importer.ops()?;
-    let params = importer.params()?;
-    let mut out = format!(
+    let types = importer.declared("TypeDef", "type");
+    let attrs = importer.declared("AttrDef", "attr");
+    if !importer.errors.is_empty() {
+        return Err(importer.errors.join("\n"));
+    }
+    let header = format!(
         "# The `{dialect}` dialect of MLIR 23.1.4. forklift-declare wrote this from its TableGen \
          records, so don't\n# edit it: see crates/forklift-declare/import.sh.\n\nname = \
          \"{dialect}\"\n"
     );
-    let mut write = |kind: &str, table: &Table| {
-        for (name, text) in table {
-            let name = if name.contains('.') { quoted(name) } else { name.clone() };
-            let _ = write!(out, "\n[{kind}.{name}]\n{text}");
-        }
+    let parts = [
+        ("type_constraint", &importer.tables.types),
+        ("attr_constraint", &importer.tables.attrs),
+        ("property", &importer.tables.properties),
+        ("enum", &importer.tables.enums),
+        ("type", &types),
+        ("attr", &attrs),
+        ("op", &ops),
+    ];
+    Ok(header + &parts.map(|(kind, table)| sections(kind, table)).concat())
+}
+
+/// Everything of one kind, as TOML.
+fn sections(kind: &str, table: &Table) -> String {
+    let one = |(name, text): (&String, &String)| {
+        let name = if name.contains('.') { quoted(name) } else { name.clone() };
+        format!("\n[{kind}.{name}]\n{text}")
     };
-    write("type_constraint", &importer.types);
-    write("attr_constraint", &importer.attrs);
-    write("enum", &importer.enums);
-    write("attr", &params);
-    write("op", &ops);
-    Ok(out)
+    table.iter().map(one).collect()
+}
+
+/// Whether something such as `op test.multi_way_br` is in the list of what is left out.
+fn is_left_out(what: &str) -> bool {
+    LEFT_OUT.lines().any(|line| line.split_once(": ").is_some_and(|(name, _)| name == what))
 }
 
 fn belongs(record: Record<'_>, field: &str, dialect: &str) -> bool {
@@ -112,7 +149,8 @@ fn one_line(text: &str) -> String {
 /// A name for something that TableGen gave none: its summary with `_` between the words.
 fn name_from(summary: &str) -> String {
     let words = summary.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
-    words.collect::<Vec<_>>().join("_")
+    let name = words.collect::<Vec<_>>().join("_");
+    if name.is_empty() { "unnamed".to_owned() } else { name }
 }
 
 /// Goes through wrappers such as `Variadic<...>` to the constraint inside.
@@ -163,6 +201,10 @@ fn built_type(call: &str) -> Result<Option<String>, String> {
             .map(|width: u32| Some(format!("{sign}{width}")))
             .map_err(|_| unknown());
     }
+    if let Some(of) = call.strip_prefix("::mlir::ComplexType::get(") {
+        let of = built_type(of.strip_suffix(')').ok_or_else(unknown)?)?;
+        return of.map(|of| Some(format!("complex<{of}>"))).ok_or_else(unknown);
+    }
     // Such as `getF32Type()` and `getType<Float8E4M3FNType>()`.
     let float = call.strip_prefix("$_builder.get").and_then(|rest| {
         let rest = rest.strip_prefix("Type<Float").or(rest.strip_prefix('F'))?;
@@ -184,6 +226,30 @@ fn built_type(call: &str) -> Result<Option<String>, String> {
 }
 
 impl Importer<'_> {
+    /// Writes one thing into a table, unless it is in the list of what is left out. What is wrong
+    /// is told for all of them at once.
+    fn write(
+        &mut self,
+        into: &mut Table,
+        kind: &str,
+        name: &str,
+        text: impl FnOnce(&mut Self) -> Result<String, String>,
+    ) {
+        let what = format!("{kind} {}.{name}", self.dialect);
+        let is_left_out = is_left_out(&what);
+        // What isn't written leaves nothing in the tables.
+        let before = self.tables.clone();
+        match text(self) {
+            Ok(text) if !is_left_out => {
+                into.insert(name.to_owned(), text);
+                return;
+            }
+            Ok(_) => self.errors.push(format!("{what}: it is left out, but it is supported")),
+            Err(_) if is_left_out => {}
+            Err(error) => self.errors.push(format!("{what}: {error}")),
+        }
+        self.tables = before;
+    }
     /// Writes a constraint and gives its name.
     fn constraint(&mut self, record: Record<'_>, is_type: bool) -> Result<String, String> {
         if record.is_a("EnumAttrInfo") {
@@ -194,12 +260,7 @@ impl Importer<'_> {
         let summary = one_line(record.text("summary").unwrap_or_default());
         let mut text = format!("summary = {}\n", quoted(&summary));
         let _ = writeln!(text, "is = {}", quoted(&part.to_string()));
-        let class = record.text(if is_type { "cppType" } else { "storageType" });
-        let class = class_word(self.records, class.unwrap_or("::mlir::Type"))?;
-        let is_word =
-            matches!(part, Part::Word(ref word) if !word.contains('(') || word.starts_with("is("));
-        let default = if is_word { part } else { Part::Word("any".to_owned()) };
-        if class != default {
+        if let Some(class) = self.class(record, is_type, part)? {
             let _ = writeln!(text, "class = {}", quoted(&class.to_string()));
         }
         let builder = if is_type {
@@ -212,7 +273,23 @@ impl Importer<'_> {
         }
         let name =
             if record.is_anonymous() { name_from(&summary) } else { record.name().to_owned() };
-        put(if is_type { &mut self.types } else { &mut self.attrs }, name, text)
+        let Tables { types, attrs, .. } = &mut self.tables;
+        put(if is_type { types } else { attrs }, name, text)
+    }
+    /// The C++ class of what a constraint is about, unless the condition says as much.
+    fn class(
+        &self,
+        record: Record<'_>,
+        is_type: bool,
+        condition: Part,
+    ) -> Result<Option<Part>, String> {
+        let class = record.text(if is_type { "cppType" } else { "storageType" });
+        let class = class_word(self.records, class.unwrap_or("::mlir::Type"))?;
+        let said = match condition {
+            Part::Word(word) if !word.contains('(') || word.starts_with("is(") => word,
+            _ => "any".to_owned(),
+        };
+        Ok(Some(class).filter(|class| *class != Part::Word(said)))
     }
     /// Writes a set of named numbers and gives its name.
     fn cases(&mut self, record: Record<'_>) -> Result<String, String> {
@@ -234,12 +311,17 @@ impl Importer<'_> {
                 text += "groups_first = true\n";
             }
         }
-        put(&mut self.enums, name, text)
+        put(&mut self.tables.enums, name, text)
     }
     /// The text of an attribute that a missing one stands for, from its C++ text.
     fn default(&self, of: Record<'_>, cpp: &str) -> Result<String, String> {
         let unknown = || format!("the default '{cpp}' isn't known");
         let last = cpp.rsplit("::").next().unwrap_or(cpp);
+        match of.text("storageType").map(str::trim) {
+            Some("::mlir::StringAttr") if cpp.starts_with('"') => return Ok(cpp.to_owned()),
+            Some("::mlir::ArrayAttr") if cpp == "{}" => return Ok("[]".to_owned()),
+            _ => {}
+        }
         if of.is_a("AttrDef") {
             let dialect = of.def("dialect").and_then(|dialect| dialect.text("name"));
             let name = format!(
@@ -257,7 +339,7 @@ impl Importer<'_> {
             let case = case.and_then(|case| case.text("str")).ok_or_else(unknown)?;
             return Ok(format!("{name}<{case}>"));
         }
-        if of.is_a("EnumAttrInfo") {
+        if of.is_a("EnumInfo") {
             let cases = of.defs("enumerants");
             let case = cases.into_iter().find(|case| case.text("symbol") == Some(last));
             let case = case.ok_or_else(unknown)?.number("value").unwrap_or(0);
@@ -274,45 +356,20 @@ impl Importer<'_> {
             _ => Err(unknown()),
         }
     }
-    /// Writes the attributes that the dialect declares.
-    fn params(&mut self) -> Result<Table, String> {
-        let mut params = Table::new();
-        let (records, dialect) = (self.records, self.dialect);
-        for def in records.of_class("AttrDef").filter(|def| belongs(*def, "dialect", dialect)) {
-            self.param_def(def, &mut params)?;
-        }
-        Ok(params)
+}
+
+/// How many values an operand or a result stands for: `*`, `?`, `**(sizes)` or nothing for one.
+fn count(record: Record<'_>) -> Result<String, String> {
+    if record.is_a("VariadicOfVariadic") {
+        let sizes = record.text("segmentAttrName").ok_or("groups without sizes")?;
+        return Ok(format!("**({sizes})"));
     }
-    /// Writes a declared attribute with its parameters.
-    fn param_def(&mut self, def: Record<'_>, into: &mut Table) -> Result<(), String> {
-        let Some(name) = def.text("mnemonic") else { return Ok(()) };
-        let mut text =
-            format!("summary = {}\n", quoted(&one_line(def.text("summary").unwrap_or(name))));
-        let _ = writeln!(text, "record = {}", quoted(def.name()));
-        let (mut params, mut types) = (Vec::new(), Vec::new());
-        for (param, param_name) in def.args("parameters") {
-            let cpp = param.text("cppType").unwrap_or_default();
-            let of = param
-                .def("enum")
-                .ok_or_else(|| format!("{name}: a parameter of type '{cpp}' isn't known"))?;
-            params.push((param_name.to_owned(), format!("enum {}", self.cases(of)?)));
-            types.push((param_name.to_owned(), cpp.to_owned()));
-        }
-        inline(&mut text, "params", &params);
-        inline(&mut text, "cpp", &types);
-        if let Some(format) = def.text("assemblyFormat") {
-            let _ = writeln!(text, "format = {}", quoted(&one_line(format)));
-        }
-        let interfaces: Vec<_> = def
-            .defs("traits")
-            .iter()
-            .filter_map(|found| found.text("cppInterfaceName"))
-            .map(str::to_owned)
-            .collect();
-        list(&mut text, "interfaces", &interfaces);
-        into.insert(name.to_owned(), text);
-        Ok(())
-    }
+    let mark = match () {
+        () if record.is_a("Variadic") => "*",
+        () if record.is_a("Optional") => "?",
+        () => "",
+    };
+    Ok(mark.to_owned())
 }
 
 /// What stands between the cases of a set of bits, with the space that is printed after a comma.
@@ -325,6 +382,7 @@ fn separator(record: Record<'_>) -> String {
 struct OpText {
     operands: Vec<(String, String)>,
     results: Vec<(String, String)>,
+    properties: Vec<(String, String)>,
     attrs: Vec<(String, String)>,
     traits: Vec<String>,
     interfaces: Vec<String>,
@@ -332,21 +390,16 @@ struct OpText {
 }
 
 impl Importer<'_> {
-    /// Writes all operations. What isn't known is told for all of them at once.
+    /// Writes all operations.
     fn ops(&mut self) -> Result<Table, String> {
-        let (mut ops, mut errors) = (Table::new(), Vec::new());
-        let (records, dialect) = (self.records, self.dialect);
+        let (mut ops, records, dialect) = (Table::new(), self.records, self.dialect);
         for op in records.of_class("Op").filter(|op| belongs(*op, "opDialect", dialect)) {
-            let name = op.text("opName").ok_or("an operation without a name")?.to_owned();
-            match self.op(op) {
-                Ok(text) => drop(ops.insert(name, text)),
-                Err(error) => errors.push(format!("{dialect}.{name}: {error}")),
-            }
+            let name = op.text("opName").ok_or("an operation without a name")?;
+            self.write(&mut ops, "op", name, |importer| importer.op(op));
         }
-        match errors.is_empty() {
-            true if ops.is_empty() => Err(format!("no operation belongs to '{dialect}'")),
-            true => Ok(ops),
-            false => Err(errors.join("\n")),
+        match ops.is_empty() && self.errors.is_empty() {
+            true => Err(format!("no operation belongs to '{dialect}'")),
+            false => Ok(ops),
         }
     }
     fn op(&mut self, op: Record<'_>) -> Result<String, String> {
@@ -364,7 +417,9 @@ impl Importer<'_> {
         if parts.traits.iter().any(|name| name == "Pure") {
             parts.traits.retain(|name| name != "NoMemoryEffect");
         }
-        parts.write(op)
+        let own = format!("{}.{}", self.dialect, op.text("opName").unwrap_or_default());
+        let format = FORMATS.iter().find(|(name, _)| *name == own).map(|(_, format)| *format);
+        parts.write(op, format.or(op.text("assemblyFormat")))
     }
     /// Writes an operand, an attribute or a result.
     fn argument(
@@ -381,23 +436,21 @@ impl Importer<'_> {
             record = record.def("constraint").ok_or("a decorated argument without a constraint")?;
         }
         if record.is_a("TypeConstraint") {
-            let count = if record.is_a("VariadicOfVariadic") {
-                let sizes = record.text("segmentAttrName").ok_or("groups without sizes")?;
-                format!("**({sizes})")
-            } else if record.is_a("Variadic") {
-                "*".to_owned()
-            } else if record.is_a("Optional") {
-                "?".to_owned()
-            } else {
-                String::new()
-            };
             let constraint = self.constraint(unwrapped(record, "baseType"), true)?;
             let slots = if is_operand { &mut parts.operands } else { &mut parts.results };
-            slots.push((name.to_owned(), format!("{constraint}{count}")));
+            slots.push((name.to_owned(), constraint + &count(record)?));
             return Ok(());
         }
-        if !record.is_a("AttrConstraint") || record.is_a("Property") {
-            return Err(format!("properties such as {} aren't supported", record.name()));
+        if record.is_a("Property") {
+            let mut text = self.property(record)?;
+            if let Some(default) = self.property_default(record)? {
+                let _ = write!(text, " = {default}");
+            }
+            parts.properties.push((name.to_owned(), text));
+            return Ok(());
+        }
+        if !record.is_a("AttrConstraint") {
+            return Err(format!("the argument {} isn't known", record.name()));
         }
         let inner = unwrapped(record, "baseAttr");
         let mut text = self.constraint(inner, false)?;
@@ -491,11 +544,12 @@ fn class_name(record: &str) -> &str {
 }
 
 impl OpText {
-    fn write(self, op: Record<'_>) -> Result<String, String> {
+    fn write(self, op: Record<'_>, format: Option<&str>) -> Result<String, String> {
         let summary = one_line(op.text("summary").unwrap_or_default());
         let class = class_name(op.name());
         let mut text = format!("summary = {}\nclass = {}\n", quoted(&summary), quoted(class));
         inline(&mut text, "operands", &self.operands);
+        inline(&mut text, "properties", &self.properties);
         inline(&mut text, "attributes", &self.attrs);
         inline(&mut text, "results", &self.results);
         inline(&mut text, "regions", &regions(op)?);
@@ -508,7 +562,7 @@ impl OpText {
         list(&mut text, "interfaces", &self.interfaces);
         list(&mut text, "effects", &self.effects);
         list(&mut text, "by_hand", &by_hand(op));
-        if let Some(format) = op.text("assemblyFormat") {
+        if let Some(format) = format {
             let _ = writeln!(text, "format = {}", quoted(&one_line(format)));
         }
         Ok(text)

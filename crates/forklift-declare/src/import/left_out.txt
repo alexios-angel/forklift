@@ -1,0 +1,46 @@
+# What the importer leaves out of a dialect, each with its reason. The importer stops when one of
+# these can be imported, or when it finds something else that it doesn't know.
+op test.arg_and_res_have_fixed_element_types: a relation that is a C++ expression
+op test.format_types_match_context: a relation that is a C++ expression
+op test.format_types_match_variadic: a relation that is a C++ expression
+op test.four_equals_five: a relation that is a C++ expression
+op test.if_first_operand_is_none_then_so_is_second: a relation that is a C++ expression
+op test.operand_rank_equals_result_size: a relation that is a C++ expression
+op test.operand0_and_result_have_same_element_count: a relation between the parts of types
+op test.operand0_and_result_have_same_element_type: a relation between the parts of types
+op test.operand0_and_result_have_same_rank: a relation between the parts of types
+op test.operand0_and_result_have_same_shape: a relation between the parts of types
+op test.operand_and_result_have_same_element_count_any_type: a relation between the parts of types
+op test.operands_have_same_element_type: a relation between the parts of types
+op test.operands_have_same_rank: a relation between the parts of types
+op test.broadcastable: the trait ResultsBroadcastableShape
+op test.format_optional_result_d_op: the type f80 as a condition
+op test.nested_tuple_32_bit: a condition on tuples in tuples
+op test.op_with_data_layout: a data layout
+op test.op_with_shaped_type_infer_type_adaptor_if: the interface InferShapedTypeOpInterface
+op test.op_with_shaped_type_infer_type_if: the interface InferShapedTypeOpInterface
+op test.promised_interfaces: an interface that is promised, which only C++ has
+op test.create_memref_op: the bufferization dialect
+op test.create_tensor_op: the bufferization dialect
+op test.dummy_cast_op: the bufferization dialect
+op test.dummy_memref_op: the bufferization dialect
+op test.dummy_tensor_op: the bufferization dialect
+op test.force_new_layout: the bufferization dialect
+op test.tensor_with_future_layout: the bufferization dialect
+op test.nvvm_requires_sm_100f: the NVVM dialect
+op test.nvvm_requires_sm_100f_or_sm_120f: the NVVM dialect
+op test.nvvm_requires_sm_103f: the NVVM dialect
+op test.nvvm_requires_sm_80: the NVVM dialect
+op test.nvvm_requires_sm_90a: the NVVM dialect
+op test.nvvm_requires_sm_90a_or_sm_100a: the NVVM dialect
+op test.nvvm_requires_sm_90a_or_sm_100f: the NVVM dialect
+type test.no_parser: a parameter of a C++ class
+type test.struct: a parameter of a C++ class
+attr test.copy_count: a parameter of a C++ class
+type test.type_pred_trait: a condition on parameters
+type test.type_pred_trait_combined: a condition on parameters
+type test.type_pred_trait_multi: a condition on parameters
+type test.type_verification: a condition on parameters
+attr test.attr_with_format: a default that comes from another parameter
+attr test.attr_with_type_builder: a default that comes from another parameter
+attr test.e1di64_elements: a handle to a resource
