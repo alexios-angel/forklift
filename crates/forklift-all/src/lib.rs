@@ -9,6 +9,7 @@ pub fn dialects() -> Vec<Dialect> {
         forklift_arith::dialect(),
         forklift_cf::dialect(),
         forklift_func::dialect(),
+        forklift_scf::dialect(),
         forklift_ub::dialect(),
     ]
 }

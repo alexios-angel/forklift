@@ -1,0 +1,795 @@
+scf.mlir:152:23: error: custom op 'scf.index_switch' expected 'default'
+  scf.index_switch %n attributes {note}
+                      ^
+scf.mlir:174:56: error: expected '->'
+  %0 = scf.for %i = %n to %n step %n iter_args(%a = %n) {
+                                                       ^
+scf.mlir:181:8: error: custom op 'scf.for' mismatch in number of loop-carried values and defined values
+  %0 = scf.for %i = %n to %n step %n iter_args(%a = %n) -> (index, index) {
+       ^
+scf.mlir:188:48: error: custom op 'scf.for' expected '('
+  %0 = scf.for %i = %n to %n step %n iter_args -> (index) {
+                                               ^
+scf.mlir:195:50: error: expected '='
+  %0 = scf.for %i = %n to %n step %n iter_args(%a : index = %n) -> (index) {
+                                                 ^
+scf.mlir:202:53: error: use of value '%x' expects different type than prior uses: 'index' vs 'f32'
+  %0 = scf.for %i = %n to %n step %n iter_args(%a = %x) -> (index) {
+                                                    ^
+scf.mlir:201:25: note: prior use here
+func.func @f(%n: index, %x: f32) {
+                        ^
+scf.mlir:209:16: error: use of value '%n' expects different type than prior uses: 'i32' vs 'index'
+  scf.for %i = %n to %n step %n : i32 {
+               ^
+scf.mlir:208:14: note: prior use here
+func.func @f(%n: index) {
+             ^
+scf.mlir:215:25: error: custom op 'scf.for' expected 'step'
+  scf.for %i = %n to %n {
+                        ^
+scf.mlir:221:13: error: expected '='
+  scf.for %i : index = %n to %n step %n {
+            ^
+scf.mlir:227:16: error: use of undeclared SSA value name
+  scf.for %i = %i to %n step %n {
+               ^
+scf.mlir:233:30: error: use of undeclared SSA value name
+  scf.for %i = %n to %n step %inner {
+                             ^
+scf.mlir:240:3: error: 'scf.for' op operand #0 must be signless integer or index, but got 'f32'
+  scf.for %i = %n to %n step %n : f32 {
+  ^
+scf.mlir:240:3: note: see current operation: 
+"scf.for"(%arg0, %arg0, %arg0) ({
+^bb0(%arg1: f32):
+  "scf.yield"() : () -> ()
+}) : (f32, f32, f32) -> ()
+scf.mlir:247:3: error: invalid block name in region with named arguments
+  ^bb0:
+  ^
+scf.mlir:256:3: error: 'scf.for' op different number of region iter_args and yielded values: 0 != 1
+  scf.for %i = %n to %n step %n {
+  ^
+scf.mlir:256:3: note: see current operation: 
+"scf.for"(%arg0, %arg0, %arg0) ({
+^bb0(%arg1: index):
+  "scf.yield"(%arg0) : (index) -> ()
+}) : (index, index, index) -> ()
+scf.mlir:263:8: error: 'scf.for' op along control flow edge from Operation scf.yield to Region #0: region branch point has 0 operands, but region successor needs 1 inputs
+  %0 = scf.for %i = %n to %n step %n iter_args(%a = %n) -> (index) {
+       ^
+scf.mlir:263:8: note: see current operation: 
+%0 = "scf.for"(%arg0, %arg0, %arg0, %arg0) ({
+^bb0(%arg1: index, %arg2: index):
+  "scf.yield"() : () -> ()
+}) : (index, index, index, index) -> index
+scf.mlir:263:8: note: region branch point
+scf.mlir:270:5: error: 'func.return' op expects parent op 'func.func'
+    func.return
+    ^
+scf.mlir:270:5: note: see current operation: "func.return"() : () -> ()
+scf.mlir:276:3: error: 'scf.for' op expected body to have at least 1 argument(s) for the induction variable, but got 0
+  "scf.for"(%n, %n, %n) ({
+  ^
+scf.mlir:276:3: note: see current operation: 
+"scf.for"(%arg0, %arg0, %arg0) ({
+  "scf.yield"() : () -> ()
+}) : (index, index, index) -> ()
+scf.mlir:283:3: error: 'scf.for' op expected induction variable to be same type as bounds and step
+  "scf.for"(%n, %n, %n) ({
+  ^
+scf.mlir:283:3: note: see current operation: 
+"scf.for"(%arg0, %arg0, %arg0) ({
+^bb0(%arg1: i32):
+  "scf.yield"() : () -> ()
+}) : (index, index, index) -> ()
+scf.mlir:291:3: error: 'scf.for' op different number of inits and region iter_args: 1 != 0
+  "scf.for"(%n, %n, %n, %n) ({
+  ^
+scf.mlir:291:3: note: see current operation: 
+%0 = "scf.for"(%arg0, %arg0, %arg0, %arg0) ({
+^bb0(%arg1: index):
+  "scf.yield"(%arg0) : (index) -> ()
+}) : (index, index, index, index) -> index
+scf.mlir:299:3: error: 'scf.for' op mismatch in number of loop-carried values and defined values
+  "scf.for"(%n, %n, %n, %n) ({
+  ^
+scf.mlir:299:3: note: see current operation: 
+"scf.for"(%arg0, %arg0, %arg0, %arg0) ({
+^bb0(%arg1: index, %arg2: index):
+  "scf.yield"(%arg0) : (index) -> ()
+}) : (index, index, index, index) -> ()
+scf.mlir:307:8: error: 'scf.for' op different number of inits and region iter_args: 1 != 2
+  %0 = "scf.for"(%n, %n, %n, %n) ({
+       ^
+scf.mlir:307:8: note: see current operation: 
+%0 = "scf.for"(%arg0, %arg0, %arg0, %arg0) ({
+^bb0(%arg1: index, %arg2: index, %arg3: index):
+  "scf.yield"(%arg0) : (index) -> ()
+}) : (index, index, index, index) -> index
+scf.mlir:315:8: error: 'scf.for' op different number of region iter_args and yielded values: 1 != 2
+  %0 = "scf.for"(%n, %n, %n, %n) ({
+       ^
+scf.mlir:315:8: note: see current operation: 
+%0 = "scf.for"(%arg0, %arg0, %arg0, %arg0) ({
+^bb0(%arg1: index, %arg2: index):
+  "scf.yield"(%arg0, %arg0) : (index, index) -> ()
+}) : (index, index, index, index) -> index
+scf.mlir:323:8: error: 'scf.for' op along control flow edge from parent to Operation scf.for: successor operand type #0 'f32' should match successor input type #0 'index'
+  %0 = "scf.for"(%n, %n, %n, %x) ({
+       ^
+scf.mlir:323:8: note: see current operation: 
+%0 = "scf.for"(%arg0, %arg0, %arg0, %arg1) ({
+^bb0(%arg2: index, %arg3: index):
+  "scf.yield"(%arg0) : (index) -> ()
+}) : (index, index, index, f32) -> index
+scf.mlir:323:8: note: region branch point
+scf.mlir:331:8: error: 'scf.for' op along control flow edge from Operation scf.yield to Region #0: successor operand type #0 'f32' should match successor input type #0 'index'
+  %0 = "scf.for"(%n, %n, %n, %n) ({
+       ^
+scf.mlir:331:8: note: see current operation: 
+%0 = "scf.for"(%arg0, %arg0, %arg0, %arg0) ({
+^bb0(%arg2: index, %arg3: index):
+  "scf.yield"(%arg1) : (f32) -> ()
+}) : (index, index, index, index) -> index
+scf.mlir:333:5: note: region branch point
+    "scf.yield"(%x) : (f32) -> ()
+    ^
+scf.mlir:339:8: error: 'scf.for' op along control flow edge from parent to Operation scf.for: successor operand type #0 'index' should match successor input type #0 'f32'
+  %0 = "scf.for"(%n, %n, %n, %n) ({
+       ^
+scf.mlir:339:8: note: see current operation: 
+%0 = "scf.for"(%arg0, %arg0, %arg0, %arg0) ({
+^bb0(%arg2: index, %arg3: index):
+  "scf.yield"(%arg0) : (index) -> ()
+}) : (index, index, index, index) -> f32
+scf.mlir:339:8: note: region branch point
+scf.mlir:347:3: error: 'scf.if' op must have an else block if defining values
+  scf.if %c -> i32 {
+  ^
+scf.mlir:347:3: note: see current operation: 
+%0 = "scf.if"(%arg0) ({
+  %1 = "arith.constant"() <{value = 1 : i32}> : () -> i32
+  "scf.yield"(%1) : (i32) -> ()
+}, {
+}) : (i1) -> i32
+scf.mlir:355:15: error: expected non-function type
+  scf.if %c -> {
+              ^
+scf.mlir:361:10: error: use of value '%c' expects different type than prior uses: 'i1' vs 'i32'
+  scf.if %c {
+         ^
+scf.mlir:360:14: note: prior use here
+func.func @f(%c: i32) {
+             ^
+scf.mlir:367:3: error: 'scf.if' op along control flow edge from Operation scf.yield to Operation scf.if: region branch point has 1 operands, but region successor needs 0 inputs
+  scf.if %c {
+  ^
+scf.mlir:367:3: note: see current operation: 
+"scf.if"(%arg0) ({
+  "scf.yield"(%arg0) : (i1) -> ()
+}, {
+}) : (i1) -> ()
+scf.mlir:368:5: note: region branch point
+    scf.yield %c : i1
+    ^
+scf.mlir:374:8: error: 'scf.if' op along control flow edge from Operation scf.yield to Operation scf.if: region branch point has 0 operands, but region successor needs 1 inputs
+  %0 = scf.if %c -> i32 {
+       ^
+scf.mlir:374:8: note: see current operation: 
+%0 = "scf.if"(%arg0) ({
+  "scf.yield"() : () -> ()
+}, {
+  "scf.yield"() : () -> ()
+}) : (i1) -> i32
+scf.mlir:374:8: note: region branch point
+scf.mlir:381:8: error: 'scf.if' op along control flow edge from Operation scf.yield to Operation scf.if: successor operand type #0 'i1' should match successor input type #0 'i32'
+  %0 = scf.if %c -> i32 {
+       ^
+scf.mlir:381:8: note: see current operation: 
+%0 = "scf.if"(%arg0) ({
+  "scf.yield"(%arg0) : (i1) -> ()
+}, {
+  "scf.yield"(%arg0) : (i1) -> ()
+}) : (i1) -> i32
+scf.mlir:382:5: note: region branch point
+    scf.yield %c : i1
+    ^
+scf.mlir:390:3: error: 'scf.if' op region #0 should have no arguments
+  "scf.if"(%c) ({
+  ^
+scf.mlir:390:3: note: see current operation: 
+"scf.if"(%arg0) ({
+^bb0(%arg1: i32):
+  "scf.yield"() : () -> ()
+}, {
+}) : (i1) -> ()
+scf.mlir:399:3: error: 'scf.if' op expected 2 regions
+  "scf.if"(%c) ({
+  ^
+scf.mlir:399:3: note: see current operation: 
+"scf.if"(%arg0) ({
+  "scf.yield"() : () -> ()
+}) : (i1) -> ()
+scf.mlir:406:3: error: 'scf.if' op region #0 ('thenRegion') failed to verify constraint: region with 1 blocks
+  "scf.if"(%c) ({
+  ^
+scf.mlir:406:3: note: see current operation: 
+"scf.if"(%arg0) ({
+}, {
+}) : (i1) -> ()
+scf.mlir:413:3: error: 'scf.if' op expects regions to end with 'scf.yield', found 'test.use'
+  "scf.if"(%c) ({
+  ^
+scf.mlir:413:3: note: see current operation: 
+"scf.if"(%arg0) ({
+  "test.use"() : () -> ()
+}, {
+}) : (i1) -> ()
+scf.mlir:413:3: note: in custom textual format, the absence of terminator implies 'scf.yield'
+scf.mlir:421:3: error: 'scf.execute_region' op region needs to have at least one block
+  scf.execute_region {
+  ^
+scf.mlir:421:3: note: see current operation: 
+"scf.execute_region"() ({
+}) : () -> ()
+scf.mlir:427:3: error: 'scf.execute_region' op region cannot have any arguments
+  scf.execute_region {
+  ^
+scf.mlir:427:3: note: see current operation: 
+"scf.execute_region"() ({
+^bb0(%arg0: i32):
+  "scf.yield"() : () -> ()
+}) : () -> ()
+scf.mlir:435:3: error: 'scf.execute_region' op along control flow edge from Operation scf.yield to Operation scf.execute_region: region branch point has 0 operands, but region successor needs 1 inputs
+  scf.execute_region -> i32 {
+  ^
+scf.mlir:435:3: note: see current operation: 
+%0 = "scf.execute_region"() ({
+  "scf.yield"() : () -> ()
+}) : () -> i32
+scf.mlir:436:5: note: region branch point
+    scf.yield
+    ^
+scf.mlir:443:5: error: 'func.return' op expects parent op 'func.func'
+    func.return
+    ^
+scf.mlir:443:5: note: see current operation: "func.return"() : () -> ()
+scf.mlir:456:3: error: expected 2 upper bound values, got 1
+  scf.forall (%i, %j) in (4) {
+  ^
+scf.mlir:456:3: note: see current operation: 
+"scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 0>, staticStep = array<i64: 1, 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index, %arg2: index):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : () -> ()
+scf.mlir:462:3: error: expected 1 upper bound values, got 2
+  scf.forall (%i) in (4, %n) {
+  ^
+scf.mlir:462:3: note: see current operation: 
+"scf.forall"(%arg0) <{operandSegmentSizes = array<i32: 0, 1, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4, -9223372036854775808>}> ({
+^bb0(%arg1: index):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : (index) -> ()
+scf.mlir:468:32: error: custom op 'scf.forall' expected 'step'
+  scf.forall (%i) = (0) to (4) {
+                               ^
+scf.mlir:474:3: error: 'scf.forall' op region expects 2 arguments
+  scf.forall (%i) = (0, 1) to (4) step (1) {
+  ^
+scf.mlir:474:3: note: see current operation: 
+"scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 1>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : () -> ()
+scf.mlir:480:23: error: use of value '%n' expects different type than prior uses: 'index' vs 'i32'
+  scf.forall (%i) in (%n) {
+                      ^
+scf.mlir:479:14: note: prior use here
+func.func @f(%n: i32) {
+             ^
+scf.mlir:486:23: error: custom op 'scf.forall' expected integer value
+  scf.forall (%i) in (x) {
+                      ^
+scf.mlir:486:3: error: custom op 'scf.forall' expected SSA value or integer
+  scf.forall (%i) in (x) {
+  ^
+scf.mlir:492:21: error: expected '(' in dynamic index list
+  scf.forall (%i) in 4 {
+                    ^
+scf.mlir:492:3: error: custom op 'scf.forall' expected SSA value or integer
+  scf.forall (%i) in 4 {
+  ^
+scf.mlir:498:13: error: expected '(' in argument list
+  scf.forall %i in (4) {
+            ^
+scf.mlir:504:17: error: expected ')' in argument list
+  scf.forall (%i : index) in (4) {
+                ^
+scf.mlir:510:15: error: expected SSA operand
+  scf.forall (4) in (4) {
+              ^
+scf.mlir:516:24: error: expected ')' in dynamic index list
+  scf.forall (%i) in (4 {
+                       ^
+scf.mlir:516:3: error: custom op 'scf.forall' expected SSA value or integer
+  scf.forall (%i) in (4 {
+  ^
+scf.mlir:522:26: error: custom op 'scf.forall' number of operands and types do not match: got 1 operands and 0 types
+  scf.forall (%i) in (4) shared_outs(%o = %t) {
+                         ^
+scf.mlir:528:48: error: use of value '%t' expects different type than prior uses: 'tensor<5xf32>' vs 'tensor<4xf32>'
+  %0 = scf.forall (%i) in (4) shared_outs(%o = %t) -> (tensor<5xf32>) {
+                                               ^
+scf.mlir:527:14: note: prior use here
+func.func @f(%t: tensor<4xf32>) {
+             ^
+scf.mlir:534:33: error: custom op 'scf.forall' number of operands and types do not match: got 1 operands and 2 types
+  %0:2 = scf.forall (%i) in (4) shared_outs(%o = %t) -> (tensor<4xf32>, tensor<4xf32>) {
+                                ^
+scf.mlir:540:8: error: 'scf.forall' op operand #0 must be variadic of ranked tensor of any non-token type values, but got 'f32'
+  %0 = scf.forall (%i) in (4) shared_outs(%o = %t) -> (f32) {
+       ^
+scf.mlir:540:8: note: see current operation: 
+%0 = "scf.forall"(%arg0) <{operandSegmentSizes = array<i32: 0, 0, 0, 1>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index, %arg2: f32):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : (f32) -> f32
+scf.mlir:546:30: error: expected '{' to begin a region
+  %0 = scf.forall (%i) in (4) -> (tensor<4xf32>) {
+                             ^
+scf.mlir:553:5: error: 'scf.yield' op expects parent op to be one of 'scf.execute_region, scf.for, scf.if, scf.index_switch, scf.while'
+    scf.yield
+    ^
+scf.mlir:553:5: note: see current operation: "scf.yield"() : () -> ()
+scf.mlir:560:5: error: 'scf.forall.in_parallel' op expected only ParallelCombiningOpInterface ops
+    scf.forall.in_parallel {
+    ^
+scf.mlir:560:5: note: see current operation: 
+"scf.forall.in_parallel"() ({
+  %0 = "arith.constant"() <{value = 1 : i32}> : () -> i32
+}) : () -> ()
+scf.mlir:569:5: error: 'scf.forall.in_parallel' op expected only ParallelCombiningOpInterface ops
+    scf.forall.in_parallel {
+    ^
+scf.mlir:569:5: note: see current operation: 
+"scf.forall.in_parallel"() ({
+  "scf.yield"() : () -> ()
+}) : () -> ()
+scf.mlir:577:3: error: 'scf.forall.in_parallel' op expects parent op 'scf.forall'
+  scf.forall.in_parallel {
+  ^
+scf.mlir:577:3: note: see current operation: 
+"scf.forall.in_parallel"() ({
+^bb0:
+}) : () -> ()
+scf.mlir:583:3: error: 'scf.forall' op operand #0 must be variadic of ranked tensor of any non-token type values, but got 'index'
+  "scf.forall"(%n) <{operandSegmentSizes = array<i32: 0, 0, 0, 1>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+  ^
+scf.mlir:583:3: note: see current operation: 
+"scf.forall"(%arg0) <{operandSegmentSizes = array<i32: 0, 0, 0, 1>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index, %arg2: index):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : (index) -> ()
+scf.mlir:593:3: error: 'scf.forall' op region expects 1 arguments
+  "scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+  ^
+scf.mlir:593:3: note: see current operation: 
+"scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index, %arg2: index):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : () -> ()
+scf.mlir:603:3: error: 'scf.forall' op expects 0-th block argument to be an index
+  "scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+  ^
+scf.mlir:603:3: note: see current operation: 
+"scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: i32):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : () -> ()
+scf.mlir:613:3: error: 'scf.forall' op region expects 2 arguments
+  "scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+  ^
+scf.mlir:613:3: note: see current operation: 
+"scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : () -> ()
+scf.mlir:623:3: error: expected 0 dynamic lower bound values
+  "scf.forall"(%n) <{operandSegmentSizes = array<i32: 1, 0, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+  ^
+scf.mlir:623:3: note: see current operation: 
+"scf.forall"(%arg0) <{operandSegmentSizes = array<i32: 1, 0, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : (index) -> ()
+scf.mlir:633:3: error: expected 1 dynamic step values
+  "scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: -9223372036854775808>, staticUpperBound = array<i64: 4>}> ({
+  ^
+scf.mlir:633:3: note: see current operation: 
+"scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: -9223372036854775808>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : () -> ()
+scf.mlir:643:8: error: 'scf.forall' op type mismatch between 0-th output and corresponding block argument
+  %0 = "scf.forall"(%t) <{operandSegmentSizes = array<i32: 0, 0, 0, 1>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+       ^
+scf.mlir:643:8: note: see current operation: 
+%0 = "scf.forall"(%arg0) <{operandSegmentSizes = array<i32: 0, 0, 0, 1>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index, %arg2: tensor<5xf32>):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : (tensor<4xf32>) -> tensor<4xf32>
+scf.mlir:653:8: error: 'scf.forall' op expected type of operand #0 ('tensor<4xf32>') to match type of corresponding result ('tensor<5xf32>')
+  %0 = "scf.forall"(%t) <{operandSegmentSizes = array<i32: 0, 0, 0, 1>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+       ^
+scf.mlir:653:8: note: see current operation: 
+%0 = "scf.forall"(%arg0) <{operandSegmentSizes = array<i32: 0, 0, 0, 1>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+^bb0(%arg1: index, %arg2: tensor<4xf32>):
+  "scf.forall.in_parallel"() ({
+  ^bb0:
+  }) : () -> ()
+}) : (tensor<4xf32>) -> tensor<5xf32>
+scf.mlir:663:27: error: custom op 'scf.parallel' expected 2 operands
+  scf.parallel (%i, %j) = (%n) to (%n) step (%n) {
+                          ^
+scf.mlir:669:31: error: custom op 'scf.parallel' expected 1 operands
+  scf.parallel (%i) = (%n) to (%n, %n) step (%n) {
+                              ^
+scf.mlir:675:3: error: 'scf.parallel' op needs at least one tuple element for lowerBound, upperBound and step
+  scf.parallel () = () to () step () {
+  ^
+scf.mlir:675:3: note: see current operation: 
+"scf.parallel"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>}> ({
+  "scf.reduce"() : () -> ()
+}) : () -> ()
+scf.mlir:681:15: error: expected '(' in argument list
+  scf.parallel %i = (%n) to (%n) step (%n) {
+              ^
+scf.mlir:687:22: error: expected '(' in operand list
+  scf.parallel (%i) = %n to (%n) step (%n) {
+                     ^
+scf.mlir:694:3: error: 'scf.parallel' op constant step operand must be positive
+  scf.parallel (%i) = (%n) to (%n) step (%c0) {
+  ^
+scf.mlir:694:3: note: see current operation: 
+"scf.parallel"(%arg0, %arg0, %0) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+^bb0(%arg1: index):
+  "scf.reduce"() : () -> ()
+}) : (index, index, index) -> ()
+scf.mlir:701:3: error: 'scf.parallel' op constant step operand must be positive
+  scf.parallel (%i) = (%n) to (%n) step (%c-1) {
+  ^
+scf.mlir:701:3: note: see current operation: 
+"scf.parallel"(%arg0, %arg0, %0) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+^bb0(%arg1: index):
+  "scf.reduce"() : () -> ()
+}) : (index, index, index) -> ()
+scf.mlir:707:3: error: custom op 'scf.parallel' number of operands and types do not match: got 1 operands and 0 types
+  scf.parallel (%i) = (%n) to (%n) step (%n) init (%n) {
+  ^
+scf.mlir:713:8: error: custom op 'scf.parallel' number of operands and types do not match: got 0 operands and 1 types
+  %0 = scf.parallel (%i) = (%n) to (%n) step (%n) -> index {
+       ^
+scf.mlir:719:8: error: 'scf.parallel' op expects number of results: 1 to be the same as number of reductions: 0
+  %0 = scf.parallel (%i) = (%n) to (%n) step (%n) init (%n) -> index {
+       ^
+scf.mlir:719:8: note: see current operation: 
+%0 = "scf.parallel"(%arg0, %arg0, %arg0, %arg0) <{operandSegmentSizes = array<i32: 1, 1, 1, 1>}> ({
+^bb0(%arg1: index):
+  "scf.reduce"() : () -> ()
+}) : (index, index, index, index) -> index
+scf.mlir:725:57: error: use of value '%n' expects different type than prior uses: 'f32' vs 'index'
+  %0 = scf.parallel (%i) = (%n) to (%n) step (%n) init (%n) -> f32 {
+                                                        ^
+scf.mlir:724:14: note: prior use here
+func.func @f(%n: index) {
+             ^
+scf.mlir:732:5: error: 'scf.reduce' op expects type of 0-th reduction operand: 'index' to be the same as the 0-th result type: 'f32'
+    scf.reduce(%n : index) {
+    ^
+scf.mlir:732:5: note: see current operation: 
+"scf.reduce"(%arg0) ({
+^bb0(%arg3: index, %arg4: index):
+  "scf.reduce.return"(%arg3) : (index) -> ()
+}) : (index) -> ()
+scf.mlir:741:3: error: 'scf.parallel' op expects number of results: 0 to be the same as number of reductions: 1
+  scf.parallel (%i) = (%n) to (%n) step (%n) {
+  ^
+scf.mlir:741:3: note: see current operation: 
+"scf.parallel"(%arg0, %arg0, %arg0) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+^bb0(%arg2: index):
+  "scf.reduce"(%arg1) ({
+  ^bb0(%arg3: f32, %arg4: f32):
+    "scf.reduce.return"(%arg3) : (f32) -> ()
+  }) : (f32) -> ()
+}) : (index, index, index) -> ()
+scf.mlir:752:5: error: 'scf.reduce' op expected two block arguments with type 'f32' in the 0-th reduction region
+    scf.reduce(%x : f32) {
+    ^
+scf.mlir:752:5: note: see current operation: 
+"scf.reduce"(%arg1) ({
+^bb0(%arg3: f32):
+  "scf.reduce.return"(%arg3) : (f32) -> ()
+}) : (f32) -> ()
+scf.mlir:764:7: error: 'scf.yield' op expects parent op to be one of 'scf.execute_region, scf.for, scf.if, scf.index_switch, scf.while'
+      scf.yield %a : f32
+      ^
+scf.mlir:764:7: note: see current operation: "scf.yield"(%arg3) : (f32) -> ()
+scf.mlir:774:7: error: 'scf.reduce.return' op must have type 'f32' (the type of the reduction inputs)
+      scf.reduce.return %n : index
+      ^
+scf.mlir:774:7: note: see current operation: "scf.reduce.return"(%arg0) : (index) -> ()
+scf.mlir:782:5: error: 'scf.reduce' op region #0 ('reductions') failed to verify constraint: region with 1 blocks
+    scf.reduce(%x : f32) {
+    ^
+scf.mlir:782:5: note: see current operation: 
+"scf.reduce"(%arg1) ({
+}) : (f32) -> ()
+scf.mlir:789:8: error: 'scf.parallel' op expects number of results: 1 to be the same as number of reductions: 0
+  %0 = scf.parallel (%i) = (%n) to (%n) step (%n) init (%x) -> f32 {
+       ^
+scf.mlir:789:8: note: see current operation: 
+%0 = "scf.parallel"(%arg0, %arg0, %arg0, %arg1) <{operandSegmentSizes = array<i32: 1, 1, 1, 1>}> ({
+^bb0(%arg2: index):
+  "scf.reduce"(%arg1) : (f32) -> ()
+}) : (index, index, index, f32) -> f32
+scf.mlir:796:3: error: 'scf.parallel' op expects body to terminate with 'scf.reduce'
+  scf.parallel (%i) = (%n) to (%n) step (%n) {
+  ^
+scf.mlir:796:3: note: see current operation: 
+"scf.parallel"(%arg0, %arg0, %arg0) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+^bb0(%arg2: index):
+  "scf.yield"() : () -> ()
+}) : (index, index, index) -> ()
+scf.mlir:797:5: note: terminator here
+    scf.yield
+    ^
+scf.mlir:803:3: error: 'scf.parallel' op expects the same number of induction variables: 2 as bound and step values: 1
+  "scf.parallel"(%n, %n, %n) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+  ^
+scf.mlir:803:3: note: see current operation: 
+"scf.parallel"(%arg0, %arg0, %arg0) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+^bb0(%arg1: index, %arg2: index):
+  "scf.reduce"() : () -> ()
+}) : (index, index, index) -> ()
+scf.mlir:811:3: error: 'scf.parallel' op expects arguments for the induction variable to be of index type
+  "scf.parallel"(%n, %n, %n) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+  ^
+scf.mlir:811:3: note: see current operation: 
+"scf.parallel"(%arg0, %arg0, %arg0) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+^bb0(%arg1: i32):
+  "scf.reduce"() : () -> ()
+}) : (index, index, index) -> ()
+scf.mlir:819:3: error: 'scf.reduce' op expects parent op 'scf.parallel'
+  scf.reduce
+  ^
+scf.mlir:819:3: note: see current operation: "scf.reduce"() : () -> ()
+scf.mlir:823:3: error: 'scf.reduce.return' op expects parent op 'scf.reduce'
+  scf.reduce.return %x : f32
+  ^
+scf.mlir:823:3: note: see current operation: "scf.reduce.return"(%arg0) : (f32) -> ()
+scf.mlir:827:13: error: custom op 'scf.while' invalid kind of type specified: expected builtin.function, but found 'i32'
+  scf.while : i32 {
+            ^
+scf.mlir:836:13: error: custom op 'scf.while' expected as many input types as operands (expected 0 got 1)
+  scf.while : (i1) -> () {
+            ^
+scf.mlir:845:19: error: use of value '%c' expects different type than prior uses: 'i32' vs 'i1'
+  scf.while (%a = %c) : (i32) -> () {
+                  ^
+scf.mlir:844:14: note: prior use here
+func.func @f(%c: i1) {
+             ^
+scf.mlir:854:23: error: custom op 'scf.while' expected as many input types as operands (expected 1 got 2)
+  scf.while (%a = %c) : (i1, i1) -> () {
+                      ^
+scf.mlir:865:5: error: custom op 'scf.while' expected 'do'
+  } {
+    ^
+scf.mlir:876:4: error: expected operation name in quotes
+  } {note}
+   ^
+scf.mlir:881:3: error: 'scf.while' op expects the 'before' region to terminate with 'scf.condition'
+  scf.while : () -> () {
+  ^
+scf.mlir:881:3: note: see current operation: 
+"scf.while"() ({
+  "scf.yield"() : () -> ()
+}, {
+  "scf.yield"() : () -> ()
+}) : () -> ()
+scf.mlir:882:5: note: terminator here
+    scf.yield
+    ^
+scf.mlir:890:3: error: 'scf.while' op expects the 'after' region to terminate with 'scf.yield'
+  scf.while : () -> () {
+  ^
+scf.mlir:890:3: note: see current operation: 
+"scf.while"() ({
+  "scf.condition"(%arg0) : (i1) -> ()
+}, {
+  "scf.condition"(%arg0) : (i1) -> ()
+}) : () -> ()
+scf.mlir:893:5: note: terminator here
+    scf.condition(%c)
+    ^
+scf.mlir:899:3: error: 'scf.while' op region #1 ('after') failed to verify constraint: region with 1 blocks
+  scf.while : () -> () {
+  ^
+scf.mlir:899:3: note: see current operation: 
+"scf.while"() ({
+  "scf.condition"(%arg0) : (i1) -> ()
+}, {
+}) : () -> ()
+scf.mlir:907:3: error: 'scf.while' op along control flow edge from Operation scf.condition to Operation scf.while: region branch point has 1 operands, but region successor needs 0 inputs
+  scf.while : () -> () {
+  ^
+scf.mlir:907:3: note: see current operation: 
+"scf.while"() ({
+  "scf.condition"(%arg0, %arg0) : (i1, i1) -> ()
+}, {
+  "scf.yield"() : () -> ()
+}) : () -> ()
+scf.mlir:908:5: note: region branch point
+    scf.condition(%c) %c : i1
+    ^
+scf.mlir:916:8: error: 'scf.while' op along control flow edge from Operation scf.condition to Operation scf.while: successor operand type #0 'f32' should match successor input type #0 'i1'
+  %0 = scf.while : () -> i1 {
+       ^
+scf.mlir:916:8: note: see current operation: 
+%0 = "scf.while"() ({
+  "scf.condition"(%arg0, %arg1) : (i1, f32) -> ()
+}, {
+^bb0(%arg2: i1):
+  "scf.yield"() : () -> ()
+}) : () -> i1
+scf.mlir:917:5: note: region branch point
+    scf.condition(%c) %x : f32
+    ^
+scf.mlir:926:8: error: 'scf.while' op along control flow edge from Operation scf.condition to Region #1: successor operand type #0 'i1' should match successor input type #0 'f32'
+  %0 = scf.while : () -> i1 {
+       ^
+scf.mlir:926:8: note: see current operation: 
+%0 = "scf.while"() ({
+  "scf.condition"(%arg0, %arg0) : (i1, i1) -> ()
+}, {
+^bb0(%arg2: f32):
+  "scf.yield"() : () -> ()
+}) : () -> i1
+scf.mlir:927:5: note: region branch point
+    scf.condition(%c) %c : i1
+    ^
+scf.mlir:936:8: error: 'scf.while' op along control flow edge from Operation scf.yield to Region #0: successor operand type #0 'i1' should match successor input type #0 'f32'
+  %0 = scf.while (%a = %x) : (f32) -> i1 {
+       ^
+scf.mlir:936:8: note: see current operation: 
+%0 = "scf.while"(%arg1) ({
+^bb0(%arg3: f32):
+  "scf.condition"(%arg0, %arg0) : (i1, i1) -> ()
+}, {
+^bb0(%arg2: i1):
+  "scf.yield"(%arg2) : (i1) -> ()
+}) : (f32) -> i1
+scf.mlir:940:5: note: region branch point
+    scf.yield %b : i1
+    ^
+scf.mlir:946:8: error: 'scf.while' op along control flow edge from Operation scf.yield to Region #0: region branch point has 0 operands, but region successor needs 1 inputs
+  %0 = scf.while (%a = %x) : (f32) -> i1 {
+       ^
+scf.mlir:946:8: note: see current operation: 
+%0 = "scf.while"(%arg1) ({
+^bb0(%arg3: f32):
+  "scf.condition"(%arg0, %arg0) : (i1, i1) -> ()
+}, {
+^bb0(%arg2: i1):
+  "scf.yield"() : () -> ()
+}) : (f32) -> i1
+scf.mlir:950:5: note: region branch point
+    scf.yield
+    ^
+scf.mlir:956:3: error: 'scf.condition' op expects parent op 'scf.while'
+  scf.condition(%c)
+  ^
+scf.mlir:956:3: note: see current operation: "scf.condition"(%arg0) : (i1) -> ()
+scf.mlir:960:3: error: 'scf.index_switch' op has duplicate case value: 1
+  scf.index_switch %n
+  ^
+scf.mlir:960:3: note: see current operation: 
+"scf.index_switch"(%arg0) <{cases = array<i64: 1, 1>}> ({
+  "scf.yield"() : () -> ()
+}, {
+  "scf.yield"() : () -> ()
+}, {
+  "scf.yield"() : () -> ()
+}) : (index) -> ()
+scf.mlir:973:8: error: 'scf.index_switch' op expected each region to return 1 values, but case region #0 returns 0
+  %0 = scf.index_switch %n -> index
+       ^
+scf.mlir:973:8: note: see current operation: 
+%0 = "scf.index_switch"(%arg0) <{cases = array<i64: 1>}> ({
+  "scf.yield"(%arg0) : (index) -> ()
+}, {
+  "scf.yield"() : () -> ()
+}) : (index) -> index
+scf.mlir:975:5: note: see yield operation here
+    scf.yield
+    ^
+scf.mlir:984:8: error: 'scf.index_switch' op expected each region to return 1 values, but default region returns 0
+  %0 = scf.index_switch %n -> index
+       ^
+scf.mlir:984:8: note: see current operation: 
+%0 = "scf.index_switch"(%arg0) <{cases = array<i64: 1>}> ({
+  "scf.yield"() : () -> ()
+}, {
+  "scf.yield"(%arg0) : (index) -> ()
+}) : (index) -> index
+scf.mlir:984:8: note: see yield operation here
+scf.mlir:994:8: error: 'scf.index_switch' op expected result #0 of each region to be 'index'
+  %0 = scf.index_switch %n -> index
+       ^
+scf.mlir:994:8: note: see current operation: 
+%0 = "scf.index_switch"(%arg0) <{cases = array<i64: 1>}> ({
+  "scf.yield"(%arg0) : (index) -> ()
+}, {
+  "scf.yield"(%arg1) : (f32) -> ()
+}) : (index) -> index
+scf.mlir:996:5: note: case region #0 returns 'f32' here
+    scf.yield %x : f32
+    ^
+scf.mlir:1009:3: error: custom op 'scf.index_switch' expected 'default'
+  return
+  ^
+scf.mlir:1014:8: error: custom op 'scf.index_switch' expected integer value
+  case x {
+       ^
+scf.mlir:1023:3: error: 'scf.index_switch' op has 1 case regions but 2 case values
+  "scf.index_switch"(%n) <{cases = array<i64: 1, 2>}> ({
+  ^
+scf.mlir:1023:3: note: see current operation: 
+"scf.index_switch"(%arg0) <{cases = array<i64: 1, 2>}> ({
+  "scf.yield"() : () -> ()
+}, {
+  "scf.yield"() : () -> ()
+}) : (index) -> ()
+scf.mlir:1032:3: error: 'scf.index_switch' op expects region #1 to have 0 or 1 blocks
+  "scf.index_switch"(%n) <{cases = array<i64: 1>}> ({
+  ^
+scf.mlir:1032:3: note: see current operation: 
+"scf.index_switch"(%arg0) <{cases = array<i64: 1>}> ({
+  "scf.yield"() : () -> ()
+}, {
+  "cf.br"()[^bb1] : () -> ()
+^bb1:  // pred: ^bb0
+  "scf.yield"() : () -> ()
+}) : (index) -> ()
+scf.mlir:1043:3: error: 'scf.yield' op expects parent op to be one of 'scf.execute_region, scf.for, scf.if, scf.index_switch, scf.while'
+  scf.yield
+  ^
+scf.mlir:1043:3: note: see current operation: "scf.yield"() : () -> ()
+scf.mlir:1049:5: error: 'scf.yield' op must be the last operation in the parent block
+    scf.yield
+    ^
+scf.mlir:1049:5: note: see current operation: "scf.yield"() : () -> ()

@@ -12,6 +12,7 @@ forklift-arith.workspace = true
 forklift-cf.workspace = true
 forklift-func.workspace = true
 forklift-ir.workspace = true
+forklift-scf.workspace = true
 forklift-ub.workspace = true
 
 [lints]

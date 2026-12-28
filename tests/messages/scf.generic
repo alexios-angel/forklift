@@ -1,0 +1,347 @@
+"builtin.module"() ({
+  "func.func"() <{function_type = (index, i1, tensor<4xf32>, f32) -> f32, sym_name = "plain"}> ({
+  ^bb0(%arg0: index, %arg1: i1, %arg2: tensor<4xf32>, %arg3: f32):
+    "scf.execute_region"() ({
+      "cf.br"()[^bb1] : () -> ()
+    ^bb1:  // pred: ^bb0
+      "scf.yield"() : () -> ()
+    }) {note} : () -> ()
+    %0 = "scf.execute_region"() <{no_inline}> ({
+      "scf.yield"(%arg3) : (f32) -> ()
+    }) : () -> f32
+    %1:2 = "scf.execute_region"() ({
+      "scf.yield"(%arg3, %arg1) : (f32, i1) -> ()
+    }) {a = 1 : i8, b} : () -> (f32, i1)
+    "scf.for"(%arg0, %arg0, %arg0) ({
+    ^bb0(%arg11: index):
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "scf.for"(%arg0, %arg0, %arg0) ({
+    ^bb0(%arg10: index):
+      "test.use"(%arg10) : (index) -> ()
+      "scf.yield"() : () -> ()
+    }) {note} : (index, index, index) -> ()
+    %2 = "scf.for"(%arg0, %arg0, %arg0, %arg3) ({
+    ^bb0(%arg8: index, %arg9: f32):
+      "scf.yield"(%arg9) : (f32) -> ()
+    }) : (index, index, index, f32) -> f32
+    %3:2 = "scf.for"(%arg0, %arg0, %arg0, %arg3, %arg1) ({
+    ^bb0(%arg5: index, %arg6: f32, %arg7: i1):
+      "scf.yield"(%arg6, %arg7) : (f32, i1) -> ()
+    }) {note} : (index, index, index, f32, i1) -> (f32, i1)
+    "scf.for"(%arg0, %arg0, %arg0) <{unsignedCmp}> ({
+    ^bb0(%arg4: index):
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    %4 = "scf.if"(%arg1) ({
+      "scf.yield"(%arg3) : (f32) -> ()
+    }, {
+      "scf.yield"(%arg3) : (f32) -> ()
+    }) : (i1) -> f32
+    %5:2 = "scf.if"(%arg1) ({
+      "scf.yield"(%arg3, %arg1) : (f32, i1) -> ()
+    }, {
+      "scf.yield"(%arg3, %arg1) : (f32, i1) -> ()
+    }) {note} : (i1) -> (f32, i1)
+    "scf.if"(%arg1) ({
+      "scf.yield"() : () -> ()
+    }, {
+    }) : (i1) -> ()
+    "scf.if"(%arg1) ({
+      "scf.yield"() : () -> ()
+    }, {
+      "scf.yield"() : () -> ()
+    }) : (i1) -> ()
+    "scf.if"(%arg1) ({
+      "scf.if"(%arg1) ({
+        "test.use"() : () -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }, {
+      "test.use"() : () -> ()
+      "scf.yield"() {also} : () -> ()
+    }) {note} : (i1) -> ()
+    "func.return"(%2) : (f32) -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+"builtin.module"() ({
+  "func.func"() <{function_type = (i32, vector<4xf32>) -> (), sym_name = "types"}> ({
+  ^bb0(%arg0: i32, %arg1: vector<4xf32>):
+    "scf.for"(%arg0, %arg0, %arg0) ({
+    ^bb0(%arg5: i32):
+      "scf.yield"() : () -> ()
+    }) : (i32, i32, i32) -> ()
+    %0 = "scf.for"(%arg0, %arg0, %arg0, %arg1) <{unsignedCmp}> ({
+    ^bb0(%arg3: i32, %arg4: vector<4xf32>):
+      "scf.yield"(%arg4) : (vector<4xf32>) -> ()
+    }) {note} : (i32, i32, i32, vector<4xf32>) -> vector<4xf32>
+    "scf.for"(%arg0, %arg0, %arg0) ({
+    ^bb0(%arg2: i32):
+      "test.use"(%arg2) : (i32) -> ()
+      "scf.yield"() : () -> ()
+    }) {note} : (i32, i32, i32) -> ()
+    "func.return"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+"builtin.module"() ({
+  "func.func"() <{function_type = (index, tensor<4xf32>) -> (), sym_name = "forall"}> ({
+  ^bb0(%arg0: index, %arg1: tensor<4xf32>):
+    %0 = "arith.constant"() <{value = 0 : index}> : () -> index
+    %1 = "arith.constant"() <{value = 1 : index}> : () -> index
+    %2 = "arith.constant"() <{value = 2 : index}> : () -> index
+    "scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+    ^bb0(%arg16: index):
+      "scf.forall.in_parallel"() ({
+      ^bb0:
+      }) : () -> ()
+    }) : () -> ()
+    "scf.forall"(%arg0) <{operandSegmentSizes = array<i32: 0, 1, 0, 0>, staticLowerBound = array<i64: 0, 0>, staticStep = array<i64: 1, 1>, staticUpperBound = array<i64: 4, -9223372036854775808>}> ({
+    ^bb0(%arg14: index, %arg15: index):
+      "test.use"(%arg14, %arg15) : (index, index) -> ()
+      "scf.forall.in_parallel"() ({
+      ^bb0:
+      }) : () -> ()
+    }) {note} : (index) -> ()
+    "scf.forall"(%arg0) <{operandSegmentSizes = array<i32: 0, 1, 0, 0>, staticLowerBound = array<i64: 0, 0>, staticStep = array<i64: 1, 1>, staticUpperBound = array<i64: 4, -9223372036854775808>}> ({
+    ^bb0(%arg12: index, %arg13: index):
+      "scf.forall.in_parallel"() ({
+      ^bb0:
+      }) : () -> ()
+    }) : (index) -> ()
+    "scf.forall"(%0, %arg0, %1) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>, staticLowerBound = array<i64: -9223372036854775808, 0>, staticStep = array<i64: 1, -9223372036854775808>, staticUpperBound = array<i64: 4, -9223372036854775808>}> ({
+    ^bb0(%arg10: index, %arg11: index):
+      "scf.forall.in_parallel"() ({
+      ^bb0:
+      }) : () -> ()
+    }) : (index, index, index) -> ()
+    "scf.forall"(%0, %1, %arg0, %2, %1) <{operandSegmentSizes = array<i32: 2, 1, 2, 0>, staticLowerBound = array<i64: -9223372036854775808, -9223372036854775808>, staticStep = array<i64: -9223372036854775808, -9223372036854775808>, staticUpperBound = array<i64: 4, -9223372036854775808>}> ({
+    ^bb0(%arg8: index, %arg9: index):
+      "scf.forall.in_parallel"() ({
+      ^bb0:
+      }) : () -> ()
+    }) : (index, index, index, index, index) -> ()
+    "scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: -1>, staticStep = array<i64: 2>, staticUpperBound = array<i64: 4>}> ({
+    ^bb0(%arg7: index):
+      "scf.forall.in_parallel"() ({
+      ^bb0:
+      }) : () -> ()
+    }) : () -> ()
+    %3 = "scf.forall"(%arg1) <{operandSegmentSizes = array<i32: 0, 0, 0, 1>, staticLowerBound = array<i64: 0>, staticStep = array<i64: 1>, staticUpperBound = array<i64: 4>}> ({
+    ^bb0(%arg5: index, %arg6: tensor<4xf32>):
+      "scf.forall.in_parallel"() ({
+      ^bb0:
+      }) : () -> ()
+    }) : (tensor<4xf32>) -> tensor<4xf32>
+    %4:2 = "scf.forall"(%arg1, %arg1) <{operandSegmentSizes = array<i32: 0, 0, 0, 2>, staticLowerBound = array<i64: 1>, staticStep = array<i64: 2>, staticUpperBound = array<i64: 4>}> ({
+    ^bb0(%arg2: index, %arg3: tensor<4xf32>, %arg4: tensor<4xf32>):
+      "scf.forall.in_parallel"() ({
+      ^bb0:
+      }) {also} : () -> ()
+    }) {note} : (tensor<4xf32>, tensor<4xf32>) -> (tensor<4xf32>, tensor<4xf32>)
+    "scf.forall"() <{operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64>, staticStep = array<i64>, staticUpperBound = array<i64>}> ({
+      "scf.forall.in_parallel"() ({
+      ^bb0:
+      }) : () -> ()
+    }) : () -> ()
+    "func.return"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+"builtin.module"() ({
+  "func.func"() <{function_type = (index, f32) -> (), sym_name = "parallel"}> ({
+  ^bb0(%arg0: index, %arg1: f32):
+    "scf.parallel"(%arg0, %arg0, %arg0) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+    ^bb0(%arg12: index):
+      "scf.reduce"() : () -> ()
+    }) : (index, index, index) -> ()
+    "scf.parallel"(%arg0, %arg0, %arg0, %arg0, %arg0, %arg0) <{operandSegmentSizes = array<i32: 2, 2, 2, 0>}> ({
+    ^bb0(%arg10: index, %arg11: index):
+      "test.use"(%arg10, %arg11) : (index, index) -> ()
+      "scf.reduce"() : () -> ()
+    }) {note} : (index, index, index, index, index, index) -> ()
+    %0 = "scf.parallel"(%arg0, %arg0, %arg0, %arg1) <{operandSegmentSizes = array<i32: 1, 1, 1, 1>}> ({
+    ^bb0(%arg7: index):
+      "scf.reduce"(%arg1) ({
+      ^bb0(%arg8: f32, %arg9: f32):
+        %2 = "arith.addf"(%arg8, %arg9) <{fastmath = #arith.fastmath<none>}> : (f32, f32) -> f32
+        "scf.reduce.return"(%2) : (f32) -> ()
+      }) : (f32) -> ()
+    }) : (index, index, index, f32) -> f32
+    %1:2 = "scf.parallel"(%arg0, %arg0, %arg0, %arg1, %arg0) <{operandSegmentSizes = array<i32: 1, 1, 1, 2>}> ({
+    ^bb0(%arg2: index):
+      "scf.reduce"(%arg1, %arg2) ({
+      ^bb0(%arg5: f32, %arg6: f32):
+        "scf.reduce.return"(%arg5) : (f32) -> ()
+      }, {
+      ^bb0(%arg3: index, %arg4: index):
+        "scf.reduce.return"(%arg3) : (index) -> ()
+      }) : (f32, index) -> ()
+    }) {note} : (index, index, index, f32, index) -> (f32, index)
+    "func.return"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+"builtin.module"() ({
+  "func.func"() <{function_type = (i1, f32, index) -> (), sym_name = "while"}> ({
+  ^bb0(%arg0: i1, %arg1: f32, %arg2: index):
+    "scf.while"() ({
+      "scf.condition"(%arg0) : (i1) -> ()
+    }, {
+      "scf.yield"() : () -> ()
+    }) : () -> ()
+    %0 = "scf.while"(%arg1) ({
+    ^bb0(%arg8: f32):
+      "scf.condition"(%arg0, %arg8) : (i1, f32) -> ()
+    }, {
+    ^bb0(%arg7: f32):
+      "scf.yield"(%arg7) : (f32) -> ()
+    }) : (f32) -> f32
+    %1:2 = "scf.while"(%arg1, %arg2) ({
+    ^bb0(%arg5: f32, %arg6: index):
+      "scf.condition"(%arg0, %arg6, %arg0) : (i1, index, i1) -> ()
+    }, {
+    ^bb0(%arg3: index, %arg4: i1):
+      "scf.yield"(%arg1, %arg3) : (f32, index) -> ()
+    }) {note} : (f32, index) -> (index, i1)
+    "scf.while"() ({
+      "scf.condition"(%arg0) {also} : (i1) -> ()
+    }, {
+      "scf.yield"() : () -> ()
+    }) : () -> ()
+    "func.return"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+"builtin.module"() ({
+  "func.func"() <{function_type = () -> (), sym_name = "f"}> ({
+    "scf.execute_region"() ({
+      "test.use"() : () -> ()
+    }) : () -> ()
+    "func.return"() : () -> ()
+  }) : () -> ()
+}) : () -> ()
+
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----
+// -----

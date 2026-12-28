@@ -18,6 +18,7 @@ forklift-filecheck = { path = "crates/forklift-filecheck" }
 forklift-func = { path = "crates/forklift-func" }
 forklift-ir = { path = "crates/forklift-ir" }
 forklift-lit = { path = "crates/forklift-lit" }
+forklift-scf = { path = "crates/forklift-scf" }
 forklift-ub = { path = "crates/forklift-ub" }
 hashbrown = { version = "0.17", default-features = false, features = ["inline-more"] }
 # Without unsafe code, and with a loop: the other way calls a function for each letter, and a long

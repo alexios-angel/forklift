@@ -331,12 +331,11 @@ never ignored.
 
 | | |
 |---|---|
-| ✅ | MLIR's text, read and written: the general form for everything, and the short form of `builtin`, `func`, `arith`, `cf` and `ub` |
+| ✅ | MLIR's text, read and written: the general form for everything, and the short form of `builtin`, `func`, `arith`, `cf`, `scf` and `ub` |
 | ✅ | the checks of those dialects, with MLIR's messages |
 | ✅ | dialects of your own, in Rust and in Python |
 | ✅ | xDSL's API for reading and changing code |
 | ✅ | LLVM's test tools: `lit`, `FileCheck`, `not` and `split-file` |
-| 🚧 | `scf` |
 | ⏳ | patterns, passes, `memref`, `llvm`, lowering, LLVM IR as text, bytecode, a language server |
 | ❌ | dialects for graphics cards and single chips, and plug-ins in C++ |
 
@@ -386,7 +385,7 @@ flowchart LR
         printer
     end
     module --> printer --> same["the same text as mlir-opt"]
-    dialects["dialects: func, arith, cf, ub, yours"] -. "say what operations look like" .-> core
+    dialects["dialects: func, arith, cf, scf, ub, yours"] -. "say what operations look like" .-> core
     python["Python handles"] <--> module
 ```
 
@@ -463,7 +462,7 @@ Both tables are from one busy laptop, with the programs taking turns. Repeat the
 | Where | What | Start reading at |
 |---|---|---|
 | `crates/forklift-ir` | the core: storage, text, checks, declarations | [body.rs](crates/forklift-ir/src/body.rs), how a module is stored |
-| `crates/forklift-func`, `-arith`, `-cf`, `-ub` | the dialects | [cf.toml](crates/forklift-cf/src/cf.toml), then [lib.rs](crates/forklift-cf/src/lib.rs) |
+| `crates/forklift-func`, `-arith`, `-cf`, `-scf`, `-ub` | the dialects | [cf.toml](crates/forklift-cf/src/cf.toml), then [lib.rs](crates/forklift-cf/src/lib.rs) |
 | `crates/forklift-cli` | the command | [main.rs](crates/forklift-cli/src/main.rs) |
 | `crates/forklift-lit`, `-filecheck` | the test tools | [lit's lib.rs](crates/forklift-lit/src/lib.rs) |
 | `crates/forklift-declare` | makes the dialects' files from LLVM's. Only needed for a new release of LLVM | [main.rs](crates/forklift-declare/src/main.rs) |

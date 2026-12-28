@@ -248,6 +248,7 @@ dependencies = [
  "forklift-cf",
  "forklift-func",
  "forklift-ir",
+ "forklift-scf",
  "forklift-ub",
 ]
 
@@ -340,6 +341,14 @@ dependencies = [
  "pyo3",
  "rustc-hash",
  "smallvec",
+]
+
+[[package]]
+name = "forklift-scf"
+version = "0.1.0"
+dependencies = [
+ "forklift-arith",
+ "forklift-ir",
 ]
 
 [[package]]

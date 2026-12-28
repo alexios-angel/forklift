@@ -1,0 +1,159 @@
+# The `scf` dialect of MLIR 23.1.4. forklift-declare wrote this from its TableGen records, so don't
+# edit it: see crates/forklift-declare/import.sh.
+
+name = "scf"
+
+[type_constraint.AnyRankedTensor]
+summary = "ranked tensor of any non-token type values"
+is = "ranked_tensor & element(!token)"
+class = "ranked_tensor"
+
+[type_constraint.AnySignlessIntegerOrIndex]
+summary = "signless integer or index"
+is = "signless | index"
+
+[type_constraint.AnyType]
+summary = "any non-token type"
+is = "!token"
+
+[type_constraint.I1]
+summary = "1-bit signless integer"
+is = "signless(1)"
+class = "integer"
+type = "i1"
+
+[type_constraint.Index]
+summary = "index"
+is = "index"
+type = "index"
+
+[attr_constraint.DenseI64ArrayAttr]
+summary = "i64 dense array attribute"
+is = "i64s"
+
+[attr_constraint.DeviceMappingArrayAttr]
+summary = "Device Mapping array attribute"
+is = "array & each(interface(DeviceMappingAttrInterface) | interface(DeviceMaskingAttrInterface))"
+class = "array"
+type = "none"
+
+[attr_constraint.UnitAttr]
+summary = "unit attribute"
+is = "unit"
+type = "none"
+
+[op.condition]
+summary = "loop continuation condition"
+class = "ConditionOp"
+operands = { condition = "I1", args = "AnyType*" }
+traits = ["HasParent(scf.while)", "Pure", "Terminator"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+format = "`(` $condition `)` attr-dict ($args^ `:` type($args))?"
+
+[op.execute_region]
+summary = "operation that executes its region exactly once"
+class = "ExecuteRegionOp"
+attributes = { no_inline = "UnitAttr?" }
+results = { unnamed_0 = "AnyType*" }
+regions = { region = "any" }
+traits = ["RecursiveMemoryEffects"]
+interfaces = ["RegionBranchOpInterface", "PromotableRegionOpInterface"]
+by_hand = ["verify", "syntax", "canonicalize"]
+
+[op.for]
+summary = "for operation"
+class = "ForOp"
+operands = { lowerBound = "AnySignlessIntegerOrIndex", upperBound = "AnySignlessIntegerOrIndex", step = "AnySignlessIntegerOrIndex", initArgs = "AnyType*" }
+attributes = { unsignedCmp = "UnitAttr?" }
+results = { results = "AnyType*" }
+regions = { region = "1" }
+traits = ["AutomaticAllocationScope", "AllTypesMatch(lowerBound, upperBound, step)", "SingleBlockImplicitTerminator(scf.yield)", "RecursiveMemoryEffects"]
+interfaces = ["LoopLikeOpInterface", "ConditionallySpeculatable", "RegionBranchOpInterface", "PromotableRegionOpInterface"]
+by_hand = ["verify", "verify_regions", "syntax", "canonicalize"]
+
+[op.forall]
+summary = "evaluate a block multiple times in parallel"
+class = "ForallOp"
+operands = { dynamicLowerBound = "Index*", dynamicUpperBound = "Index*", dynamicStep = "Index*", outputs = "AnyRankedTensor*" }
+attributes = { staticLowerBound = "DenseI64ArrayAttr", staticUpperBound = "DenseI64ArrayAttr", staticStep = "DenseI64ArrayAttr", mapping = "DeviceMappingArrayAttr?" }
+results = { results = "AnyType*" }
+regions = { region = "1" }
+traits = ["AttrSizedOperandSegments", "AutomaticAllocationScope", "RecursiveMemoryEffects", "SingleBlockImplicitTerminator(scf.forall.in_parallel)"]
+interfaces = ["LoopLikeOpInterface", "RegionBranchOpInterface", "PromotableRegionOpInterface", "DestinationStyleOpInterface"]
+by_hand = ["verify", "syntax", "canonicalize"]
+
+[op."forall.in_parallel"]
+summary = "terminates a `forall` block"
+class = "InParallelOp"
+regions = { region = "1" }
+traits = ["Pure", "Terminator", "ReturnLike", "HasParent(scf.forall)", "NoTerminator", "SingleBlock", "GraphRegion"]
+interfaces = ["InParallelOpInterface", "RegionBranchTerminatorOpInterface", "RegionKindInterface"]
+by_hand = ["verify", "syntax"]
+
+[op.if]
+summary = "if-then-else operation"
+class = "IfOp"
+operands = { condition = "I1" }
+results = { results = "AnyType*" }
+regions = { thenRegion = "1", elseRegion = "at most 1" }
+traits = ["InferTypeOpInterface", "SingleBlockImplicitTerminator(scf.yield)", "RecursiveMemoryEffects", "RecursivelySpeculatable", "NoRegionArguments"]
+interfaces = ["RegionBranchOpInterface", "PromotableRegionOpInterface", "InferTypeOpInterface", "ConditionallySpeculatable"]
+by_hand = ["verify", "syntax", "fold", "canonicalize"]
+
+[op.index_switch]
+summary = "switch-case operation on an index argument"
+class = "IndexSwitchOp"
+operands = { arg = "Index" }
+attributes = { cases = "DenseI64ArrayAttr" }
+results = { results = "AnyType*" }
+regions = { defaultRegion = "1", caseRegions = "1*" }
+traits = ["RecursiveMemoryEffects", "SingleBlockImplicitTerminator(scf.yield)"]
+interfaces = ["PromotableRegionOpInterface", "RegionBranchOpInterface"]
+by_hand = ["verify", "canonicalize"]
+format = '$arg attr-dict (`->` type($results)^)? custom<SwitchCases>($cases, $caseRegions) `\n` `` `default` $defaultRegion'
+
+[op.parallel]
+summary = "parallel for operation"
+class = "ParallelOp"
+operands = { lowerBound = "Index*", upperBound = "Index*", step = "Index*", initVals = "AnyType*" }
+results = { results = "AnyType*" }
+regions = { region = "1" }
+traits = ["AutomaticAllocationScope", "AttrSizedOperandSegments", "RecursiveMemoryEffects", "SingleBlockImplicitTerminator(scf.reduce)"]
+interfaces = ["LoopLikeOpInterface", "RegionBranchOpInterface", "PromotableRegionOpInterface"]
+by_hand = ["verify", "syntax", "canonicalize"]
+
+[op.reduce]
+summary = "reduce operation for scf.parallel"
+class = "ReduceOp"
+operands = { operands = "AnyType*" }
+regions = { reductions = "1*" }
+traits = ["Terminator", "HasParent(scf.parallel)", "RecursiveMemoryEffects"]
+interfaces = ["PromotableRegionOpInterface", "RegionBranchTerminatorOpInterface"]
+by_hand = ["verify_regions"]
+format = "(`(` $operands^ `:` type($operands) `)`)? $reductions attr-dict"
+
+[op."reduce.return"]
+summary = "terminator for reduce operation"
+class = "ReduceReturnOp"
+operands = { result = "AnyType" }
+traits = ["HasParent(scf.reduce)", "Pure", "Terminator"]
+by_hand = ["verify"]
+format = "$result attr-dict `:` type($result)"
+
+[op.while]
+summary = "a generic 'while' loop"
+class = "WhileOp"
+operands = { inits = "AnyType*" }
+results = { results = "AnyType*" }
+regions = { before = "1", after = "1" }
+traits = ["RecursiveMemoryEffects", "SingleBlock"]
+interfaces = ["RegionBranchOpInterface", "LoopLikeOpInterface", "PromotableRegionOpInterface"]
+by_hand = ["verify", "syntax", "canonicalize"]
+
+[op.yield]
+summary = "loop yield and termination operation"
+class = "YieldOp"
+operands = { results = "AnyType*" }
+traits = ["Pure", "ReturnLike", "Terminator", "HasParent(scf.execute_region, scf.for, scf.if, scf.index_switch, scf.while)"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+format = "attr-dict ($results^ `:` type($results))?"
