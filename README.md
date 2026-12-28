@@ -487,6 +487,8 @@ Both tables are from one laptop, with the programs taking turns. Repeat them wit
 |---|---|---|
 | `crates/forklift-ir` | the core: storage, text, checks, declarations | [body.rs](crates/forklift-ir/src/body.rs), how a module is stored |
 | `crates/forklift-func`, `-arith`, `-cf`, `-scf`, `-ub` | the dialects | [cf.toml](crates/forklift-cf/src/cf.toml), then [lib.rs](crates/forklift-cf/src/lib.rs) |
+| `crates/forklift-rewrite` | applies patterns until nothing changes, and removes repetitions | [greedy.rs](crates/forklift-rewrite/src/greedy.rs) |
+| `crates/forklift-passes` | runs passes over a module | [pass.rs](crates/forklift-passes/src/pass.rs), then [cse.rs](crates/forklift-passes/src/cse.rs) |
 | `crates/forklift-cli` | the command | [main.rs](crates/forklift-cli/src/main.rs) |
 | `crates/forklift-lit`, `-filecheck` | the test tools | [lit's lib.rs](crates/forklift-lit/src/lib.rs) |
 | `crates/forklift-test` | MLIR's `test` dialect, which its own test files use. Only a command built with `--features mlir-test` has it | [test.toml](crates/forklift-test/src/test.toml) |

@@ -1,0 +1,21 @@
+[package]
+name = "forklift-passes"
+description = "Runs passes over a module, and the passes that work for any dialect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+forklift-ir.workspace = true
+forklift-rewrite.workspace = true
+rustc-hash.workspace = true
+smallvec.workspace = true
+
+[dev-dependencies]
+forklift-arith.workspace = true
+forklift-func.workspace = true
+
+[lints]
+workspace = true
