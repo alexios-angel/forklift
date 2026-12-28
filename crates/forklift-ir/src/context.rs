@@ -266,6 +266,12 @@ impl Context {
         let dialect = self.stores.dialects.get(dialect);
         (dialect, &dialect.types[place as usize])
     }
+    /// The name that values of a type get when they have none, if the type's declaration gives one.
+    #[must_use]
+    pub fn value_name(&self, ty: Type) -> Option<&str> {
+        let TypeData::Dialect { definition, .. } = self.type_data(ty) else { return None };
+        self.type_def(*definition).1.value_name.as_deref()
+    }
     /// The dialect and the declaration of one of its attributes.
     #[must_use]
     pub fn attr_def(&self, definition: u32) -> (&Dialect, &ParamDef) {

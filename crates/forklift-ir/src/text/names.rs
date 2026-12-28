@@ -10,7 +10,7 @@ use super::print::PrintOptions;
 use super::sanitized;
 use crate::body::{BlockId, Body, OpId, OpRef, RegionId, Source, ValueId};
 use crate::context::Context;
-use crate::data::{Attr, Location, TypeData};
+use crate::data::{Attr, Location};
 use crate::dialect::Trait;
 use crate::ids::Id as _;
 
@@ -322,11 +322,7 @@ impl Namer<'_> {
         given
     }
     fn name_by_type(&self, body: &Body, value: ValueId) -> Option<(ValueId, String)> {
-        let TypeData::Dialect { definition, .. } = self.cx.type_data(body.type_of(value)) else {
-            return None;
-        };
-        let name = self.cx.type_def(*definition).1.value_name.as_ref()?;
-        Some((value, name.clone()))
+        Some((value, self.cx.value_name(body.type_of(value))?.to_owned()))
     }
     fn name_in_loc(&self, loc: Attr) -> Option<String> {
         if self.options.names_from_locations { find_name(self.cx, loc) } else { None }
