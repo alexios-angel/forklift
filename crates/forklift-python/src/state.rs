@@ -116,10 +116,24 @@ pub fn declare_params(
     let number =
         if is_type { own.type_number(&dialect, &name) } else { own.attr_number(&dialect, &name) };
     let number = number.expect("it was just declared");
-    KNOWN.borrow_mut(class.py()).classes(is_type).insert(number, class.clone().unbind());
+    set_attr_class(number, is_type, class);
     number
 }
-/// The class for a type or attribute that was declared in Python.
+pub fn set_attr_class(definition: u32, is_type: bool, class: &Bound<'_, PyType>) {
+    let class = class.clone();
+    let old = KNOWN.borrow_mut(class.py()).classes(is_type).insert(definition, class.unbind());
+    drop(old);
+}
+/// Whether Rust declares a type or attribute. Those that Python declares aren't known by name here.
+pub fn is_of_rust(definition: u32, is_type: bool) -> bool {
+    let (dialect, def) = cx().params_def(definition, is_type);
+    params_number(&dialect.name, &def.name, is_type) == Some(definition)
+}
+/// The number of what Rust declares with this name.
+pub fn params_number(dialect: &str, name: &str, is_type: bool) -> Option<u32> {
+    if is_type { cx().type_number(dialect, name) } else { cx().attr_number(dialect, name) }
+}
+/// The class for a type or attribute, if there is one.
 pub fn attr_class(py: Python<'_>, definition: u32, is_type: bool) -> Option<Py<PyType>> {
     KNOWN.borrow_mut(py).classes(is_type).get(&definition).map(|class| class.clone_ref(py))
 }

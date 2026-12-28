@@ -4,9 +4,9 @@ from collections.abc import Callable
 from functools import partial
 from importlib import import_module
 
-from forklift.ir import Dialect, Operation
+from forklift.ir import Attribute, Dialect, Operation, TypeAttribute
 
-__all__ = ["class_of_operation", "get_all_dialects"]
+__all__ = ["class_of_attribute", "class_of_operation", "get_all_dialects"]
 
 _NAMES = ("builtin", "test")
 
@@ -27,3 +27,15 @@ def class_of_operation(name: str) -> type[Operation]:
     cls = next(cls for cls in _load(dialect).operations if cls.name == name)
     cls._kind()
     return cls
+
+
+def class_of_attribute(name: str, is_type: bool) -> type[Attribute] | None:
+    """Give the class for a type or attribute that Rust declares, if there is one."""
+    dialect, _ = Dialect.split_name(name)
+    if dialect not in _NAMES:
+        return None
+    for cls in _load(dialect).attributes:
+        if cls.name == name and issubclass(cls, TypeAttribute) == is_type:
+            cls._declaration()
+            return cls
+    return None

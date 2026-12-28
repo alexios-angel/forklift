@@ -292,6 +292,11 @@ impl Context {
         let dialect = self.stores.dialects.get(dialect);
         (dialect, &dialect.attrs[place as usize])
     }
+    /// The dialect and the declaration of one of its types or attributes.
+    #[must_use]
+    pub fn params_def(&self, definition: u32, is_type: bool) -> (&Dialect, &ParamDef) {
+        if is_type { self.type_def(definition) } else { self.attr_def(definition) }
+    }
     /// The number of a declared type, for [`TypeData::Dialect`].
     #[must_use]
     pub fn type_number(&self, dialect: &str, name: &str) -> Option<u32> {

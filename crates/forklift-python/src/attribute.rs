@@ -27,8 +27,10 @@ static BUILTIN: FromPython = FromPython::new("forklift.dialects", "builtin");
 static AFFINE: FromPython = FromPython::new("forklift.ir", "affine");
 /// Writes a type or attribute whose class isn't one of builtin's.
 static WRITE: FromPython = FromPython::new("forklift.printer", "attribute_text");
-/// Makes the object for the parameters of a class that was declared in Python.
+/// Makes the object for the parameters of a class.
 static READ: FromPython = FromPython::new("forklift.parser", "read_parameters");
+/// Finds the class for what Rust declares.
+static LOAD: FromPython = FromPython::new("forklift.dialects", "class_of_attribute");
 
 /// What all attributes and types have in common: Rust's number for them.
 #[pyclass(frozen, subclass, module = "forklift._native", name = "Attribute")]
@@ -96,21 +98,45 @@ fn builtin_from(class: &str, given: &Bound<'_, PyAny>) -> PyResult<Option<Attr>>
     }
 }
 
-/// The attribute for an object of any other class. If the class was declared in Python, there is a
-/// number for it, and the text is what follows the name.
+/// The attribute for an object of any other class. With a number of a declaration the text is what
+/// follows the name, and otherwise it is all.
 fn declared_from(given: &Bound<'_, PyAny>) -> PyResult<Attr> {
     let (number, is_type, text): (Option<u32>, bool, String) =
         WRITE.get(given.py())?.call1((given,))?.extract()?;
-    let Some(definition) = number else {
+    let read = |text: &str| {
         let error = |problem: Box<Diagnostic>| PyValueError::new_err(problem.render(cx()));
-        return parse_attr(cx(), &text).map_err(error);
+        parse_attr(cx(), text).map_err(error)
     };
+    let Some(definition) = number else { return read(&text) };
+    if state::is_of_rust(definition, is_type) {
+        return read(&(full_name(definition, is_type) + &text));
+    }
     let params = [Some(cx().string(&text))].into();
     Ok(if is_type {
         cx().type_attr(cx().ty(TypeData::Dialect { definition, params }))
     } else {
         cx().attr(AttrData::Dialect { definition, params })
     })
+}
+
+/// The name of a declared type or attribute, as it is written.
+fn full_name(definition: u32, is_type: bool) -> String {
+    let (dialect, def) = cx().params_def(definition, is_type);
+    format!("{}{}.{}", if is_type { '!' } else { '#' }, dialect.name, def.name)
+}
+
+/// The number of the type or attribute that Rust declares with this name, if there is one. From now
+/// on its objects are of the class.
+#[pyfunction]
+pub fn rust_attribute(
+    class: &Bound<'_, PyType>,
+    dialect: &str,
+    name: &str,
+    is_type: bool,
+) -> Option<u32> {
+    let number = state::params_number(dialect, name, is_type)?;
+    state::set_attr_class(number, is_type, class);
+    Some(number)
 }
 
 /// Declares a type or attribute whose parameters Python reads and writes, and gives its number. Rust
@@ -384,7 +410,7 @@ pub fn show_attr(py: Python<'_>, attr: Attr) -> PyResult<Py<PyAny>> {
     }
     let made = match attr_object(py, attr)? {
         Some(made) => made,
-        None => object_of_text(py, &cx().show_attr(attr))?,
+        None => other_object(py, attr)?,
     };
     Ok(keep(py, attr, made))
 }
@@ -396,14 +422,37 @@ pub fn show_type(py: Python<'_>, ty: Type) -> PyResult<Py<PyAny>> {
     }
     let made = match type_object(py, ty)? {
         Some(made) => made,
-        None => object_of_text(py, &cx().show_type(ty))?,
+        None => other_object(py, cx().type_attr(ty))?,
     };
     Ok(keep(py, cx().type_attr(ty), made))
 }
 
-/// The object for what Rust only has the text of.
-fn object_of_text<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyAny>> {
+/// The object for anything else. If Rust declares it, there can be a class, which reads what Rust
+/// writes. For what Python declares there was an object from the start.
+fn other_object(py: Python<'_>, attr: Attr) -> PyResult<Bound<'_, PyAny>> {
+    let text = cx().show_attr(attr);
+    if let Some((definition, is_type)) = definition(attr) {
+        let name = full_name(definition, is_type);
+        let class = match state::attr_class(py, definition, is_type) {
+            Some(class) => class.into_bound(py).into_any(),
+            None => LOAD.get(py)?.call1((&name[1..], is_type))?,
+        };
+        if !class.is_none() {
+            let params = text.strip_prefix(&name).unwrap_or_default();
+            return READ.get(py)?.call1((class, py.None(), Names::of(cx()), params));
+        }
+    }
     BUILTIN.get(py)?.getattr("UnregisteredAttr")?.call_method1("from_text", (text,))
+}
+
+/// The number of the declaration of a type or attribute, and whether it is a type.
+fn definition(attr: Attr) -> Option<(u32, bool)> {
+    if let Some(ty) = cx().as_type(attr) {
+        let TypeData::Dialect { definition, .. } = cx().type_data(ty) else { return None };
+        return Some((*definition, true));
+    }
+    let AttrData::Dialect { definition, .. } = cx().attr_data(attr) else { return None };
+    Some((*definition, false))
 }
 
 /// Gives a new object the number of what it was made for, so that nothing is lost on the way back.
@@ -463,7 +512,6 @@ fn type_object(py: Python<'_>, ty: Type) -> PyResult<Option<Bound<'_, PyAny>>> {
         | TypeData::UnrankedTensor { .. }
         | TypeData::MemRef { .. }
         | TypeData::UnrankedMemRef { .. } => return shaped_object(py, ty).map(Some),
-        // Those declared in Python got their objects when they were read.
         TypeData::Dialect { .. } | TypeData::Token | TypeData::Opaque { .. } => return Ok(None),
     }))
 }

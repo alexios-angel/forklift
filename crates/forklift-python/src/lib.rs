@@ -49,7 +49,7 @@ mod _native {
     #[pymodule_export]
     use super::ErasedError;
     #[pymodule_export]
-    use super::attribute::{Attribute, declare_attribute};
+    use super::attribute::{Attribute, declare_attribute, rust_attribute};
     #[pymodule_export]
     use super::block::Block;
     #[pymodule_export]

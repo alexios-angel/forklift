@@ -152,12 +152,15 @@ class Attribute(_native.Attribute, ABC):
 
     @classmethod
     def _declaration(cls) -> int | None:
-        """Give Rust's number for the class. Without one, Rust has more than the text of these."""
+        """Give Rust's number for the class. MLIR's own attributes have none."""
         number = cls.__dict__.get("_declaration_number")
         if number is None:
             dialect, name = Dialect.split_name(cls.name)
             is_type = issubclass(cls, TypeAttribute)
-            number = _native.declare_attribute(cls, dialect, name, is_type)
+            if cls.__module__.startswith("forklift.dialects."):
+                number = _native.rust_attribute(cls, dialect, name, is_type)
+            if number is None:
+                number = _native.declare_attribute(cls, dialect, name, is_type)
             type.__setattr__(cls, "_declaration_number", number)
         return number
 

@@ -138,11 +138,6 @@ class IRDLOperation(ir.Operation):
 
     @classmethod
     def _declare(cls) -> int:
-        # The package's own dialects are declared in Rust, which then checks all that Python would.
-        if cls.__module__.startswith("forklift.dialects."):
-            kind = _native.rust_kind(cls, cls.name, False)
-            if kind is not None:
-                return kind
         op_def = cls.get_irdl_definition()
         defaults = [
             (name, attr_def.default_value)
@@ -2125,6 +2120,12 @@ def irdl_op_definition(cls: type[IRDLOperationInvT]) -> type[IRDLOperationInvT]:
     )
 
     op_def = OpDef.from_pyrdl(cls)
+    if cls.__module__.startswith("forklift.dialects."):
+        kind = _native.rust_kind(cls, cls.name, False)
+        if kind is not None:
+            # Rust declares it, and then reads, writes and checks its operations.
+            cls._kind_number = kind
+            op_def.assembly_format = None
     new_attrs = get_accessors_from_op_def(op_def, getattr(cls, "verify_", None))
 
     for k, v in new_attrs.items():
