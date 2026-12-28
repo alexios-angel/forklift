@@ -5,6 +5,7 @@
 use crate::body::{BlockId, Body, OpId, OpRef, RegionId, Source, ValueId};
 use crate::context::Context;
 use crate::data::{Attr, Str, Type};
+use crate::declare::check::check_traits;
 use crate::dialect::{AttrPlace, Trait};
 use crate::dominance::Dominance;
 use crate::interfaces;
@@ -115,9 +116,12 @@ impl<'a> Verifier<'a> {
             check_named(cx, here, AttrPlace::Operation, attr)?;
         }
         let Some(def) = here.def(cx) else { return Ok(()) };
-        if let Some(shape) = &def.shape {
-            shape.check(cx, here, &around)?;
-            shape.check_rest(cx, here)?;
+        match &def.shape {
+            Some(shape) => {
+                shape.check(cx, here, &around)?;
+                shape.check_rest(cx, here)?;
+            }
+            None => check_traits(cx, here, &def.traits)?,
         }
         symbol::check_symbol(cx, here, around.next())?;
         interfaces::check(cx, here)?;

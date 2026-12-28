@@ -6,7 +6,7 @@ use forklift_ir::Context;
 use forklift_ir::body::OpRef;
 use forklift_ir::data::{Attr, Str, Type};
 use forklift_ir::declare::load;
-use forklift_ir::dialect::{AttrPlace, Dialect};
+use forklift_ir::dialect::{AttrPlace, Dialect, OpDef, Trait};
 use forklift_ir::interfaces::Next::{After, Region};
 use forklift_ir::interfaces::{RegionBranch, RegionEnd};
 use forklift_ir::location::{Checked, Diagnostic, Severity};
@@ -165,6 +165,8 @@ fn dialect() -> Dialect {
         cx.remark(*Diagnostic::new(Severity::Remark, op.loc(), "seen"));
         Ok(())
     }));
+    let traits = vec![Trait::Terminator, Trait::NoRegionArguments];
+    dialect.ops.push(OpDef { name: "own.stop".to_owned(), traits, ..OpDef::default() });
     dialect.op_mut("widen").interfaces.region_branch = Some(WIDEN);
     dialect.op_mut("end").interfaces.region_end = Some(RegionEnd::all());
     dialect
@@ -219,6 +221,15 @@ fn own_checks_are_asked() {
         (
             "\"any.op\"() {a = #own.ref<@b>} : () -> ()",
             "t:1:1: error: 'any.op' op names @b, which isn't here",
+        ),
+        // One that says nothing but its traits.
+        (
+            "\"own.stop\"() : () -> ()\n\"any.op\"() : () -> ()",
+            "t:1:1: error: 'own.stop' op must be the last operation in the parent block",
+        ),
+        (
+            "\"own.stop\"() ({\n^a(%0: i32):\n}) : () -> ()",
+            "t:1:1: error: 'own.stop' op region should have no arguments",
         ),
     ];
     for (text, error) in cases {

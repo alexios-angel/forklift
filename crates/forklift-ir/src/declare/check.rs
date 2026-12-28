@@ -156,14 +156,8 @@ impl Shape {
         around: &(impl Iterator<Item = OpRef<'a>> + Clone),
     ) -> Checked {
         let message = match rule {
-            Rule::Trait(Trait::OperandSegments) => {
-                segments(cx, op, "operandSegmentSizes", "operand", op.operands().len())
-            }
-            Rule::Trait(Trait::ResultSegments) => {
-                segments(cx, op, "resultSegmentSizes", "result", op.results().len())
-            }
-            Rule::Trait(Trait::NoRegionArguments) => region_arguments(op),
-            Rule::Trait(Trait::SingleBlock) | Rule::ImplicitEnd(_) => single_blocks(op, self),
+            Rule::Trait(what) => structural(cx, op, *what),
+            Rule::ImplicitEnd(_) => single_blocks(cx, op),
             Rule::Parent(names) => inside(cx, around.clone().take(1), "parent", names),
             Rule::Ancestor(names) => inside(cx, around.clone(), "ancestor", names),
             _ => None,
@@ -480,14 +474,14 @@ fn region_arguments(op: OpRef<'_>) -> Option<String> {
     })
 }
 
-fn single_blocks(op: OpRef<'_>, shape: &Shape) -> Option<String> {
+fn single_blocks(cx: &Context, op: OpRef<'_>) -> Option<String> {
     let body = op.body;
     for (number, &region) in op.regions().iter().enumerate() {
         let Some(entry) = body.entry(region) else { continue };
         if body.single_block(region).is_none() {
             return Some(format!("expects region #{number} to have 0 or 1 blocks"));
         }
-        let ends = !shape.has(Trait::NoTerminator);
+        let ends = op.def(cx).is_none_or(|def| !def.has(Trait::NoTerminator));
         if ends && body.first_op(entry).is_none() {
             return Some("expects a non-empty block".to_owned());
         }
@@ -560,6 +554,28 @@ fn condition_fits(cx: &Context, op: OpRef<'_>) -> bool {
     };
     let both_shaped = [condition, result].iter().all(|&ty| cx.element_type(ty).is_some());
     condition == Type::I1 || both_shaped && cx.shape(condition) == cx.shape(result)
+}
+
+/// Checks the traits of an operation that declares nothing else.
+pub(crate) fn check_traits(cx: &Context, op: OpRef<'_>, traits: &[Trait]) -> Checked {
+    let wrong_shape = traits.iter().find_map(|&what| structural(cx, op, what));
+    let wrong = wrong_shape.or_else(|| traits.iter().find_map(|&what| native(cx, op, what)));
+    wrong.map_or(Ok(()), |message| Err(op.op_error(cx, &message)))
+}
+
+/// What is wrong by a trait that is about the structure.
+fn structural(cx: &Context, op: OpRef<'_>, what: Trait) -> Option<String> {
+    match what {
+        Trait::OperandSegments => {
+            segments(cx, op, "operandSegmentSizes", "operand", op.operands().len())
+        }
+        Trait::ResultSegments => {
+            segments(cx, op, "resultSegmentSizes", "result", op.results().len())
+        }
+        Trait::NoRegionArguments => region_arguments(op),
+        Trait::SingleBlock => single_blocks(cx, op),
+        _ => None,
+    }
 }
 
 /// What is wrong by a trait that isn't about the structure.
