@@ -10,9 +10,12 @@ license = "Apache-2.0 WITH LLVM-exception"
 publish = false
 
 [workspace.dependencies]
+forklift-cf = { path = "crates/forklift-cf" }
 forklift-filecheck = { path = "crates/forklift-filecheck" }
+forklift-func = { path = "crates/forklift-func" }
 forklift-ir = { path = "crates/forklift-ir" }
 forklift-lit = { path = "crates/forklift-lit" }
+forklift-ub = { path = "crates/forklift-ub" }
 hashbrown = { version = "0.17", default-features = false, features = ["inline-more"] }
 memchr = "2"
 num-bigint = "0.4"

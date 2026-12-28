@@ -1,0 +1,86 @@
+# The `func` dialect of MLIR 23.1.4. forklift-declare wrote this from its TableGen records, so don't
+# edit it: see crates/forklift-declare/import.sh.
+
+name = "func"
+
+[type_constraint.AnyType]
+summary = "any non-token type"
+is = "!token"
+
+[type_constraint.FunctionType]
+summary = "function type"
+is = "function"
+
+[attr_constraint.DictArrayAttr]
+summary = "Array of dictionary attributes"
+is = "array & each(dict)"
+class = "array"
+type = "none"
+
+[attr_constraint.FlatSymbolRefAttr]
+summary = "flat symbol reference attribute"
+is = "flat_symbol"
+type = "none"
+
+[attr_constraint.StrAttr]
+summary = "string attribute"
+is = "string"
+type = "none"
+
+[attr_constraint.SymbolNameAttr]
+summary = "string attribute"
+is = "string"
+type = "none"
+
+[attr_constraint.UnitAttr]
+summary = "unit attribute"
+is = "unit"
+type = "none"
+
+[attr_constraint.type_attribute_of_function_type]
+summary = "type attribute of function type"
+is = "type_attr & value(function)"
+class = "type_attr"
+type = "none"
+
+[op.call]
+summary = "call operation"
+operands = { operands = "AnyType*" }
+attributes = { callee = "FlatSymbolRefAttr", arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?", no_inline = "UnitAttr?" }
+results = { unnamed_0 = "AnyType*" }
+interfaces = ["CallOpInterface", "SymbolUserOpInterface"]
+format = "$callee `(` $operands `)` attr-dict `:` functional-type($operands, results)"
+
+[op.call_indirect]
+summary = "indirect call operation"
+operands = { callee = "FunctionType", callee_operands = "AnyType*" }
+attributes = { arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?" }
+results = { results = "AnyType*" }
+traits = ["TypesMatchWith(callee, callee_operands, inputs): callee input types match argument types", "TypesMatchWith(callee, results, results): callee result types match result types"]
+interfaces = ["CallOpInterface"]
+by_hand = ["canonicalize"]
+format = "$callee `(` $callee_operands `)` attr-dict `:` type($callee)"
+
+[op.constant]
+summary = "constant"
+attributes = { value = "FlatSymbolRefAttr" }
+results = { unnamed_0 = "AnyType" }
+traits = ["ConstantLike", "Pure"]
+interfaces = ["SymbolUserOpInterface", "OpAsmOpInterface"]
+by_hand = ["fold"]
+format = "attr-dict $value `:` type(results)"
+
+[op.func]
+summary = "An operation with a name containing a single `SSACFG` region"
+attributes = { sym_name = "SymbolNameAttr", function_type = "type_attribute_of_function_type", sym_visibility = "StrAttr?", arg_attrs = "DictArrayAttr?", res_attrs = "DictArrayAttr?", no_inline = "UnitAttr?" }
+regions = { body = "any" }
+traits = ["AffineScope", "AutomaticAllocationScope", "IsolatedFromAbove"]
+interfaces = ["FunctionOpInterface", "OpAsmOpInterface"]
+by_hand = ["verify_regions", "syntax"]
+
+[op.return]
+summary = "Function return operation"
+operands = { operands = "AnyType*" }
+traits = ["Pure", "HasParent(func.func)", "ReturnLike", "Terminator"]
+interfaces = ["RegionBranchTerminatorOpInterface"]
+format = "attr-dict ($operands^ `:` type($operands))?"

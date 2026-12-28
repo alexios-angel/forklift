@@ -1,0 +1,30 @@
+# The `ub` dialect of MLIR 23.1.4. forklift-declare wrote this from its TableGen records, so don't
+# edit it: see crates/forklift-declare/import.sh.
+
+name = "ub"
+
+[type_constraint.AnyType]
+summary = "any non-token type"
+is = "!token"
+
+[attr_constraint.PoisonAttrInterface]
+summary = "PoisonAttrInterface instance"
+is = "interface(PoisonAttrInterface)"
+class = "interface(PoisonAttrInterface)"
+
+[attr.poison]
+summary = "poison"
+interfaces = ["PoisonAttrInterface"]
+
+[op.poison]
+summary = "Poisoned constant operation."
+attributes = { value = "PoisonAttrInterface = #ub.poison" }
+results = { result = "AnyType" }
+traits = ["ConstantLike", "Pure"]
+by_hand = ["fold"]
+format = "attr-dict (`<` $value^ `>`)? `:` type($result)"
+
+[op.unreachable]
+summary = "Unreachable operation."
+traits = ["Terminator"]
+format = "attr-dict"

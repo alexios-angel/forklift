@@ -8,12 +8,14 @@ from LLVM, or from another project, names the file and release it came from in i
 
 Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm-project):
 
+  crates/forklift-cf/src/lib.rs           mlir/lib/Dialect/ControlFlow/IR/ControlFlowOps.cpp
   crates/forklift-cli/src/expected.rs     mlir/lib/IR/Diagnostics.cpp
   crates/forklift-cli/src/opt.rs          mlir/lib/Support/ToolUtilities.cpp
   crates/forklift-cli/src/filecheck.rs    llvm/utils/FileCheck/FileCheck.cpp
   crates/forklift-cli/src/split_file.rs   llvm/utils/split-file/split-file.cpp
   crates/forklift-filecheck/src/dump.rs   llvm/utils/FileCheck/FileCheck.cpp
   crates/forklift-filecheck/src/*.rs      llvm/lib/FileCheck/FileCheck.cpp
+  crates/forklift-func/src/lib.rs         mlir/lib/Dialect/Func/IR/FuncOps.cpp
   crates/forklift-ir/src/affine.rs        mlir/lib/IR/AffineExpr.cpp
   crates/forklift-ir/src/declare/check.rs   mlir/tools/mlir-tblgen/OpDefinitionsGen.cpp
   crates/forklift-ir/src/declare/format.rs  mlir/tools/mlir-tblgen/FormatGen.cpp, OpFormatGen.cpp

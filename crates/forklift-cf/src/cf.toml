@@ -1,0 +1,68 @@
+# The `cf` dialect of MLIR 23.1.4. forklift-declare wrote this from its TableGen records, so don't
+# edit it: see crates/forklift-declare/import.sh.
+
+name = "cf"
+
+[type_constraint.AnyInteger]
+summary = "integer"
+is = "integer"
+
+[type_constraint.AnyType]
+summary = "any non-token type"
+is = "!token"
+
+[type_constraint.I1]
+summary = "1-bit signless integer"
+is = "signless(1)"
+class = "integer"
+type = "i1"
+
+[attr_constraint.AnyIntElementsAttr]
+summary = "integer elements attribute"
+is = "int_elements"
+
+[attr_constraint.DenseI32ArrayAttr]
+summary = "i32 dense array attribute"
+is = "i32s"
+
+[attr_constraint.StrAttr]
+summary = "string attribute"
+is = "string"
+type = "none"
+
+[op.assert]
+summary = "Assert operation with message attribute"
+operands = { arg = "I1" }
+attributes = { msg = "StrAttr" }
+interfaces = ["MemoryEffectOpInterface"]
+by_hand = ["canonicalize"]
+format = "$arg `,` $msg attr-dict"
+
+[op.br]
+summary = "Branch operation"
+operands = { destOperands = "AnyType*" }
+successors = { dest = "any" }
+traits = ["Pure", "Terminator"]
+interfaces = ["BranchOpInterface"]
+by_hand = ["canonicalize"]
+format = "$dest (`(` $destOperands^ `:` type($destOperands) `)`)? attr-dict"
+
+[op.cond_br]
+summary = "Conditional branch operation"
+operands = { condition = "I1", trueDestOperands = "AnyType*", falseDestOperands = "AnyType*" }
+attributes = { branch_weights = "DenseI32ArrayAttr?" }
+successors = { trueDest = "any", falseDest = "any" }
+traits = ["AttrSizedOperandSegments", "Pure", "Terminator"]
+interfaces = ["BranchOpInterface", "WeightedBranchOpInterface"]
+by_hand = ["canonicalize"]
+format = "$condition (`weights` `(` $branch_weights^ `)` )? `,` $trueDest (`(` $trueDestOperands^ `:` type($trueDestOperands) `)`)? `,` $falseDest (`(` $falseDestOperands^ `:` type($falseDestOperands) `)`)? attr-dict"
+
+[op.switch]
+summary = "Switch operation"
+operands = { flag = "AnyInteger", defaultOperands = "AnyType*", caseOperands = "AnyType**(case_operand_segments)" }
+attributes = { case_values = "AnyIntElementsAttr?", case_operand_segments = "DenseI32ArrayAttr" }
+successors = { defaultDestination = "any", caseDestinations = "any*" }
+traits = ["AttrSizedOperandSegments", "Pure", "Terminator"]
+interfaces = ["BranchOpInterface"]
+by_hand = ["verify", "canonicalize"]
+format = '$flag `:` type($flag) `,` `[` `\n` custom<SwitchOpCases>(ref(type($flag)),$defaultDestination, $defaultOperands, type($defaultOperands), $case_values, $caseDestinations, $caseOperands, type($caseOperands)) `]` attr-dict'
