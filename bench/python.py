@@ -43,9 +43,12 @@ def read(package: str, source: str) -> Any:  # noqa: ANN401
     return load(package, "parser").Parser(context, source).parse_module()
 
 
-def steps(package: str, module: Any) -> dict[str, Callable[[], object]]:  # noqa: ANN401
-    """What the program does with a module."""
+def steps(package: str, module: Any, ops: int) -> dict[str, Callable[[], object]]:  # noqa: ANN401
+    """What the program does with a module, and with operations that it makes itself."""
     builtin, test = load(package, "dialects.builtin"), load(package, "dialects.test")
+    arith = load(package, "dialects.arith")
+    value = test.TestOp(result_types=[builtin.i32]).results[0]
+    add = arith.AddiOp(value, value)
 
     def show() -> None:
         load(package, "printer").Printer(stream=io.StringIO()).print_op(module)
@@ -63,6 +66,8 @@ def steps(package: str, module: Any) -> dict[str, Callable[[], object]]:  # noqa
         "walk, and look at each operand": look,
         "check": module.verify,
         "walk": lambda: sum(isinstance(op, test.TestOp) for op in module.walk()),
+        "make an operation": lambda: [arith.AddiOp(value, value) for _ in range(ops)],
+        "ask for an operand by its name": lambda: [add.lhs for _ in range(ops)],
     }
 
 
@@ -79,7 +84,7 @@ def measure(package: str, ops: int) -> dict[str, float]:
     source, modules, before = text(ops), [], memory()
     found = {"read": seconds(lambda: modules.append(read(package, source)), runs=1)}
     used = memory() - before
-    for name, work in steps(package, modules[0]).items():
+    for name, work in steps(package, modules[0], ops).items():
         found[name] = seconds(work, runs=3)
     return {name: time / ops * 1e9 for name, time in found.items()} | {"memory": used / ops}
 
