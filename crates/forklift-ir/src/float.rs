@@ -265,6 +265,10 @@ impl Float {
     /// The nearest number to an `f64`.
     #[must_use]
     pub fn from_f64(kind: FloatKind, value: f64) -> Self {
+        if kind == FloatKind::F64 {
+            // Converting would change the bits of a signalling NaN.
+            return Self { kind, bits: value.to_bits().into() };
+        }
         let bits = dispatch!(kind, T => convert::<Double, T>(Double::from_bits(value.to_bits().into()), Round::NearestTiesToEven).0.to_bits(),
             small => small.encode(value).into());
         Self { kind, bits }
@@ -272,6 +276,9 @@ impl Float {
     /// The nearest `f64`.
     #[must_use]
     pub fn to_f64(self) -> f64 {
+        if self.kind == FloatKind::F64 {
+            return f64::from_bits(self.bits as u64);
+        }
         let of = |double: Double| f64::from_bits(double.to_bits() as u64);
         let small_bits = self.bits as u64;
         dispatch!(self.kind, T => of(convert::<T, Double>(T::from_bits(self.bits), Round::NearestTiesToEven).0),
@@ -529,6 +536,10 @@ mod tests {
         assert_eq!(to(FloatKind::F8E5M2), (quiet, false));
         // This format has nothing of the kind.
         assert!(to(FloatKind::F4E2M1FN).1);
+        let signalling = f64::from_bits(0x7FF0_0000_0000_0001);
+        let kept = Float::from_f64(FloatKind::F64, signalling);
+        assert_eq!(kept.bits(), 0x7FF0_0000_0000_0001);
+        assert_eq!(kept.to_f64().to_bits(), signalling.to_bits());
     }
 
     #[test]
