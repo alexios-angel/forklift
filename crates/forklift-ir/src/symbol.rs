@@ -7,7 +7,7 @@ use rustc_hash::FxHashMap;
 
 use crate::body::{Body, OpId, OpRef, RegionId};
 use crate::context::Context;
-use crate::data::{Attr, Str};
+use crate::data::{Attr, AttrData, Str};
 use crate::dialect::Trait;
 use crate::location::Checked;
 
@@ -21,7 +21,7 @@ pub struct SymbolTable<'a> {
 #[must_use]
 pub fn symbol_name(cx: &Context, op: OpRef<'_>) -> Option<Str> {
     match cx.attr_data(op.attr(cx, "sym_name")?) {
-        crate::data::AttrData::String { text, .. } => Some(*text),
+        AttrData::String { text, .. } => Some(*text),
         _ => None,
     }
 }
@@ -148,6 +148,14 @@ fn check_uses(cx: &Context, around: OpRef<'_>, table: &SymbolTable<'_>) -> Check
 }
 
 fn check_uses_of(cx: &Context, op: OpRef<'_>, table: &SymbolTable<'_>) -> Checked {
-    let check = op.def(cx).and_then(|def| def.interfaces.symbol_uses);
-    check.map_or(Ok(()), |check| check(cx, op, table))
+    if let Some(check) = op.def(cx).and_then(|def| def.interfaces.symbol_uses) {
+        check(cx, op, table)?;
+    }
+    for &(_, value) in cx.entries(op.body.attrs(op.id)) {
+        let AttrData::Dialect { definition, params } = cx.attr_data(value) else { continue };
+        if let Some(check) = cx.attr_def(*definition).1.symbol_uses {
+            check(cx, op, params, table)?;
+        }
+    }
+    Ok(())
 }

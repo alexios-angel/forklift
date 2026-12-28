@@ -4,8 +4,8 @@
 
 use crate::body::{BlockId, Body, OpId, OpRef, RegionId, Source, ValueId};
 use crate::context::Context;
-use crate::data::Type;
-use crate::dialect::Trait;
+use crate::data::{Attr, Str, Type};
+use crate::dialect::{AttrPlace, Trait};
 use crate::dominance::Dominance;
 use crate::interfaces;
 use crate::location::{Checked, Diagnostic};
@@ -50,6 +50,18 @@ pub fn verify_in(cx: &Context, op: OpRef<'_>, around: &[OpRef<'_>]) -> Checked {
 /// What is wrong with it.
 pub fn verify_alone(cx: &Context, op: OpRef<'_>, around: &[OpRef<'_>]) -> Checked {
     Verifier { cx, body: op.body, start: op.id, around }.op_alone(op.id)
+}
+
+/// Has the dialect that an attribute's name begins with check it.
+pub(crate) fn check_named(
+    cx: &Context,
+    op: OpRef<'_>,
+    place: AttrPlace,
+    attr: (Str, Attr),
+) -> Checked {
+    let Some((dialect, _)) = cx.text(attr.0).split_once('.') else { return Ok(()) };
+    let check = cx.dialect(dialect).and_then(|dialect| dialect.check_attr);
+    check.map_or(Ok(()), |check| check(cx, op, place, attr))
 }
 
 struct Verifier<'a> {
@@ -99,6 +111,9 @@ impl<'a> Verifier<'a> {
     /// Checks what doesn't depend on the operations inside.
     fn op_alone(&self, op: OpId) -> Checked {
         let (cx, here, mut around) = (self.cx, self.at(op), self.around(op));
+        for &attr in cx.entries(self.body.attrs(op)) {
+            check_named(cx, here, AttrPlace::Operation, attr)?;
+        }
         let Some(def) = here.def(cx) else { return Ok(()) };
         if let Some(shape) = &def.shape {
             shape.check(cx, here, &around)?;

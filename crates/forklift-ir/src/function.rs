@@ -6,8 +6,10 @@
 use crate::body::{OpRef, RegionId};
 use crate::context::Context;
 use crate::data::{Attr, Str, Type};
+use crate::dialect::AttrPlace;
 use crate::location::Checked;
 use crate::text::{Argument, Brackets, OpReader, ParsedOp, Printer};
+use crate::verify::check_named;
 
 /// Attributes of arguments or results, one list for each.
 type AttrLists = Vec<Vec<(Str, Attr)>>;
@@ -268,8 +270,8 @@ impl<'a> Printer<'a> {
 /// Checks that a function's attributes and its body fit its type.
 pub(crate) fn check(cx: &Context, op: OpRef<'_>) -> Checked {
     let Some((inputs, results)) = op.signature(cx) else { return Ok(()) };
-    check_attrs(cx, op, ("arg_attrs", "argument"), inputs.len())?;
-    check_attrs(cx, op, ("res_attrs", "result"), results.len())?;
+    check_attrs(cx, op, ("arg_attrs", "argument"), inputs.len(), AttrPlace::Argument)?;
+    check_attrs(cx, op, ("res_attrs", "result"), results.len(), AttrPlace::Result)?;
     let &[region] = op.regions() else {
         return Err(op.op_error(cx, "expects one region"));
     };
@@ -297,7 +299,13 @@ pub(crate) fn check(cx: &Context, op: OpRef<'_>) -> Checked {
 
 /// Checks the attributes of arguments or of results. `words` are the attribute's name and what it is
 /// about.
-fn check_attrs(cx: &Context, op: OpRef<'_>, words: (&str, &str), count: usize) -> Checked {
+fn check_attrs(
+    cx: &Context,
+    op: OpRef<'_>,
+    words: (&str, &str),
+    count: usize,
+    place: fn(usize) -> AttrPlace,
+) -> Checked {
     let (name, what) = words;
     let Some(lists) = op.attr(cx, name).and_then(|lists| cx.as_array(lists)) else {
         return Ok(());
@@ -310,7 +318,7 @@ fn check_attrs(cx: &Context, op: OpRef<'_>, words: (&str, &str), count: usize) -
         );
         return Err(op.op_error(cx, &message));
     }
-    for &list in lists {
+    for (number, &list) in lists.iter().enumerate() {
         if !matches!(cx.attr_data(list), crate::data::AttrData::Dict(_)) {
             let message = format!(
                 "expects {what} attribute dictionary to be a DictionaryAttr, but got `{}`",
@@ -320,6 +328,9 @@ fn check_attrs(cx: &Context, op: OpRef<'_>, words: (&str, &str), count: usize) -
         }
         if cx.entries(list).iter().any(|attr| !cx.text(attr.0).contains('.')) {
             return Err(op.op_error(cx, &format!("{what}s may only have dialect attributes")));
+        }
+        for &attr in cx.entries(list) {
+            check_named(cx, op, place(number), attr)?;
         }
     }
     Ok(())

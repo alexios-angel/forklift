@@ -5,12 +5,13 @@ use std::sync::Arc;
 
 use crate::body::OpRef;
 use crate::context::Context;
-use crate::data::{Attr, Params, Type};
+use crate::data::{Attr, Params, Str, Type};
 use crate::declare::format::{Element, Format};
 use crate::declare::property::Convert;
 use crate::declare::{ByHand, Cases, ParamSlot, Shape, Subject};
 use crate::interfaces::Interfaces;
 use crate::location::Checked;
+use crate::symbol::SymbolTable;
 use crate::text::{FormatState, OpReader, ParsedOp, Printer, Reader};
 
 /// A set of operations, types and attributes with a common first name.
@@ -34,8 +35,21 @@ pub struct Dialect {
     pub conversions: Vec<(&'static str, Convert)>,
     /// The short name that the dialect gives a type or an attribute, which can be a builtin one.
     pub short_name: Option<fn(&Context, Subject) -> Option<String>>,
+    /// Checks the attributes that have the dialect's name in theirs, on operations of any dialect.
+    pub check_attr: Option<CheckAttr>,
     /// The Rust enum of its operations, if it has one.
     pub view: Option<TypeId>,
+}
+
+/// What an attribute stands on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AttrPlace {
+    /// The operation.
+    Operation,
+    /// The argument with this number, of a function.
+    Argument(usize),
+    /// The result with this number, of a function.
+    Result(usize),
 }
 
 /// The name of an operation without its dialect, a function that reads the operation's own syntax,
@@ -48,6 +62,9 @@ pub type OwnSyntax = (
 
 /// The name of an operation without its dialect, and a function that checks the operation.
 pub type OwnCheck = (&'static str, fn(&Context, OpRef<'_>) -> Checked);
+
+/// Checks an attribute by its name and value.
+pub type CheckAttr = fn(&Context, OpRef<'_>, AttrPlace, (Str, Attr)) -> Checked;
 
 impl Dialect {
     /// The declaration of an operation, to add what is written by hand.
@@ -283,6 +300,9 @@ pub type PrintParams = Arc<dyn Fn(&mut Printer<'_>, &Params) + Send + Sync>;
 /// Says what is wrong with the parameters of a type or an attribute.
 pub type VerifyParams = Arc<dyn Fn(&Context, &Params) -> Result<(), String> + Send + Sync>;
 
+/// Checks the symbols that the parameters of an attribute name.
+pub type SymbolUses = fn(&Context, OpRef<'_>, &Params, &SymbolTable<'_>) -> Checked;
+
 /// What is known about a type or an attribute that a dialect declares.
 #[derive(Clone, Default)]
 pub struct ParamDef {
@@ -308,6 +328,8 @@ pub struct ParamDef {
     pub print: Option<PrintParams>,
     /// A check written by hand.
     pub verify: Option<VerifyParams>,
+    /// Checks the symbols that an attribute names, when an operation has it.
+    pub symbol_uses: Option<SymbolUses>,
     /// What MLIR writes in C++ for it, and a dialect here by hand.
     pub by_hand: Vec<ByHand>,
 }

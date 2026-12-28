@@ -135,16 +135,28 @@ impl Reader<'_> {
         ty: Option<Type>,
     ) -> Checked<Params> {
         let at = self.place();
+        let typed = def.typed_by.map(|typed| &def.params[typed]);
+        if ty.is_none() && typed.is_some_and(|slot| !slot.optional && slot.default.is_none()) {
+            return self.refuse_at(at, "expected a trailing type");
+        }
+        let params = match &def.parse {
+            Some(parse) => parse(self, ty)?,
+            None => self.formatted_params(dialect, def, ty)?,
+        };
+        match def.verify.as_ref().map(|verify| verify(self.context(), &params)) {
+            Some(Err(message)) => self.refuse_at(at, message),
+            _ => Ok(params),
+        }
+    }
+    fn formatted_params(
+        &mut self,
+        dialect: &Dialect,
+        def: &ParamDef,
+        ty: Option<Type>,
+    ) -> Checked<Params> {
         let mut reading = Reading::new(dialect, def);
         if let Some(typed) = def.typed_by {
             reading.values[typed] = ty.map(|ty| self.context().type_attr(ty));
-            let slot = &def.params[typed];
-            if ty.is_none() && !slot.optional && slot.default.is_none() {
-                return self.refuse_at(at, "expected a trailing type");
-            }
-        }
-        if let Some(parse) = &def.parse {
-            return parse(self, ty);
         }
         self.param_elements(def.format.as_deref().unwrap_or(&[]), &mut reading)?;
         for (slot, value) in def.params.iter().zip(&mut reading.values) {
@@ -154,11 +166,7 @@ impl Reader<'_> {
                 *value = Some(self.default_param(dialect, slot, default)?);
             }
         }
-        let params: Params = reading.values.into();
-        match def.verify.as_ref().map(|verify| verify(self.context(), &params)) {
-            Some(Err(message)) => self.refuse_at(at, message),
-            _ => Ok(params),
-        }
+        Ok(reading.values.into())
     }
     fn default_param(&self, dialect: &Dialect, slot: &ParamSlot, text: &str) -> Checked<Attr> {
         let cx = self.context();
