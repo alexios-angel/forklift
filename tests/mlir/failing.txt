@@ -210,7 +210,6 @@ Dialect/SCF/wrap-while-loop-in-zero-trip-check.mlir
 Dialect/UB/canonicalize.mlir
 Dialect/UB/inlining.mlir
 IR/affine-walk.mlir
-IR/array-of-attr.mlir
 IR/check-help-output.mlir
 IR/custom-float-attr-roundtrip.mlir
 IR/custom-print-parse.mlir
@@ -241,7 +240,6 @@ IR/pretty-region-args.mlir
 IR/pretty-resources-print.mlir
 IR/pretty_printed_region_op.mlir
 IR/print-attr-type-aliases.mlir
-IR/print-empty-attr-or-type.mlir
 IR/print-ir-defuse.mlir
 IR/print-ir-invalid.mlir
 IR/print-ir-nesting.mlir

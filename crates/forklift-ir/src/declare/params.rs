@@ -592,12 +592,13 @@ impl<'a> Printer<'a> {
             Element::Struct(parts) => self.show_members(parts, showing, true),
             Element::Group(group) => {
                 if showing.is_there(cx, &group.anchor) == group.inverted {
-                    showing.spacing.pass(&group.then);
-                    self.show_elements(&group.otherwise, showing);
-                } else {
-                    self.show_elements(&group.then, showing);
-                    showing.spacing.pass(&group.otherwise);
+                    return self.show_elements(&group.otherwise, showing);
                 }
+                // What comes after the group follows the other branch, whichever was written.
+                let before = showing.spacing;
+                self.show_elements(&group.then, showing);
+                showing.spacing = before;
+                showing.spacing.pass(&group.otherwise);
             }
             Element::Attr(_) | Element::Qualified(_) | Element::Custom(..) => {
                 if showing.is_there(cx, element) {
@@ -686,7 +687,8 @@ impl<'a> Printer<'a> {
             }
         }
     }
-    /// Writes an attribute without its dialect and name, if it is a declared one with a syntax.
+    /// Writes an attribute without its dialect and name, if it is a declared one with a syntax that
+    /// writes something.
     pub fn short_attr(&mut self, attr: Attr) {
         let cx = self.context();
         if let crate::data::AttrData::Dialect { definition, params } = cx.attr_data(attr)
@@ -694,12 +696,14 @@ impl<'a> Printer<'a> {
             && def.has_syntax()
             && !self.is_collecting()
             && !self.alias_of(attr)
+            && self.writes(|p| p.declared_params(dialect, def, params))
         {
-            return self.declared_params(dialect, def, params);
+            return;
         }
         self.attr(attr);
     }
-    /// Writes a type without its dialect and name, if it is a declared one with a syntax.
+    /// Writes a type without its dialect and name, if it is a declared one with a syntax that
+    /// writes something.
     pub fn short_type(&mut self, ty: Type) {
         let cx = self.context();
         if let crate::data::TypeData::Dialect { definition, params } = cx.type_data(ty)
@@ -707,8 +711,9 @@ impl<'a> Printer<'a> {
             && def.has_syntax()
             && !self.is_collecting()
             && !self.alias_of_type(ty)
+            && self.writes(|p| p.declared_params(dialect, def, params))
         {
-            return self.declared_params(dialect, def, params);
+            return;
         }
         self.ty(ty);
     }

@@ -47,6 +47,15 @@ cases = { "very small" = 0, large = 1 }
 [attr.size]
 params = { value = "enum Size" }
 format = "`<` $value `>`"
+[attr.quiet]
+params = { level = "int(64)?" }
+format = "(`<` $level^ `>`)?"
+[attr.note]
+params = { a = "int(64)?", b = "int(64)" }
+format = "`<` (`a` $a^ `,`)? $b `>`"
+[attr_constraint.Quiet]
+summary = "how quiet"
+is = "is(toy.quiet)"
 [attr.mode]
 summary = "a mode"
 params = { value = "enum Speed" }
@@ -121,6 +130,10 @@ format = "$body attr-dict"
 summary = "is held, by whatever it is in"
 traits = ["HasAncestor(toy.hold)"]
 format = "attr-dict"
+[op.hush]
+summary = "has an attribute that can say nothing"
+attributes = { how = "Quiet" }
+format = "$how attr-dict"
 [op.jump]
 summary = "goes on, or forward"
 successors = { on = "next", over = "later*" }
@@ -177,6 +190,10 @@ fn formats_come_back() {
         "%a:2, %b = toy.two(i32, i32) and(i64)",
         "%b = toy.two() and(i64)",
         "toy.maybe empty {a = #toy.size<\"very small\">, b = #toy.size<large>}",
+        "toy.hush <5>",
+        "toy.hush #toy.quiet {b}",
+        // MLIR decides on the space after a group as if the group weren't there.
+        "toy.maybe empty {a = #toy.note<4>, b = #toy.note<a 3,4>}",
         "toy.hold {\n  toy.jump ^bb1 or ^bb2, ^bb2\n^bb1:  // pred: ^bb0\n  toy.jump ^bb2\n\
          ^bb2:  // 3 preds: ^bb0, ^bb0, ^bb1\n  toy.end\n}",
     ];

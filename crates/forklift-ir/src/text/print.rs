@@ -189,6 +189,12 @@ impl<'a> Printer<'a> {
     pub fn text(&mut self, text: &str) {
         self.out.push_str(text);
     }
+    /// Whether a function writes anything.
+    pub(crate) fn writes(&mut self, write: impl FnOnce(&mut Self)) -> bool {
+        let before = self.out.len();
+        write(self);
+        self.out.len() != before
+    }
     fn show(&mut self, what: impl Display) {
         let _ = write!(self.out, "{what}");
     }
