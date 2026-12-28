@@ -664,7 +664,8 @@ impl<'a> OpReader<'a> {
     ) -> Checked {
         let def = self.cx().op_def(name);
         if self.text.sees("[") {
-            if def.is_some_and(|def| !def.has(Trait::Terminator)) {
+            // Without a shape, the declaration doesn't say what the operation can have.
+            if def.is_some_and(|def| def.shape.is_some() && !def.has(Trait::Terminator)) {
                 return self.text.fail("successors in non-terminator");
             }
             self.successors(op)?;
@@ -804,30 +805,56 @@ impl<'a> OpReader<'a> {
         let loc = self.text.loc_at(at);
         let (name, def) = self.custom_name()?;
         let full = cx.op_name(name);
-        if def.parse.is_none() && def.format.is_none() {
+        if def.make.is_none() && def.parse.is_none() && def.format.is_none() {
             let message = format!("'{full}' op has no custom assembly form");
             return Err(Diagnostic::error(loc, message));
         }
         self.current = Some((name, loc));
+        if let Some(make) = &def.make {
+            let op = self.own_syntax(name, def, |reader| make(reader))?;
+            return self.finish_made(op, loc);
+        }
         if def.owns_body() {
             self.open_body(name, loc);
         }
-        let op = self.own_syntax(name, def, at)?;
+        let op = self.own_syntax(name, def, |reader| {
+            let mut op = ParsedOp::default();
+            match &def.parse {
+                Some(parse) => parse(reader, &mut op)?,
+                None => reader.by_format(name, &mut op, at)?,
+            }
+            Ok(op)
+        })?;
         self.finish_op(name, loc, op)
     }
     /// Reads what follows the name of an operation, as its dialect writes it.
-    fn own_syntax(&mut self, name: OpName, def: &OpDef, at: usize) -> Checked<ParsedOp> {
+    fn own_syntax<T>(
+        &mut self,
+        name: OpName,
+        def: &OpDef,
+        read: impl FnOnce(&mut Self) -> Checked<T>,
+    ) -> Checked<T> {
         let full = self.cx().op_name(name);
         let own = full.split('.').next().filter(|_| def.has(Trait::DefaultDialect));
         self.default_dialects.push(own.unwrap_or(""));
         let around = self.text.own_syntax_of.replace(full);
-        let mut op = ParsedOp::default();
-        match &def.parse {
-            Some(parse) => parse(self, &mut op)?,
-            None => self.by_format(name, &mut op, at)?,
-        }
+        let op = read(self)?;
         self.text.own_syntax_of = around;
         self.default_dialects.pop();
+        Ok(op)
+    }
+    /// Says where an operation is that its syntax made, unless it knows that already.
+    fn finish_made(&mut self, op: OpId, loc: Loc) -> Checked<OpId> {
+        let read = self.trailing_loc()?;
+        let mut body = self.body();
+        if read.is_some() || body.op(op).loc() == Loc::UNKNOWN {
+            let mut id = op;
+            if body.child(op).is_some() {
+                body = body.child_mut(op).expect("it was just seen");
+                id = body.root();
+            }
+            body.set_loc(id, read.unwrap_or(loc));
+        }
         Ok(op)
     }
     /// Finds the operation that a name without quotes stands for. The dialect's name can be left
@@ -1174,7 +1201,7 @@ fn split_attrs(
     let is_its_own = |entry: &(Str, Attr)| {
         is_known(entry) && !shape.is_some_and(|shape| shape.has_property(cx.text(entry.0)))
     };
-    let (mut properties, others): (Vec<_>, Vec<_>) =
+    let (mut properties, mut others): (Vec<_>, Vec<_>) =
         std::mem::take(&mut op.attrs).into_iter().partition(is_its_own);
     // Sizes that can't be right are dropped here, as in MLIR.
     for (name, count) in shape.into_iter().flat_map(Shape::segments) {
@@ -1191,7 +1218,7 @@ fn split_attrs(
         })?;
         properties.extend(cx.entries(kept).iter().copied().filter(is_known));
     }
-    cx.add_defaults(name, &mut properties);
+    cx.add_defaults(name, &mut properties, &mut others);
     let properties = Some(cx.dict(properties)).filter(|&all| all != Attr::EMPTY);
     Ok((properties, cx.dict(others)))
 }

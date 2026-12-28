@@ -3,7 +3,7 @@
 use std::any::TypeId;
 use std::sync::Arc;
 
-use crate::body::OpRef;
+use crate::body::{OpId, OpRef};
 use crate::context::Context;
 use crate::data::{Attr, Params, Str, Type};
 use crate::declare::format::{Element, Format};
@@ -251,6 +251,9 @@ pub type Print = Arc<dyn for<'a> Fn(&mut Printer<'a>, OpRef<'a>) + Send + Sync>;
 /// Reads what [`Print`] writes.
 pub type Parse = Arc<dyn for<'a> Fn(&mut OpReader<'a>, &mut ParsedOp) -> Checked + Send + Sync>;
 
+/// Reads all that comes after the name, and makes the operation itself.
+pub type Make = Arc<dyn for<'a> Fn(&mut OpReader<'a>) -> Checked<OpId> + Send + Sync>;
+
 /// What is known about a kind of operation.
 #[derive(Clone, Default)]
 pub struct OpDef {
@@ -258,6 +261,8 @@ pub struct OpDef {
     pub name: String,
     /// The attributes that are kept as properties.
     pub properties: Vec<String>,
+    /// What a missing property or attribute stands for, where no shape says so.
+    pub defaults: Vec<(String, Attr)>,
     /// What holds for every one.
     pub traits: Vec<Trait>,
     /// Its parts, as its declaration names them.
@@ -275,6 +280,8 @@ pub struct OpDef {
     pub print_is_foreign: bool,
     /// Reads the operation's own syntax.
     pub parse: Option<Parse>,
+    /// Reads it too, where another language than Rust makes the operation.
+    pub make: Option<Make>,
     /// What it answers to questions that can be asked about any operation.
     pub interfaces: Interfaces,
 }

@@ -986,6 +986,10 @@ impl Body {
     pub fn set_attrs(&mut self, op: OpId, attrs: Attr) {
         self.ops[op].attrs = (attrs != Attr::EMPTY).then_some(attrs);
     }
+    /// Says which kind of operation it is.
+    pub fn set_name(&mut self, op: OpId, name: OpName) {
+        self.ops[op].name = Some(name);
+    }
     /// Sets where the operation came from.
     pub fn set_loc(&mut self, op: OpId, loc: Loc) {
         self.ops[op].loc = loc;

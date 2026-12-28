@@ -148,10 +148,13 @@ impl Context {
     fn find_defaults(&self, number: u32) {
         let dialect = self.stores.dialects.get(number);
         for (def, place) in dialect.ops.iter().zip(0..) {
-            let Some(shape) = &def.shape else { continue };
-            let read = shape.attrs.iter().filter_map(|slot| self.find_default(dialect, slot));
-            let mut defaults: Vec<_> = read.collect();
-            for (name, count) in shape.segments() {
+            let mut defaults: Vec<_> = Vec::new();
+            for (name, attr) in &def.defaults {
+                defaults.push((self.str(name), *attr, Fill::Default));
+            }
+            let slots = def.shape.iter().flat_map(|shape| &shape.attrs);
+            defaults.extend(slots.filter_map(|slot| self.find_default(dialect, slot)));
+            for (name, count) in def.shape.iter().flat_map(|shape| shape.segments()) {
                 defaults.push((self.str(name), self.i32_array(&vec![0; count]), Fill::Default));
             }
             let kind = self.kind(self.str(&def.name), Some((number, place)));
@@ -179,23 +182,33 @@ impl Context {
         defaults.find(|default| self.text(default.0) == attr).map(|default| default.1)
     }
     /// Adds the attributes that missing ones stand for, except where one can stay missing.
-    pub fn add_defaults(&self, op: OpName, attrs: &mut Vec<(Str, Attr)>) {
+    pub fn add_defaults(
+        &self,
+        op: OpName,
+        properties: &mut Vec<(Str, Attr)>,
+        others: &mut Vec<(Str, Attr)>,
+    ) {
         for &(name, value, fill) in self.defaults(op) {
+            let attrs = if self.is_property(op, name) { &mut *properties } else { &mut *others };
             if fill != Fill::Optional && !attrs.iter().any(|attr| attr.0 == name) {
                 attrs.push((name, value));
             }
         }
     }
+    fn is_property(&self, op: OpName, name: Str) -> bool {
+        let name = self.text(name);
+        self.op_def(op).is_some_and(|def| def.properties.iter().any(|property| property == name))
+    }
     /// Sorts attributes into the properties of an operation, among them what missing ones stand for,
     /// and all others.
     #[must_use]
     pub fn split_attrs(&self, op: OpName, given: Attr) -> (Option<Attr>, Attr) {
-        let Some(def) = self.op_def(op) else { return (None, given) };
-        let is_property =
-            |&(name, _): &(Str, Attr)| def.properties.iter().any(|p| p == self.text(name));
-        let (mut properties, others): (Vec<_>, _) =
-            self.entries(given).iter().partition(|entry| is_property(entry));
-        self.add_defaults(op, &mut properties);
+        if self.op_def(op).is_none() {
+            return (None, given);
+        }
+        let (mut properties, mut others): (Vec<_>, _) =
+            self.entries(given).iter().partition(|entry| self.is_property(op, entry.0));
+        self.add_defaults(op, &mut properties, &mut others);
         let properties = Some(self.dict(properties)).filter(|&all| all != Attr::EMPTY);
         (properties, self.dict(others))
     }

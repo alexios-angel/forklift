@@ -1,15 +1,16 @@
 //! What a dialect writes by hand: checks, readers and printers.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use forklift_ir::Context;
-use forklift_ir::body::OpRef;
+use forklift_ir::body::{Body, OpId, OpRef, OpState};
 use forklift_ir::data::{Attr, Str, Type};
 use forklift_ir::declare::load;
 use forklift_ir::dialect::{AttrPlace, Dialect, OpDef, Trait};
 use forklift_ir::interfaces::Next::{After, Region};
 use forklift_ir::interfaces::{RegionBranch, RegionEnd};
-use forklift_ir::location::{Checked, Diagnostic, Severity};
+use forklift_ir::location::{Checked, Diagnostic, Loc, Severity};
 use forklift_ir::text::{Argument, OpReader, ParsedOp, PrintOptions, Printer, parse, print_op};
 use forklift_ir::verify::verify;
 
@@ -42,6 +43,9 @@ results = { out = "Any*" }
 operands = { arg = "Any" }
 regions = { body = "any" }
 traits = ["IsolatedFromAbove", "NoTerminator"]
+[op.made]
+operands = { args = "Any*" }
+regions = { body = "any*" }
 [op.widen]
 operands = { arg = "Any" }
 results = { out = "Any" }
@@ -109,6 +113,33 @@ fn write_inside<'a>(p: &mut Printer<'a>, op: OpRef<'a>) {
     p.region(region, false, true, false);
 }
 
+/// ` %x {...}`. The reader makes the operation itself, and `apart` gives it a body of its own.
+fn make_made(r: &mut OpReader<'_>) -> Checked<OpId> {
+    let is_apart = r.text.accept("apart");
+    let mut state = OpState::new(r.text.context().name("own.made"), Loc::UNKNOWN);
+    if !is_apart {
+        let operand = r.operand()?;
+        state.operands.push(r.resolve(operand, Type::I32)?);
+        state.regions.push(r.region(false)?);
+        return Ok(r.body().create(state));
+    }
+    let mut own = Body::default();
+    own.create(state);
+    Ok(r.body().create_stub(Arc::new(own)))
+}
+
+fn write_made<'a>(p: &mut Printer<'a>, op: OpRef<'a>) {
+    p.text(" ");
+    match op.regions() {
+        [] => p.text("apart"),
+        &[region, ..] => {
+            p.values(op.operands());
+            p.text(" ");
+            p.region(region, true, true, true);
+        }
+    }
+}
+
 fn no_bad_names(cx: &Context, op: OpRef<'_>, place: AttrPlace, (name, _): (Str, Attr)) -> Checked {
     assert_eq!(place, AttrPlace::Operation);
     if cx.text(name) == "own.bad" { Err(op.op_error(cx, "has a bad attribute")) } else { Ok(()) }
@@ -156,6 +187,9 @@ fn dialect() -> Dialect {
         ("rest", read_rest, write_rest),
         ("inside", read_inside, write_inside),
     ]);
+    let made = dialect.op_mut("made");
+    made.make = Some(Arc::new(make_made));
+    made.print = Some(Arc::new(write_made));
     let named = dialect.op_mut("named");
     named.interfaces.result_names = Some(|cx, op, set| {
         let names = cx.as_array(op.attr(cx, "names").unwrap()).unwrap();
@@ -197,6 +231,10 @@ module {
   own.inside %b {
     \"any.use\"(%b) : (i32) -> ()
   }
+  own.made %a {
+    \"any.use\"(%b) : (i32) -> ()
+  }
+  own.made apart
   \"any.thing\"() {a = #own.sizes<4x?>, b = #own.sizes<>} : () -> ()
   %1 = \"own.widen\"(%0) ({
   ^bb0(%arg0: i8):
@@ -207,10 +245,72 @@ module {
     let [printed, with_locations, remarks] = read(text).unwrap();
     assert_eq!(printed, text);
     assert_eq!(remarks, "t:2:12: remark: seen", "printing checks again, but says nothing");
-    // The operation is where the one that it wraps is.
-    for part in ["-> i64 loc(#loc2)\n", "#loc2 = loc(\"t\":3:23)\n"] {
+    // The operation is where the one that it wraps is. The last is where its name was.
+    let parts = [
+        "-> i64 loc(#loc2)\n",
+        "#loc2 = loc(\"t\":3:23)\n",
+        "own.made apart loc(#loc8)\n",
+        "#loc8 = loc(\"t\":11:3)\n",
+    ];
+    for part in parts {
         assert!(with_locations.contains(part), "{with_locations}");
     }
+}
+
+/// An operation whose syntax and checks another language has. It counts how often it is written.
+fn foreign(written: &Arc<AtomicUsize>) -> Dialect {
+    let written = Arc::clone(written);
+    let kind = OpDef {
+        name: "far.away".to_owned(),
+        properties: vec!["p".to_owned()],
+        defaults: vec![("p".to_owned(), Attr::TRUE), ("q".to_owned(), Attr::UNIT)],
+        print: Some(Arc::new(move |p, _| {
+            written.fetch_add(1, Ordering::Relaxed);
+            p.text(" !");
+        })),
+        print_is_foreign: true,
+        ..OpDef::default()
+    };
+    Dialect { name: "far".to_owned(), ops: vec![kind], ..Dialect::default() }
+}
+
+#[test]
+fn a_foreign_syntax_is_asked_once_and_about_wrong_operations_too() {
+    let written = Arc::default();
+    let cx = Context::new(vec![dialect(), foreign(&written)]).with_unregistered(true);
+    // The operation with the jump is no terminator, and the last one lacks its region.
+    let text = "\"any.thing\"() ({\n  \"far.away\"()[^a] {q = false} : () -> ()\n^a:\n  \
+                \"own.rest\"() : () -> ()\n  \"own.wrap\"() : () -> ()\n}) : () -> ()";
+    let source = cx.add_source("t", text);
+    let body = parse(&cx, source, 0..text.len()).unwrap();
+    assert!(verify(&cx, body.op(body.root())).is_err());
+    let print = |keep_syntax_of_right_ones| {
+        let options = PrintOptions { keep_syntax_of_right_ones, ..PrintOptions::default() };
+        print_op(&cx, body.op(body.root()), &options)
+    };
+    let all_generic = print(false);
+    assert!(all_generic.contains("\"far.away\"()[^bb1] <{p = true}> {q = false} : () -> ()"));
+    assert!(all_generic.contains("\"own.rest\"() : () -> ()"));
+    assert_eq!(written.load(Ordering::Relaxed), 0);
+    let kept = print(true);
+    for part in ["  far.away !\n", "  own.rest  then : () -> ()\n", "  \"own.wrap\"() : () -> ()\n"]
+    {
+        assert!(kept.contains(part), "{kept}");
+    }
+    assert_eq!(written.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn what_is_missing_gets_its_default_among_its_own_kind() {
+    let cx = Context::new(vec![foreign(&Arc::default())]);
+    let kind = cx.name("far.away");
+    let (properties, others) = cx.split_attrs(kind, Attr::EMPTY);
+    assert_eq!(cx.show_attr(properties.unwrap()), "{p = true}");
+    assert_eq!(cx.show_attr(others), "{q}");
+    let given = cx.dict(vec![(cx.str("p"), Attr::FALSE), (cx.str("q"), Attr::FALSE)]);
+    let (properties, others) = cx.split_attrs(kind, given);
+    assert_eq!(cx.show_attr(properties.unwrap()), "{p = false}");
+    assert_eq!(cx.show_attr(others), "{q = false}");
 }
 
 #[test]
