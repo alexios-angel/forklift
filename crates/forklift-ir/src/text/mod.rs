@@ -3,16 +3,18 @@
 mod affine;
 mod alias;
 mod dense;
+mod format;
 mod lex;
 mod names;
 mod ops;
 mod print;
 mod read;
 
+pub use format::FormatState;
 pub use lex::{Kind, Token};
 pub use ops::{OpReader, Operand, ParsedOp, parse, parse_file};
 pub(crate) use print::show_op;
-pub use print::{PrintOptions, Printer, print_op};
+pub use print::{PrintOptions, Printer, TypeSuffix, print_op};
 pub use read::{Brackets, Reader, parse_attr, parse_type};
 
 /// Private characters that stand for bytes which aren't UTF-8, as Python's `surrogateescape` does.

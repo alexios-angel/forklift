@@ -12,7 +12,9 @@ hashbrown.workspace = true
 num-bigint.workspace = true
 rustc-hash.workspace = true
 rustc_apfloat.workspace = true
+serde.workspace = true
 smallvec.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

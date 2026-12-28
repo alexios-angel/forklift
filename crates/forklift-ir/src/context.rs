@@ -34,6 +34,8 @@ pub struct Context {
     /// How errors show an operation.
     print_options: PrintOptions,
     distinct: AtomicU64,
+    /// What missing attributes of each operation stand for.
+    defaults: FxHashMap<OpName, Vec<(Str, Attr)>>,
 }
 
 impl Context {
@@ -52,6 +54,7 @@ impl Context {
             show_ops: false,
             print_options: PrintOptions::default(),
             distinct: AtomicU64::new(0),
+            defaults: FxHashMap::default(),
         };
         for data in Type::fixed() {
             cx.ty(data);
@@ -70,7 +73,39 @@ impl Context {
             cx.attrs.extend((0..).take(dialect.attrs.len()).map(|place| (at, place)));
         }
         cx.dialects = dialects;
+        cx.find_defaults();
         cx
+    }
+    /// Reads the attributes that missing ones stand for. A text that can't be read is a mistake in a
+    /// declaration, so the attribute then has no default.
+    fn find_defaults(&mut self) {
+        let mut all = FxHashMap::default();
+        for def in self.dialects.iter().flat_map(|dialect| &dialect.ops) {
+            let slots = def.shape.iter().flat_map(|shape| &shape.attrs);
+            let read = |slot: &crate::declare::AttrSlot| {
+                let value = crate::text::parse_attr(self, slot.default.as_deref()?).ok()?;
+                Some((self.str(&slot.name), value))
+            };
+            let defaults: Vec<_> = slots.filter_map(read).collect();
+            if !defaults.is_empty() {
+                all.insert(self.name(&def.name), defaults);
+            }
+        }
+        self.defaults = all;
+    }
+    /// The attribute that a missing one stands for.
+    #[must_use]
+    pub fn default_attr(&self, op: OpName, attr: &str) -> Option<Attr> {
+        let mut defaults = self.defaults.get(&op)?.iter();
+        defaults.find(|default| self.text(default.0) == attr).map(|default| default.1)
+    }
+    /// Adds the attributes that missing ones stand for.
+    pub fn add_defaults(&self, op: OpName, attrs: &mut Vec<(Str, Attr)>) {
+        for default in self.defaults.get(&op).into_iter().flatten() {
+            if !attrs.iter().any(|attr| attr.0 == default.0) {
+                attrs.push(*default);
+            }
+        }
     }
     /// Says whether operations, types and attributes of unknown dialects are let in.
     #[must_use]

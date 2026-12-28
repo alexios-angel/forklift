@@ -12,7 +12,7 @@ use super::{write_name, write_quoted};
 use crate::body::{BlockId, Body, OpId, OpRef, RegionId, ValueId};
 use crate::context::Context;
 use crate::data::{Attr, AttrData, DYNAMIC, Location, Params, Sign, Str, Type, TypeData};
-use crate::dialect::Trait;
+use crate::dialect::{Dialect, ParamDef, Trait};
 use crate::float::Float;
 use crate::int::Int;
 use crate::location::Loc;
@@ -209,6 +209,33 @@ impl<'a> Printer<'a> {
             each(self, item);
         }
     }
+    /// Ends a line inside an operation.
+    pub(super) fn line_inside(&mut self) {
+        self.new_line();
+        self.spaces();
+    }
+    /// Whether this is the first way through, which only looks for what gets a short name.
+    pub(crate) fn is_collecting(&self) -> bool {
+        self.collector.is_some()
+    }
+    /// Writes the short name of an attribute, if it has one.
+    pub(crate) fn alias_of(&mut self, attr: Attr) -> bool {
+        self.alias(Item::Attr(attr))
+    }
+    /// Writes the short name of a type, if it has one.
+    pub(crate) fn alias_of_type(&mut self, ty: Type) -> bool {
+        self.alias(Item::Type(ty))
+    }
+    /// Writes the numbers of an `array<...>` attribute as `[1, 2]`.
+    pub(super) fn numbers(&mut self, attr: Attr) {
+        let AttrData::DenseArray { element, count, bytes } = self.cx.attr_data(attr) else {
+            return self.attr(attr);
+        };
+        let size = bytes.len().checked_div(*count).unwrap_or(0);
+        self.text("[");
+        self.list(0..*count, |p, at| p.element(*element, &bytes[at * size..][..size]));
+        self.text("]");
+    }
     fn new_line(&mut self) {
         self.out.push('\n');
     }
@@ -338,7 +365,7 @@ impl<'a> Printer<'a> {
             // Its type is one of the parameters.
             AttrData::Dialect { definition, params } => {
                 let (dialect, def) = cx.attr_def(*definition);
-                let text = self.apart(|p| p.params(&def.name, params));
+                let text = self.apart(|p| p.declared(dialect, def, params));
                 return self.dialect_symbol('#', &dialect.name, &text);
             }
             _ => {
@@ -449,13 +476,9 @@ impl<'a> Printer<'a> {
         write(self);
         std::mem::replace(&mut self.out, before)
     }
-    fn params(&mut self, name: &str, params: &Params) {
-        self.text(name);
-        if params.iter().any(Option::is_some) {
-            self.text("<");
-            self.list(params.iter().flatten(), |p, &param| p.attr(param));
-            self.text(">");
-        }
+    fn declared(&mut self, dialect: &Dialect, def: &ParamDef, params: &Params) {
+        self.text(&def.name);
+        self.declared_params(dialect, def, params);
     }
     /// Writes `#dialect.text` or, if the text isn't a name with an optional `<...>`,
     /// `#dialect<text>`.
@@ -798,7 +821,7 @@ impl<'a> Printer<'a> {
             }
             TypeData::Dialect { definition, params } => {
                 let (dialect, def) = cx.type_def(*definition);
-                let text = self.apart(|p| p.params(&def.name, params));
+                let text = self.apart(|p| p.declared(dialect, def, params));
                 self.dialect_symbol('!', &dialect.name, &text);
             }
             _ => self.compound_type(ty),
@@ -923,15 +946,22 @@ impl<'a> Printer<'a> {
         if !self.options.generic
             && let Some(print) = op.def(self.cx).and_then(|def| def.print.as_ref())
         {
-            let name = self.cx.op_name(op.name());
-            let default = self.default_dialects.last().copied().unwrap_or("");
-            let short = name.strip_prefix(default).and_then(|rest| rest.strip_prefix('.'));
-            self.text(short.filter(|rest| !rest.contains('.')).unwrap_or(name));
+            self.op_name(op);
             print(self, op);
+        } else if !self.options.generic && self.can_format(op) {
+            self.op_name(op);
+            self.by_format(op);
         } else {
             self.quoted(self.cx.op_name(op.name()));
             self.generic_op(op);
         }
+    }
+    /// Writes a name without quotes, and without the dialect where that is known.
+    fn op_name(&mut self, op: OpRef<'a>) {
+        let name = self.cx.op_name(op.name());
+        let default = self.default_dialects.last().copied().unwrap_or("");
+        let short = name.strip_prefix(default).and_then(|rest| rest.strip_prefix('.'));
+        self.text(short.filter(|rest| !rest.contains('.')).unwrap_or(name));
     }
     /// Writes an operation in the generic form, without its name.
     pub fn generic_op(&mut self, op: OpRef<'a>) {

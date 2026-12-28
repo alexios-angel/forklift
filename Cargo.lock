@@ -167,7 +167,9 @@ dependencies = [
  "proptest",
  "rustc-hash",
  "rustc_apfloat",
+ "serde",
  "smallvec",
+ "toml",
 ]
 
 [[package]]

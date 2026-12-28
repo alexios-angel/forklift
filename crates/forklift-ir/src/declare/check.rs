@@ -1,0 +1,524 @@
+//! Checks an operation against its declaration.
+//!
+//! The order and the messages are those of the code that `mlir-tblgen` generates
+//! (`OpDefinitionsGen.cpp`) and of `mlir/lib/IR/Operation.cpp`, of LLVM 23.1.4.
+
+use super::{AttrSlot, Condition, Constraint, Count, RegionSlot, Rule, Shape, Slot, Subject};
+use crate::body::OpRef;
+use crate::context::Context;
+use crate::data::{Attr, AttrData, DYNAMIC, Type, TypeData};
+use crate::dialect::{Dialect, Trait};
+use crate::location::Checked;
+
+impl Condition {
+    /// Whether it holds for something in an operation of a dialect, whose enums it can name.
+    #[must_use]
+    pub fn holds_in(&self, cx: &Context, dialect: Option<&Dialect>, subject: Subject) -> bool {
+        self.holds(cx, subject, &|name, attr| is_case(cx, dialect, name, attr))
+    }
+}
+
+/// Whether an attribute is an integer of an enum's type and the number of one of its cases.
+fn is_case(cx: &Context, dialect: Option<&Dialect>, name: &str, attr: Attr) -> bool {
+    let cases = dialect.and_then(|dialect| dialect.enums.iter().find(|cases| cases.name == name));
+    let (Some(cases), AttrData::Integer { ty, .. }) = (cases, cx.attr_data(attr)) else {
+        return false;
+    };
+    let Some(value) = cx.as_i64(attr) else { return false };
+    let all = cases.cases.iter().fold(0, |all, case| all | case.1);
+    let is_one = cases.cases.iter().any(|case| case.1 == value);
+    *ty == cx.int_type(cases.width) && (is_one || cases.separator.is_some() && value & !all == 0)
+}
+
+/// How many of something there have to be.
+struct Needed {
+    fixed: usize,
+    open: bool,
+}
+
+impl Needed {
+    fn of(open: impl Iterator<Item = bool>) -> Self {
+        let mut needed = Self { fixed: 0, open: false };
+        for is_open in open {
+            if is_open { needed.open = true } else { needed.fixed += 1 }
+        }
+        needed
+    }
+    fn fits(&self, count: usize) -> bool {
+        if self.open { count >= self.fixed } else { count == self.fixed }
+    }
+}
+
+impl Shape {
+    /// Checks what can be known from the declaration, but not what a region ends with.
+    pub(crate) fn check(&self, cx: &Context, op: OpRef<'_>) -> Checked {
+        self.counts(op).map_or(Ok(()), |message| Err(op.op_error(cx, &message)))?;
+        for rule in self.rules.iter().filter(|rule| rule.is_structural()) {
+            self.structure(cx, op, rule)?;
+        }
+        let dialect = cx.op_dialect(op.name());
+        let attr = |name: &str| op.attr(cx, name);
+        // Those that are missing are looked for first, in the order of their names.
+        let is_missing = |slot: &&AttrSlot| {
+            !slot.optional && slot.default.is_none() && attr(&slot.name).is_none()
+        };
+        if let Some(missing) = self.attrs.iter().filter(is_missing).min_by_key(|slot| &slot.name) {
+            return Err(op.op_error(cx, &format!("requires attribute '{}'", missing.name)));
+        }
+        self.wrong_attr(cx, &attr, dialect)
+            .map_or(Ok(()), |message| Err(op.op_error(cx, &message)))?;
+        self.values(cx, op, dialect)?;
+        for rule in &self.rules {
+            self.relation(cx, op, rule)?;
+        }
+        self.region_sizes(cx, op)
+    }
+    /// Checks what only holds for the whole operation, after the check written by hand.
+    pub(crate) fn check_rest(&self, cx: &Context, op: OpRef<'_>) -> Checked {
+        for rule in &self.rules {
+            if let Rule::Trait(what) = rule
+                && !rule.is_structural()
+                && let Some(message) = native(cx, op, *what)
+            {
+                return Err(op.op_error(cx, &message));
+            }
+        }
+        Ok(())
+    }
+    /// Checks how each region ends, after all inside is checked.
+    pub(crate) fn check_ends(&self, cx: &Context, op: OpRef<'_>) -> Checked {
+        let end = self.rules.iter().find_map(|rule| match rule {
+            Rule::ImplicitEnd(end) => Some(end),
+            _ => None,
+        });
+        let Some(end) = end else { return Ok(()) };
+        for &region in op.regions() {
+            let last = op.body.entry(region).and_then(|block| op.body.last_op(block));
+            let Some(last) = last.map(|last| cx.op_name(op.body.name(last))) else { continue };
+            if last != end {
+                let message = format!("expects regions to end with '{end}', found '{last}'");
+                let note =
+                    format!("in custom textual format, the absence of terminator implies '{end}'");
+                return Err(op.op_error(cx, &message).note(op.loc(), note));
+            }
+        }
+        Ok(())
+    }
+    /// What is wrong with the number of parts.
+    fn counts(&self, op: OpRef<'_>) -> Option<String> {
+        let regions = Needed::of(self.regions.iter().map(|slot| slot.many));
+        let results = Needed::of(self.results.iter().map(|slot| slot.count != Count::One));
+        let successors = Needed::of(self.successors.iter().map(|slot| slot.many));
+        let operands = Needed::of(self.operands.iter().map(|slot| slot.count != Count::One));
+        let more = |needed: &Needed| if needed.open { " or more" } else { "" };
+        if !regions.fits(op.regions().len()) {
+            return Some(match regions.fixed {
+                0 => "requires zero regions".to_owned(),
+                1 if !regions.open => "requires one region".to_owned(),
+                fixed => format!("expected {fixed}{} regions", more(&regions)),
+            });
+        }
+        if !results.fits(op.results().len()) {
+            return Some(match results.fixed {
+                0 => "requires zero results".to_owned(),
+                1 if !results.open => "requires one result".to_owned(),
+                fixed => format!("expected {fixed}{} results", more(&results)),
+            });
+        }
+        let got = op.successors().len();
+        if !successors.fits(got) {
+            let least = if successors.open { "at least " } else { "" };
+            let plural = if successors.fixed == 1 && !successors.open { "" } else { "s" };
+            let fixed = successors.fixed;
+            return Some(format!("requires {least}{fixed} successor{plural} but found {got}"));
+        }
+        let got = op.operands().len();
+        (!operands.fits(got)).then(|| match operands.fixed {
+            0 => "requires zero operands".to_owned(),
+            1 if !operands.open => "requires a single operand".to_owned(),
+            fixed => format!("expected {fixed}{} operands, but found {got}", more(&operands)),
+        })
+    }
+    fn structure(&self, cx: &Context, op: OpRef<'_>, rule: &Rule) -> Checked {
+        let message = match rule {
+            Rule::Trait(Trait::OperandSegments) => {
+                segments(cx, op, "operandSegmentSizes", "operand", op.operands().len())
+            }
+            Rule::Trait(Trait::ResultSegments) => {
+                segments(cx, op, "resultSegmentSizes", "result", op.results().len())
+            }
+            Rule::Trait(Trait::NoRegionArguments) => region_arguments(op),
+            Rule::Trait(Trait::SingleBlock) | Rule::ImplicitEnd(_) => single_blocks(op, self),
+            Rule::Parent(names) => parent(cx, op, names),
+            _ => None,
+        };
+        message.map_or(Ok(()), |message| Err(op.op_error(cx, &message)))
+    }
+    /// What is wrong with the attributes, if something is. The text begins after the operation's
+    /// name.
+    pub(crate) fn wrong_attr(
+        &self,
+        cx: &Context,
+        attr: &dyn Fn(&str) -> Option<Attr>,
+        dialect: Option<&Dialect>,
+    ) -> Option<String> {
+        let wrong = self.attrs.iter().find(|slot| {
+            attr(&slot.name).is_some_and(|value| {
+                !slot.constraint.condition.holds_in(cx, dialect, Subject::Attr(value))
+            })
+        })?;
+        Some(format!(
+            "attribute '{}' failed to satisfy constraint: {}",
+            wrong.name, wrong.constraint.summary
+        ))
+    }
+    fn values(&self, cx: &Context, op: OpRef<'_>, dialect: Option<&Dialect>) -> Checked {
+        let operands: Vec<_> = op.operand_types().collect();
+        let groups = self.operand_groups(cx, op);
+        let sizes = Values { slots: &self.operands, types: &operands, kind: "operand" };
+        sizes.check(cx, op, dialect, groups)?;
+        let results: Vec<_> = op.result_types().collect();
+        let groups = self.result_groups(cx, op);
+        let sizes = Values { slots: &self.results, types: &results, kind: "result" };
+        sizes.check(cx, op, dialect, groups)
+    }
+    /// Checks what one value's type says about another's.
+    fn relation(&self, cx: &Context, op: OpRef<'_>, rule: &Rule) -> Checked {
+        let types = |name: &String| self.types_of(cx, op, name).unwrap_or_default();
+        let broken = match rule {
+            Rule::SameTypes(names) => {
+                let all: Vec<_> = names.iter().flat_map(types).collect();
+                let differ = all.iter().any(|ty| *ty != all[0]);
+                differ.then(|| format!("all of {{{}}} have same type", names.join(", ")))
+            }
+            Rule::TypesFollow { from, to, by, summary } => {
+                let known = types(from);
+                // An optional value that isn't there has no type to compare.
+                let differ = !known.is_empty() && by.of(cx, &known) != Some(types(to));
+                differ.then(|| summary.clone())
+            }
+            Rule::Trait(Trait::SameInputOutputTensorDims) => (!same_tensor_dims(cx, op))
+                .then(|| "input and output have the same tensor dimensions".to_owned()),
+            Rule::Trait(Trait::ConditionFitsShape) => (!condition_fits(cx, op))
+                .then(|| "condition is signless i1 or has matching shape".to_owned()),
+            _ => None,
+        };
+        broken.map_or(Ok(()), |summary| {
+            Err(op.op_error(cx, &format!("failed to verify that {summary}")))
+        })
+    }
+    fn region_sizes(&self, cx: &Context, op: OpRef<'_>) -> Checked {
+        let more = (op.regions().len() + 1).saturating_sub(self.regions.len());
+        let slots = self
+            .regions
+            .iter()
+            .flat_map(|slot| std::iter::repeat_n(slot, if slot.many { more } else { 1 }));
+        for (number, (slot, &region)) in slots.zip(op.regions()).enumerate() {
+            let count = op.body.region_blocks(region).count();
+            if let Some(size) = slot.wrong_size(count) {
+                let name = &slot.name;
+                let message =
+                    format!("region #{number} ('{name}') failed to verify constraint: {size}");
+                return Err(op.op_error(cx, &message));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl RegionSlot {
+    /// What the size has to be, if this number of blocks is wrong.
+    fn wrong_size(&self, count: usize) -> Option<String> {
+        let (least, most) = self.blocks?;
+        if count >= least && most.is_none_or(|most| count <= most) {
+            return None;
+        }
+        Some(match most {
+            Some(_) => format!("region with {least} blocks"),
+            None => format!("region with at least {least} blocks"),
+        })
+    }
+}
+
+impl Rule {
+    /// Whether it is about how many parts there are and where, which is checked first.
+    fn is_structural(&self) -> bool {
+        match self {
+            Self::Parent(_) | Self::ImplicitEnd(_) => true,
+            Self::Trait(what) => matches!(
+                what,
+                Trait::OperandSegments
+                    | Trait::ResultSegments
+                    | Trait::NoRegionArguments
+                    | Trait::SingleBlock
+            ),
+            Self::SameTypes(_) | Self::TypesFollow { .. } => false,
+        }
+    }
+}
+
+/// All operands or all results.
+struct Values<'a> {
+    slots: &'a [Slot],
+    types: &'a [Type],
+    kind: &'a str,
+}
+
+impl Values<'_> {
+    fn check(
+        &self,
+        cx: &Context,
+        op: OpRef<'_>,
+        dialect: Option<&Dialect>,
+        groups: Option<Vec<std::ops::Range<usize>>>,
+    ) -> Checked {
+        let kind = self.kind;
+        let Some(groups) = groups else {
+            return Err(op.op_error(cx, &format!("has a wrong number of {kind}s")));
+        };
+        for (slot, group) in self.slots.iter().zip(groups) {
+            if let Some(message) = self.wrong_group(cx, op, slot, &group) {
+                return Err(op.op_error(cx, &message));
+            }
+            let fits = |&number: &usize| {
+                let ty = Subject::Type(self.types[number]);
+                slot.constraint.condition.holds_in(cx, dialect, ty)
+            };
+            if let Some(number) = group.into_iter().find(|number| !fits(number)) {
+                let what = described(&slot.constraint, &slot.count);
+                let ty = cx.show_type(self.types[number]);
+                let message = format!("{kind} #{number} must be {what}, but got {ty}");
+                return Err(op.op_error(cx, &message));
+            }
+        }
+        Ok(())
+    }
+    /// What is wrong with the size of a group, if something is.
+    fn wrong_group(
+        &self,
+        cx: &Context,
+        op: OpRef<'_>,
+        slot: &Slot,
+        group: &std::ops::Range<usize>,
+    ) -> Option<String> {
+        let (kind, start, count) = (self.kind, group.start, group.len());
+        match &slot.count {
+            Count::Optional if count > 1 => Some(format!(
+                "{kind} group starting at #{start} requires 0 or 1 element, but found {count}"
+            )),
+            Count::Groups(sizes) => segments(cx, op, sizes, &slot.name, count),
+            _ => None,
+        }
+    }
+}
+
+/// What a value has to be, in words.
+fn described(constraint: &Constraint, count: &Count) -> String {
+    let summary = &constraint.summary;
+    match count {
+        Count::One | Count::Optional => summary.clone(),
+        Count::Many | Count::Groups(_) => format!("variadic of {summary}"),
+    }
+}
+
+/// What is wrong with an attribute that holds the sizes of groups.
+fn segments(cx: &Context, op: OpRef<'_>, attr: &str, kind: &str, total: usize) -> Option<String> {
+    let sizes = op.attr(cx, attr).filter(|&sizes| {
+        matches!(cx.attr_data(sizes), AttrData::DenseArray { element: Type::I32, .. })
+    });
+    let Some(sizes) = sizes.and_then(|sizes| cx.as_ints(sizes)) else {
+        return Some(format!("requires dense i32 array attribute '{attr}'"));
+    };
+    if sizes.iter().any(|&size| size < 0) {
+        return Some(format!("'{attr}' attribute cannot have negative elements"));
+    }
+    let sum: i64 = sizes.iter().sum();
+    (sum != i64::try_from(total).unwrap_or(-1)).then(|| {
+        format!(
+            "{kind} count ({total}) does not match with the total size ({sum}) specified in \
+             attribute '{attr}'"
+        )
+    })
+}
+
+fn region_arguments(op: OpRef<'_>) -> Option<String> {
+    let has_args =
+        |&region: &_| op.body.entry(region).is_some_and(|block| !op.body.args(block).is_empty());
+    let number = op.regions().iter().position(has_args)?;
+    Some(if op.regions().len() > 1 {
+        format!("region #{number} should have no arguments")
+    } else {
+        "region should have no arguments".to_owned()
+    })
+}
+
+fn single_blocks(op: OpRef<'_>, shape: &Shape) -> Option<String> {
+    let body = op.body;
+    for (number, &region) in op.regions().iter().enumerate() {
+        let Some(entry) = body.entry(region) else { continue };
+        if body.single_block(region).is_none() {
+            return Some(format!("expects region #{number} to have 0 or 1 blocks"));
+        }
+        let ends = !shape.has(Trait::NoTerminator);
+        if ends && body.first_op(entry).is_none() {
+            return Some("expects a non-empty block".to_owned());
+        }
+    }
+    None
+}
+
+fn parent(cx: &Context, op: OpRef<'_>, names: &[String]) -> Option<String> {
+    let around = op.parent().map(|around| cx.op_name(around.name()));
+    if around.is_some_and(|around| names.iter().any(|name| name == around)) {
+        return None;
+    }
+    let one_of = if names.len() == 1 { "" } else { "to be one of " };
+    Some(format!("expects parent op {one_of}'{}'", names.join(", ")))
+}
+
+fn sizes_fit(a: &[i64], b: &[i64]) -> bool {
+    let fits = |(&a, &b): (&i64, &i64)| a == b || a == DYNAMIC || b == DYNAMIC;
+    a.len() == b.len() && a.iter().zip(b).all(fits)
+}
+
+/// Whether two types can be the same shape once all sizes are known.
+#[must_use]
+pub fn shape_fits(cx: &Context, a: Type, b: Type) -> bool {
+    match (cx.element_type(a), cx.element_type(b)) {
+        (None, None) => true,
+        (Some(_), Some(_)) => match (cx.shape(a), cx.shape(b)) {
+            (Some(a), Some(b)) => sizes_fit(a, b),
+            _ => true,
+        },
+        _ => false,
+    }
+}
+
+/// Whether all of the types can be the same shape.
+#[must_use]
+pub fn shapes_fit(cx: &Context, types: &[Type]) -> bool {
+    let shaped = types.iter().filter(|&&ty| cx.element_type(ty).is_some()).count();
+    if shaped == 0 {
+        return true;
+    }
+    let is_scalable = |ty: &&Type| matches!(cx.type_data(**ty), TypeData::Vector { scalable, .. } if scalable.contains(&true));
+    let scalable = types.iter().filter(is_scalable).count();
+    if shaped != types.len() || scalable != 0 && scalable != types.len() {
+        return false;
+    }
+    let shapes: Vec<_> = types.iter().filter_map(|&ty| cx.shape(ty)).collect();
+    shapes.iter().enumerate().all(|(at, a)| shapes[at + 1..].iter().all(|b| sizes_fit(a, b)))
+}
+
+fn same_tensor_dims(cx: &Context, op: OpRef<'_>) -> bool {
+    let dims = |ty| match cx.type_data(ty) {
+        TypeData::Tensor { shape, .. } => &shape[..],
+        _ => &[],
+    };
+    let mut all = op.operand_types().take(1).chain(op.result_types()).map(dims);
+    let first = all.next();
+    all.all(|other| Some(other) == first)
+}
+
+fn condition_fits(cx: &Context, op: OpRef<'_>) -> bool {
+    let (Some(condition), Some(result)) = (op.operand_types().next(), op.result_types().next())
+    else {
+        return true;
+    };
+    condition == Type::I1 || cx.with_element(result, Type::I1) == condition
+}
+
+/// What is wrong by a trait that isn't about the structure.
+fn native(cx: &Context, op: OpRef<'_>, what: Trait) -> Option<String> {
+    let operands: Vec<_> = op.operand_types().collect();
+    let results: Vec<_> = op.result_types().collect();
+    let all = [&operands[..], &results[..]].concat();
+    let differ = |types: &[Type]| types.windows(2).any(|pair| pair[0] != pair[1]);
+    let elements_differ =
+        |types: &[Type]| differ(&types.iter().map(|&ty| cx.scalar_type(ty)).collect::<Vec<_>>());
+    let (is_wrong, message) = match what {
+        Trait::Terminator => {
+            let block = op.body.block_of(op.id);
+            let is_last = block.is_some_and(|block| op.body.last_op(block) == Some(op.id));
+            (!is_last, "must be the last operation in the parent block")
+        }
+        Trait::SameTypeOperands => {
+            (differ(&operands), "requires all operands to have the same type")
+        }
+        Trait::SameOperandsShape => {
+            (!shapes_fit(cx, &operands), "requires the same shape for all operands")
+        }
+        Trait::SameOperandsAndResultShape => {
+            (!shapes_fit(cx, &all), "requires the same shape for all operands and results")
+        }
+        Trait::SameOperandsElementType => {
+            (elements_differ(&operands), "requires the same element type for all operands")
+        }
+        Trait::SameOperandsAndResultElementType => {
+            (elements_differ(&all), "requires the same element type for all operands and results")
+        }
+        Trait::SameOperandsAndResultType => return same_types(cx, &operands, &results),
+        Trait::SameOperandsAndResultRank => return ranks(cx, &operands, &results),
+        Trait::Elementwise => return elementwise(cx, &operands, &results),
+        _ => return None,
+    };
+    is_wrong.then(|| message.to_owned())
+}
+
+fn same_types(cx: &Context, operands: &[Type], results: &[Type]) -> Option<String> {
+    let &first = results.first()?;
+    let encoding = |ty| match cx.type_data(ty) {
+        TypeData::Tensor { encoding, .. } => *encoding,
+        _ => None,
+    };
+    for &ty in results[1..].iter().chain(operands) {
+        if cx.scalar_type(ty) != cx.scalar_type(first) || !shape_fits(cx, ty, first) {
+            return Some("requires the same type for all operands and results".to_owned());
+        }
+        if encoding(first).is_some() && encoding(first) != encoding(ty) {
+            return Some("requires the same encoding for all operands and results".to_owned());
+        }
+    }
+    None
+}
+
+fn ranks(cx: &Context, operands: &[Type], results: &[Type]) -> Option<String> {
+    let rank = |&ty: &Type| cx.shape(ty).map(<[i64]>::len);
+    let first = operands.iter().chain(results).find_map(rank)?;
+    let differs = |types: &[Type]| types.iter().filter_map(rank).any(|rank| rank != first);
+    if differs(operands) {
+        return Some("operands don't have matching ranks".to_owned());
+    }
+    differs(results).then(|| "result type has different rank than operands".to_owned())
+}
+
+fn elementwise(cx: &Context, operands: &[Type], results: &[Type]) -> Option<String> {
+    let kind = |ty: Type| match cx.type_data(ty) {
+        TypeData::Vector { .. } => Some(0),
+        TypeData::Tensor { .. } => Some(1),
+        TypeData::UnrankedTensor { .. } => Some(2),
+        _ => None,
+    };
+    let mapped = |types: &[Type]| -> Vec<Type> {
+        types.iter().copied().filter(|&ty| kind(ty).is_some()).collect()
+    };
+    let (from, to) = (mapped(operands), mapped(results));
+    let message = match (from.is_empty(), to.is_empty()) {
+        (true, true) => return None,
+        (true, false) => "if a result is non-scalar, then at least one operand must be non-scalar",
+        (false, true) => {
+            "if an operand is non-scalar, then there must be at least one non-scalar result"
+        }
+        _ if to.len() != results.len() => {
+            "if an operand is non-scalar, then all results must be non-scalar"
+        }
+        _ => {
+            let all = [from, to].concat();
+            if all.iter().all(|&ty| kind(ty) == kind(all[0])) && shapes_fit(cx, &all) {
+                return None;
+            }
+            "all non-scalar operands/results must have the same shape and base type"
+        }
+    };
+    Some(message.to_owned())
+}

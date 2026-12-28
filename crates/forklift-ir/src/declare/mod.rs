@@ -1,5 +1,202 @@
-//! Dialects that are declared as data instead of written as code.
+//! Declarations of dialects, which are data: which operations there are, what each takes and gives,
+//! what always holds for it, and how it is written.
+//!
+//! They come from a TOML file for each dialect. For MLIR's own dialects `forklift-declare` writes
+//! the file from what `llvm-tblgen` says about MLIR's `.td` files.
 
+pub(crate) mod check;
 pub mod condition;
+pub mod format;
+mod load;
+pub(crate) mod params;
+mod shape;
+
+use std::sync::Arc;
 
 pub use condition::{Condition, Subject};
+pub use load::load;
+
+use crate::dialect::Trait;
+
+/// A named condition, with the words that an error uses for it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Constraint {
+    /// Its name in the declarations.
+    pub name: String,
+    /// What it asks for, such as `signless integer`.
+    pub summary: String,
+    /// The condition.
+    pub condition: Condition,
+    /// The one type that a value or attribute of this kind has. The text can leave it out.
+    pub only_type: Option<String>,
+}
+
+/// How many values a name stands for.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Count {
+    /// One.
+    One,
+    /// One or none.
+    Optional,
+    /// Any number.
+    Many,
+    /// Any number of groups, with their sizes in the attribute of this name.
+    Groups(String),
+}
+
+/// Operands or results with a name.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Slot {
+    /// The name.
+    pub name: String,
+    /// What the type of each has to be.
+    pub constraint: Arc<Constraint>,
+    /// How many there are.
+    pub count: Count,
+}
+
+/// An attribute with a name that the operation knows.
+#[derive(Clone, PartialEq, Debug)]
+pub struct AttrSlot {
+    /// The name.
+    pub name: String,
+    /// What it has to be.
+    pub constraint: Arc<Constraint>,
+    /// Whether it can be missing.
+    pub optional: bool,
+    /// The text of the attribute that a missing one stands for.
+    pub default: Option<String>,
+}
+
+/// Regions with a name.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RegionSlot {
+    /// The name.
+    pub name: String,
+    /// The least and the largest number of blocks, if they matter.
+    pub blocks: Option<(usize, Option<usize>)>,
+    /// Whether it stands for any number of regions.
+    pub many: bool,
+}
+
+/// Blocks to jump to, with a name.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SuccessorSlot {
+    /// The name.
+    pub name: String,
+    /// Whether it stands for any number of blocks.
+    pub many: bool,
+}
+
+/// How a type follows from another.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Derived {
+    /// The element type of a shaped type.
+    Element,
+    /// The same shape with `i1` elements.
+    BoolLike,
+    /// The inputs of a function type.
+    Inputs,
+    /// The results of a function type.
+    Results,
+    /// The type itself.
+    Same,
+}
+
+/// Something that holds for every operation of a kind, and is checked.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Rule {
+    /// A trait without parameters.
+    Trait(Trait),
+    /// The named values have one type.
+    SameTypes(Vec<String>),
+    /// The type of one follows from that of another. The text says what is wrong otherwise.
+    TypesFollow {
+        /// The value or attribute that is known.
+        from: String,
+        /// The value whose type follows.
+        to: String,
+        /// How.
+        by: Derived,
+        /// What holds, in words.
+        summary: String,
+    },
+    /// It is directly inside one of these.
+    Parent(Vec<String>),
+    /// Each region is one block that ends with this operation, which the text leaves out.
+    ImplicitEnd(String),
+}
+
+/// What a declaration says about an operation's parts.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Shape {
+    /// One line about it.
+    pub summary: String,
+    /// The operands.
+    pub operands: Vec<Slot>,
+    /// The results.
+    pub results: Vec<Slot>,
+    /// The attributes.
+    pub attrs: Vec<AttrSlot>,
+    /// The regions.
+    pub regions: Vec<RegionSlot>,
+    /// The blocks that it can jump to.
+    pub successors: Vec<SuccessorSlot>,
+    /// What else holds.
+    pub rules: Vec<Rule>,
+    /// Its syntax.
+    pub format: Option<String>,
+    /// The interfaces that MLIR gives it, by their C++ names.
+    pub interfaces: Vec<String>,
+}
+
+/// A set of named numbers.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Cases {
+    /// The name.
+    pub name: String,
+    /// What C++ calls it, for error messages.
+    pub cpp: String,
+    /// The width of the integer type that holds one.
+    pub width: u32,
+    /// The cases in order.
+    pub cases: Vec<(String, i64)>,
+    /// What stands between cases that are given together, if they can be.
+    pub separator: Option<String>,
+    /// Whether a case of several bits is written instead of these bits.
+    pub groups_first: bool,
+}
+
+/// What a parameter of a type or an attribute can be. Each is kept as an attribute.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ParamKind {
+    /// A number of up to 64 bits, as an `i64`.
+    Int,
+    /// `true` or `false`.
+    Bool,
+    /// A text.
+    String,
+    /// A type.
+    Type,
+    /// Any attribute.
+    Attr,
+    /// An attribute of this dialect with this name.
+    Declared(String, String),
+    /// One of the numbers of an enum, as an `i64`.
+    Case(String),
+    /// Several.
+    List(Box<ParamKind>),
+}
+
+/// A parameter of a type or an attribute.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ParamSlot {
+    /// The name.
+    pub name: String,
+    /// What it is.
+    pub kind: ParamKind,
+    /// Whether it can be missing.
+    pub optional: bool,
+    /// The text of what a missing one stands for.
+    pub default: Option<String>,
+}

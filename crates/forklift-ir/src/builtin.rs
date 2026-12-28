@@ -27,6 +27,7 @@ pub fn dialect() -> Dialect {
         verify: Some(Arc::new(verify_module)),
         print: Some(Arc::new(print_module)),
         parse: Some(Arc::new(parse_module)),
+        ..OpDef::default()
     };
     let cast = OpDef {
         name: "builtin.unrealized_conversion_cast".into(),

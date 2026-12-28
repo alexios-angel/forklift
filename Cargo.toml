@@ -23,7 +23,7 @@ rustc-hash = "2"
 rustc_apfloat = "0.2.3"
 serde = { version = "1", features = ["derive"] }
 smallvec = "1"
-toml = "1.2"
+toml = { version = "1.2", features = ["preserve_order"] }
 
 [profile.dev]
 opt-level = 1

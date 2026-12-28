@@ -46,8 +46,15 @@ impl<'a> Verifier<'a> {
 
     fn op(&self, op: OpId) -> Checked {
         let def = self.at(op).def(self.cx);
+        let shape = def.and_then(|def| def.shape.as_ref());
+        if let Some(shape) = shape {
+            shape.check(self.cx, self.at(op))?;
+        }
         if let Some(verify) = def.and_then(|def| def.verify.as_ref()) {
             verify(self.cx, self.at(op))?;
+        }
+        if let Some(shape) = shape {
+            shape.check_rest(self.cx, self.at(op))?;
         }
         self.tokens(op)?;
         for (number, &region) in self.body.regions(op).iter().enumerate() {
@@ -59,6 +66,9 @@ impl<'a> Verifier<'a> {
             }
         }
         self.isolated_ops(op)?;
+        if let Some(shape) = shape {
+            shape.check_ends(self.cx, self.at(op))?;
+        }
         if self.is_isolated(op) {
             self.isolation(op)?;
         }

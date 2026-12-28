@@ -43,6 +43,14 @@ pub struct ParsedOp {
     properties: Option<Attr>,
 }
 
+impl ParsedOp {
+    /// An attribute that was read, by its name.
+    #[must_use]
+    pub fn attr(&self, cx: &Context, name: &str) -> Option<Attr> {
+        self.attrs.iter().rfind(|entry| cx.text(entry.0) == name).map(|entry| entry.1)
+    }
+}
+
 /// Where a name stands for a value.
 #[derive(Clone, Copy)]
 struct Definition {
@@ -346,6 +354,11 @@ impl<'a> OpReader<'a> {
         self.awaited.insert(operand.at);
         Ok(value)
     }
+    /// Where the operation that is being read begins.
+    #[must_use]
+    pub fn op_loc(&self) -> Loc {
+        self.current.map_or(Loc::UNKNOWN, |current| current.1)
+    }
     /// The operation that an operand is for.
     fn user(&self, operand: Operand<'a>) -> (OpName, Loc) {
         let module = || (self.cx().name("builtin.module"), self.text.loc_at(operand.at));
@@ -577,10 +590,10 @@ impl<'a> OpReader<'a> {
         let loc = self.text.loc_at(self.text.token.start);
         let (name, def) = self.custom_name()?;
         let full = cx.op_name(name);
-        let Some(parse) = &def.parse else {
+        if def.parse.is_none() && def.format.is_none() {
             let message = format!("'{full}' op has no custom assembly form");
             return Err(Diagnostic::error(loc, message));
-        };
+        }
         let own = full.split('.').next().filter(|_| def.has(Trait::DefaultDialect));
         self.default_dialects.push(own.unwrap_or(""));
         self.current = Some((name, loc));
@@ -588,7 +601,10 @@ impl<'a> OpReader<'a> {
             self.open_body(name, loc);
         }
         let mut op = ParsedOp::default();
-        parse(self, &mut op)?;
+        match &def.parse {
+            Some(parse) => parse(self, &mut op)?,
+            None => self.by_format(def, &mut op)?,
+        }
         self.default_dialects.pop();
         self.finish_op(name, loc, op)
     }
@@ -794,7 +810,7 @@ impl Reader<'_> {
         Ok(count)
     }
     /// Reads a function type and gives its parts, without keeping the type.
-    fn signature(&mut self) -> Checked<(Vec<Type>, Vec<Type>)> {
+    pub(super) fn signature(&mut self) -> Checked<(Vec<Type>, Vec<Type>)> {
         if self.sees("(") {
             let mut inputs = Vec::new();
             self.list_in(Brackets::Round, "", |r| r.ty().map(|ty| inputs.push(ty)))?;
@@ -836,6 +852,7 @@ fn split_attrs(
         };
         properties.extend(entries.iter().copied().filter(is_property));
     }
+    cx.add_defaults(name, &mut properties);
     let properties = Some(cx.dict(properties)).filter(|&all| all != Attr::EMPTY);
     Ok((properties, cx.dict(others)))
 }

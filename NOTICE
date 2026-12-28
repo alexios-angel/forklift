@@ -15,8 +15,12 @@ Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm
   crates/forklift-filecheck/src/dump.rs   llvm/utils/FileCheck/FileCheck.cpp
   crates/forklift-filecheck/src/*.rs      llvm/lib/FileCheck/FileCheck.cpp
   crates/forklift-ir/src/affine.rs        mlir/lib/IR/AffineExpr.cpp
+  crates/forklift-ir/src/declare/check.rs   mlir/tools/mlir-tblgen/OpDefinitionsGen.cpp
+  crates/forklift-ir/src/declare/format.rs  mlir/tools/mlir-tblgen/FormatGen.cpp, OpFormatGen.cpp
+  crates/forklift-ir/src/declare/params.rs  mlir/tools/mlir-tblgen/AttrOrTypeFormatGen.cpp
   crates/forklift-ir/src/dominance.rs     mlir/lib/IR/Dominance.cpp
   crates/forklift-ir/src/text/*.rs        mlir/lib/AsmParser/*.cpp, mlir/lib/IR/AsmPrinter.cpp
+  crates/forklift-ir/src/text/format/*.rs mlir/tools/mlir-tblgen/OpFormatGen.cpp
   crates/forklift-ir/src/verify.rs        mlir/lib/IR/Verifier.cpp
   crates/forklift-lit/src/shell.rs        llvm/utils/lit/lit/ShUtil.py
   crates/forklift-lit/src/script.rs       llvm/utils/lit/lit/TestRunner.py, BooleanExpression.py

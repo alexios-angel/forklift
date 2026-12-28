@@ -1,0 +1,621 @@
+//! Reads and prints the parameters of declared types and attributes, and numbers with names.
+//!
+//! The syntax follows `mlir/tools/mlir-tblgen/AttrOrTypeFormatGen.cpp` and `EnumsGen.cpp` of LLVM
+//! 23.1.4.
+
+use super::format::{Element, Group, space_before};
+use super::{Cases, ParamKind, ParamSlot};
+use crate::context::Context;
+use crate::data::{Attr, Params, Type};
+use crate::dialect::{Dialect, ParamDef};
+use crate::location::Checked;
+use crate::text::{Kind, Printer, Reader};
+
+impl Cases {
+    /// The number of a case, or of several cases with the separator between them.
+    #[must_use]
+    pub fn number(&self, text: &str) -> Option<i64> {
+        let one = |name: &str| self.cases.iter().find(|case| case.0 == name).map(|case| case.1);
+        match self.separator.as_deref().map(str::trim) {
+            Some(separator) if !separator.is_empty() => {
+                text.split(separator).try_fold(0, |all, name| Some(all | one(name.trim())?))
+            }
+            _ => one(text),
+        }
+    }
+    /// The name of a number, or the names of the bits in it.
+    #[must_use]
+    pub fn text(&self, number: i64) -> String {
+        let exact = self.cases.iter().find(|case| case.1 == number);
+        let Some(separator) = &self.separator else {
+            return exact.map(|case| case.0.clone()).unwrap_or_default();
+        };
+        if number == 0 {
+            return exact.map(|case| case.0.clone()).unwrap_or_default();
+        }
+        let is_group = |case: &&(String, i64)| self.groups_first && case.1.count_ones() > 1;
+        let (mut rest, mut names) = (number, Vec::new());
+        for (name, value) in self.cases.iter().rev().filter(is_group) {
+            if rest & value == *value {
+                names.push(name.as_str());
+                rest &= !value;
+            }
+        }
+        let is_shown = |case: &&(String, i64)| case.1 != 0 && !is_group(case);
+        let left = self.cases.iter().filter(is_shown).filter(|case| rest & case.1 == case.1);
+        names.extend(left.map(|case| case.0.as_str()));
+        names.join(separator)
+    }
+    fn list(&self) -> String {
+        self.cases.iter().map(|case| case.0.as_str()).collect::<Vec<_>>().join(", ")
+    }
+}
+
+impl Dialect {
+    /// The set of named numbers with this name.
+    #[must_use]
+    pub fn cases(&self, name: &str) -> Option<&Cases> {
+        self.enums.iter().find(|cases| cases.name == name)
+    }
+}
+
+/// A type or an attribute that is being read.
+struct Reading<'d> {
+    dialect: &'d Dialect,
+    slots: &'d [ParamSlot],
+    values: Vec<Option<Attr>>,
+}
+
+impl Reading<'_> {
+    fn is_optional(&self, element: &Element) -> bool {
+        match element {
+            Element::Attr(at) => self.slots[*at].optional || self.slots[*at].default.is_some(),
+            Element::Ref(inner) | Element::Qualified(inner) => self.is_optional(inner),
+            Element::Custom(_, parts) => parts.first().is_some_and(|part| self.is_optional(part)),
+            _ => false,
+        }
+    }
+    /// The parameters that a struct lists.
+    fn members(&self, parts: &[Element]) -> Vec<Element> {
+        members(parts, self.slots.len())
+    }
+}
+
+fn members(parts: &[Element], count: usize) -> Vec<Element> {
+    match parts {
+        [Element::Params] => (0..count).map(Element::Attr).collect(),
+        _ => parts.to_vec(),
+    }
+}
+
+/// The parameter that a member of a struct is about.
+fn subject(element: &Element) -> Option<usize> {
+    match element {
+        Element::Attr(at) => Some(*at),
+        Element::Ref(inner) | Element::Qualified(inner) => subject(inner),
+        Element::Custom(_, parts) => parts.first().and_then(subject),
+        _ => None,
+    }
+}
+
+impl Reader<'_> {
+    /// Reads what comes after the name of a declared type or attribute. The type is that of an
+    /// attribute's value, if something else gives it.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn declared_params(
+        &mut self,
+        dialect: &Dialect,
+        def: &ParamDef,
+        ty: Option<Type>,
+    ) -> Checked<Params> {
+        let at = self.place();
+        let mut reading =
+            Reading { dialect, slots: &def.params, values: vec![None; def.params.len()] };
+        if let Some(typed) = def.typed_by {
+            reading.values[typed] = ty.map(|ty| self.context().type_attr(ty));
+            if ty.is_none() && !def.params[typed].optional {
+                return self.fail_at(at, "expected a trailing type");
+            }
+        }
+        if let Some(parse) = &def.parse {
+            return parse(self, ty);
+        }
+        self.param_elements(def.format.as_deref().unwrap_or(&[]), &mut reading)?;
+        for (slot, value) in def.params.iter().zip(&mut reading.values) {
+            if value.is_none()
+                && let Some(default) = &slot.default
+            {
+                *value = Some(self.default_param(dialect, slot, default)?);
+            }
+        }
+        let params: Params = reading.values.into();
+        match def.verify.as_ref().map(|verify| verify(self.context(), &params)) {
+            Some(Err(message)) => self.fail_at(at, message),
+            _ => Ok(params),
+        }
+    }
+    fn default_param(&self, dialect: &Dialect, slot: &ParamSlot, text: &str) -> Checked<Attr> {
+        let cx = self.context();
+        if let ParamKind::Case(name) = &slot.kind
+            && let Some(number) = dialect.cases(name).and_then(|cases| cases.number(text))
+        {
+            return Ok(cx.int(Type::I64, number));
+        }
+        crate::text::parse_attr(cx, text)
+    }
+    fn param_elements(&mut self, elements: &[Element], reading: &mut Reading<'_>) -> Checked {
+        elements.iter().try_for_each(|element| self.param_element(element, reading))
+    }
+    fn param_element(&mut self, element: &Element, reading: &mut Reading<'_>) -> Checked {
+        match element {
+            Element::Literal(text) => self.expect(text, &format!("expected '{text}'")),
+            Element::Attr(at) => self.param(*at, reading),
+            Element::Qualified(inner) => self.param_element(inner, reading),
+            Element::Params => self.all_params(reading),
+            Element::Struct(parts) => {
+                let parts = reading.members(parts);
+                self.struct_params(&parts, reading)
+            }
+            Element::Group(group) => self.param_group(group, reading),
+            Element::Custom(name, parts) => {
+                let directive = reading.dialect.directive(name);
+                let Some(directive) = directive.and_then(|directive| directive.read_params) else {
+                    return self.fail(format!("custom<{name}> isn't supported yet"));
+                };
+                directive(self, parts, &mut reading.values)
+            }
+            _ => Ok(()),
+        }
+    }
+    fn all_params(&mut self, reading: &mut Reading<'_>) -> Checked {
+        let count = reading.slots.len();
+        for at in 0..count {
+            if at > 0 && !self.accept(",") {
+                let can_end = (at..count).all(|at| reading.is_optional(&Element::Attr(at)));
+                return if can_end { Ok(()) } else { self.wrong_token("expected ','") };
+            }
+            self.param(at, reading)?;
+        }
+        Ok(())
+    }
+    fn param_group(&mut self, group: &Group, reading: &mut Reading<'_>) -> Checked {
+        let then = Group::to_read(&group.then);
+        let is_there = match &then[0] {
+            Element::Literal(text) => self.accept(text),
+            Element::Struct(_) => self.sees_word(),
+            Element::Custom(..) | Element::Params | Element::Attr(_) => self.sees_param(),
+            _ => false,
+        };
+        if !is_there {
+            return self.param_elements(Group::to_read(&group.otherwise), reading);
+        }
+        let rest = if matches!(then[0], Element::Literal(_)) { &then[1..] } else { then };
+        self.param_elements(rest, reading)
+    }
+    /// Whether what is next could be a parameter.
+    fn sees_param(&self) -> bool {
+        self.sees_attr() || self.sees_word() || matches!(self.token.kind, Kind::Integer)
+    }
+    fn struct_params(&mut self, parts: &[Element], reading: &mut Reading<'_>) -> Checked {
+        let is_optional = parts.iter().all(|part| reading.is_optional(part));
+        if is_optional && !self.sees_word() {
+            return Ok(());
+        }
+        let mut seen = vec![false; parts.len()];
+        loop {
+            let at = self.place();
+            let Some(name) = self.accept_word() else {
+                return self.fail("expected a parameter name in struct");
+            };
+            let is_named = |part: &Element| {
+                subject(part).is_some_and(|param| reading.slots[param].name == name)
+            };
+            let member = parts.iter().position(is_named).filter(|&member| !seen[member]);
+            self.expect("=", "expected '='")?;
+            let Some(member) = member else {
+                let message = format!("duplicate or unknown struct parameter name: {name}");
+                return self.fail_at(at, message);
+            };
+            seen[member] = true;
+            let bracketed =
+                member + 1 != parts.len() && is_open_list(&parts[member], reading.slots);
+            if bracketed {
+                self.expect("[", "expected '['")?;
+            }
+            self.param_element(&parts[member], reading)?;
+            if bracketed {
+                self.expect("]", "expected ']'")?;
+            }
+            if !self.accept(",") {
+                break;
+            }
+        }
+        let missing =
+            parts.iter().zip(seen).find(|(part, seen)| !seen && !reading.is_optional(part));
+        match missing.and_then(|(part, _)| subject(part)) {
+            None => Ok(()),
+            Some(param) => {
+                let name = &reading.slots[param].name;
+                self.fail(format!("struct is missing required parameter: {name}"))
+            }
+        }
+    }
+    fn param(&mut self, at: usize, reading: &mut Reading<'_>) -> Checked {
+        let slot = &reading.slots[at];
+        let value = self.param_value(reading.dialect, &slot.kind)?;
+        reading.values[at] = Some(value);
+        Ok(())
+    }
+    fn param_value(&mut self, dialect: &Dialect, kind: &ParamKind) -> Checked<Attr> {
+        let cx = self.context();
+        match kind {
+            ParamKind::Int => self.param_int(),
+            ParamKind::Bool => match () {
+                () if self.accept("true") => Ok(Attr::TRUE),
+                () if self.accept("false") => Ok(Attr::FALSE),
+                () => self.fail("expected 'true' or 'false'"),
+            },
+            ParamKind::String => match self.accept_string() {
+                Some(text) => Ok(cx.string(&text)),
+                None => self.fail("expected string"),
+            },
+            ParamKind::Type => self.ty().map(|ty| cx.type_attr(ty)),
+            ParamKind::Attr => self.attr(),
+            ParamKind::Declared(of, name) => self.short_attr(of, name, None),
+            ParamKind::Case(name) => match dialect.cases(name) {
+                Some(cases) => self.case(cases).map(|number| cx.int(Type::I64, number)),
+                None => self.fail(format!("the enum '{name}' isn't declared")),
+            },
+            ParamKind::List(item) => {
+                let mut items = Vec::new();
+                self.list(|r| r.param_value(dialect, item).map(|value| items.push(value)))?;
+                Ok(cx.array(&items))
+            }
+        }
+    }
+    fn param_int(&mut self) -> Checked<Attr> {
+        let at = self.place();
+        let negative = self.accept("-");
+        let digits = self.expect_kind(Kind::Integer, "expected integer value")?;
+        let value = crate::int::Int::parse(digits).and_then(|value| {
+            let value = num_bigint::BigInt::from(value);
+            i128::try_from(if negative { -value } else { value }).ok()
+        });
+        let in_range = |value: &i128| (i128::from(i64::MIN)..=i128::from(u64::MAX)).contains(value);
+        match value.filter(in_range) {
+            // A number of 64 bits without a sign wraps around.
+            Some(value) => Ok(self.context().int(Type::I64, value as i64)),
+            None => self.fail_at(at, "integer value too large"),
+        }
+    }
+    /// Reads the name of a case. Cases that can be given together have their separator between
+    /// them.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn case(&mut self, cases: &Cases) -> Checked<i64> {
+        let at = self.place();
+        let mut number = 0;
+        loop {
+            let text = self.accept_string();
+            let word = match text {
+                Some(text) => text,
+                None => match self.accept_word() {
+                    Some(word) => word.to_owned(),
+                    None => return self.fail("expected valid keyword or string"),
+                },
+            };
+            let Some(one) = cases.number(&word) else {
+                let (cpp, list) = (&cases.cpp, cases.list());
+                return self.fail_at(at, format!("expected {cpp} to be one of: {list}"));
+            };
+            number |= one;
+            let separator = cases.separator.as_deref().map(str::trim);
+            if !separator.is_some_and(|separator| self.accept(separator)) {
+                return Ok(number);
+            }
+        }
+    }
+    /// Reads an attribute of a declared kind, which can leave out its dialect and name.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn short_attr(&mut self, dialect: &str, name: &str, ty: Option<Type>) -> Checked<Attr> {
+        let cx = self.context();
+        let at = self.place();
+        let number = cx.attr_number(dialect, name);
+        let short = number.map(|number| (number, cx.attr_def(number)));
+        let attr = match short {
+            Some((definition, (dialect, def)))
+                if self.token.kind != Kind::Hash && def.has_syntax() =>
+            {
+                let params = self.declared_params(dialect, def, ty)?;
+                return Ok(cx.attr(crate::data::AttrData::Dialect { definition, params }));
+            }
+            _ => self.attr_of(ty)?,
+        };
+        match cx.attr_data(attr) {
+            crate::data::AttrData::Dialect { definition, .. } if Some(*definition) == number => {
+                Ok(attr)
+            }
+            _ => self.fail_at(at, "invalid kind of attribute specified"),
+        }
+    }
+    /// Reads a type of a declared kind, which can leave out its dialect and name.
+    ///
+    /// # Errors
+    /// What is wrong with the text.
+    pub fn short_type(&mut self, dialect: &str, name: &str) -> Checked<Type> {
+        let cx = self.context();
+        let short = cx.type_number(dialect, name).map(|number| (number, cx.type_def(number)));
+        match short {
+            Some((definition, (dialect, def)))
+                if self.token.kind != Kind::Exclamation && def.has_syntax() =>
+            {
+                let params = self.declared_params(dialect, def, None)?;
+                Ok(cx.ty(crate::data::TypeData::Dialect { definition, params }))
+            }
+            _ => self.ty(),
+        }
+    }
+}
+
+/// Whether a parameter is a list that needs brackets when something comes after it.
+fn is_open_list(part: &Element, slots: &[ParamSlot]) -> bool {
+    matches!(part, Element::Attr(at) if matches!(slots[*at].kind, ParamKind::List(_)))
+}
+
+/// How the text before a part ends, which decides on a space.
+#[derive(Clone, Copy)]
+pub(crate) struct Spacing {
+    pub(crate) wants_space: bool,
+    pub(crate) after_sign: bool,
+}
+
+impl Spacing {
+    /// Writes a literal.
+    pub(crate) fn literal(&mut self, p: &mut Printer<'_>, text: &str) {
+        if self.wants_space && space_before(text, self.after_sign) {
+            p.text(" ");
+        }
+        p.text(text);
+        self.pass_literal(text);
+    }
+    pub(crate) fn pass_literal(&mut self, text: &str) {
+        self.wants_space = text.len() != 1 || !"<({[".contains(text);
+        self.after_sign = !text.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic());
+    }
+    /// Goes past parts that aren't written. MLIR decides on spaces when it generates the code, so
+    /// they count too.
+    pub(crate) fn pass<'e>(&mut self, elements: impl IntoIterator<Item = &'e Element>) {
+        elements.into_iter().for_each(|element| self.pass_one(element));
+    }
+    fn pass_one(&mut self, element: &Element) {
+        match element {
+            Element::Literal(text) => self.pass_literal(text),
+            Element::Space(wanted) => *self = Self { wants_space: false, after_sign: !wanted },
+            Element::NewLine => {}
+            Element::Group(group) => self.pass(group.then.iter().chain(&group.otherwise)),
+            Element::Clauses(clauses) => {
+                for (word, parts) in clauses {
+                    self.pass_literal(word);
+                    self.pass(parts);
+                }
+            }
+            Element::AttrDict { .. } | Element::PropDict => self.after_sign = false,
+            _ => *self = Self { wants_space: true, after_sign: false },
+        }
+    }
+    /// Writes a space, or takes back the one that would come.
+    pub(crate) fn space(&mut self, p: &mut Printer<'_>, wanted: bool) {
+        if wanted {
+            p.text(" ");
+        }
+        self.after_sign = !wanted;
+        self.wants_space = false;
+    }
+    /// Writes the space before something that isn't a literal.
+    pub(crate) fn before(&mut self, p: &mut Printer<'_>) {
+        if self.wants_space || !self.after_sign {
+            p.text(" ");
+        }
+        self.after_sign = false;
+        self.wants_space = true;
+    }
+}
+
+/// A type or an attribute to print.
+struct Showing<'d> {
+    dialect: &'d Dialect,
+    slots: &'d [ParamSlot],
+    values: &'d Params,
+    spacing: Spacing,
+}
+
+impl Showing<'_> {
+    /// Whether a parameter is there and isn't what a missing one stands for.
+    fn is_there(&self, cx: &Context, element: &Element) -> bool {
+        let all = |parts: &[Element]| parts.iter().any(|part| self.is_there(cx, part));
+        match element {
+            Element::Attr(at) => {
+                let (slot, value) = (&self.slots[*at], self.values[*at]);
+                let default = slot.default.as_ref().and_then(|text| match &slot.kind {
+                    ParamKind::Case(name) => {
+                        Some(cx.int(Type::I64, self.dialect.cases(name)?.number(text)?))
+                    }
+                    _ => crate::text::parse_attr(cx, text).ok(),
+                });
+                value.is_some() && value != default
+            }
+            Element::Struct(parts) => all(&members(parts, self.slots.len())),
+            Element::Params => all(&members(&[Element::Params], self.slots.len())),
+            Element::Custom(_, parts) => all(parts),
+            Element::Qualified(inner) | Element::Ref(inner) => self.is_there(cx, inner),
+            _ => true,
+        }
+    }
+}
+
+impl<'a> Printer<'a> {
+    /// Writes what comes after the name of a declared type or attribute.
+    pub(crate) fn declared_params(&mut self, dialect: &Dialect, def: &ParamDef, values: &Params) {
+        if let Some(print) = &def.print {
+            return print(self, values);
+        }
+        let elements = def.format.as_deref().unwrap_or(&[]);
+        let spacing = Spacing { wants_space: false, after_sign: true };
+        let mut showing = Showing { dialect, slots: &def.params, values, spacing };
+        self.show_elements(elements, &mut showing);
+    }
+    fn show_elements(&mut self, elements: &[Element], showing: &mut Showing<'_>) {
+        for element in elements {
+            self.show_element(element, showing);
+        }
+    }
+    fn show_element(&mut self, element: &Element, showing: &mut Showing<'_>) {
+        let cx = self.context();
+        match element {
+            Element::Literal(text) => showing.spacing.literal(self, text),
+            Element::Space(wanted) => showing.spacing.space(self, *wanted),
+            Element::Params => self.show_members(&[Element::Params], showing, false),
+            Element::Struct(parts) => self.show_members(parts, showing, true),
+            Element::Group(group) => {
+                if showing.is_there(cx, &group.anchor) == group.inverted {
+                    showing.spacing.pass(&group.then);
+                    self.show_elements(&group.otherwise, showing);
+                } else {
+                    self.show_elements(&group.then, showing);
+                    showing.spacing.pass(&group.otherwise);
+                }
+            }
+            Element::Attr(_) | Element::Qualified(_) | Element::Custom(..) => {
+                if showing.is_there(cx, element) {
+                    showing.spacing.before(self);
+                    self.show_value(element, showing);
+                } else {
+                    showing.spacing.pass([element]);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn show_members(&mut self, parts: &[Element], showing: &mut Showing<'_>, named: bool) {
+        let cx = self.context();
+        let parts = members(parts, showing.slots.len());
+        let shown: Vec<_> = parts.iter().filter(|part| showing.is_there(cx, part)).collect();
+        if shown.is_empty() {
+            return showing.spacing.pass([&Element::Params]);
+        }
+        showing.spacing.before(self);
+        for (number, part) in shown.into_iter().enumerate() {
+            if number > 0 {
+                self.text(", ");
+            }
+            let bracketed =
+                named && parts.last() != Some(part) && is_open_list(part, showing.slots);
+            if named && let Some(param) = subject(part) {
+                self.text(&showing.slots[param].name);
+                self.text(if bracketed { " = [" } else { " = " });
+            }
+            self.show_value(part, showing);
+            if bracketed {
+                self.text("]");
+            }
+        }
+    }
+    fn show_value(&mut self, element: &Element, showing: &Showing<'_>) {
+        match element {
+            Element::Attr(at) => {
+                if let Some(value) = showing.values[*at] {
+                    self.param_value(showing.dialect, &showing.slots[*at].kind, value);
+                }
+            }
+            Element::Qualified(inner) => {
+                if let Some(value) = subject(inner).and_then(|at| showing.values[at]) {
+                    self.attr(value);
+                }
+            }
+            Element::Custom(name, parts) => {
+                let directive = showing.dialect.directive(name);
+                if let Some(print) = directive.and_then(|directive| directive.print_params) {
+                    print(self, parts, showing.values);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn param_value(&mut self, dialect: &Dialect, kind: &ParamKind, value: Attr) {
+        let cx = self.context();
+        match kind {
+            ParamKind::Int | ParamKind::Bool => {
+                self.attr_with(value, crate::text::TypeSuffix::Omit);
+            }
+            ParamKind::String | ParamKind::Attr | ParamKind::Type => self.attr(value),
+            ParamKind::Declared(..) => self.short_attr(value),
+            ParamKind::Case(name) => {
+                let number = cx.as_i64(value).unwrap_or(0);
+                self.text(&dialect.cases(name).map(|cases| cases.text(number)).unwrap_or_default());
+            }
+            ParamKind::List(item) => {
+                self.list(cx.as_array(value).unwrap_or(&[]), |p, &value| {
+                    p.param_value(dialect, item, value);
+                });
+            }
+        }
+    }
+    /// Writes an attribute without its dialect and name, if it is a declared one with a syntax.
+    pub fn short_attr(&mut self, attr: Attr) {
+        let cx = self.context();
+        if let crate::data::AttrData::Dialect { definition, params } = cx.attr_data(attr)
+            && let (dialect, def) = cx.attr_def(*definition)
+            && def.has_syntax()
+            && !self.is_collecting()
+            && !self.alias_of(attr)
+        {
+            return self.declared_params(dialect, def, params);
+        }
+        self.attr(attr);
+    }
+    /// Writes a type without its dialect and name, if it is a declared one with a syntax.
+    pub fn short_type(&mut self, ty: Type) {
+        let cx = self.context();
+        if let crate::data::TypeData::Dialect { definition, params } = cx.type_data(ty)
+            && let (dialect, def) = cx.type_def(*definition)
+            && def.has_syntax()
+            && !self.is_collecting()
+            && !self.alias_of_type(ty)
+        {
+            return self.declared_params(dialect, def, params);
+        }
+        self.ty(ty);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flags(groups_first: bool) -> Cases {
+        let cases = [("none", 0), ("a", 1), ("b", 2), ("c", 4), ("ab", 3), ("all", 7)];
+        Cases {
+            name: "Flags".into(),
+            cpp: "Flags".into(),
+            width: 32,
+            cases: cases.map(|(name, value)| (name.to_owned(), value)).to_vec(),
+            separator: Some(",".into()),
+            groups_first,
+        }
+    }
+
+    #[test]
+    fn names_of_bits() {
+        for (number, text) in [(0, "none"), (3, "ab"), (5, "a,c"), (7, "all")] {
+            assert_eq!(flags(true).text(number), text);
+            assert_eq!(flags(true).number(text), Some(number));
+        }
+        assert_eq!(flags(false).text(3), "a,b,ab");
+        assert_eq!(flags(true).number("a,x"), None);
+    }
+}

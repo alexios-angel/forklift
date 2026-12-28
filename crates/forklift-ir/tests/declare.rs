@@ -1,0 +1,162 @@
+//! Operations, types and attributes that are declared as data. The syntax was checked against what
+//! `mlir-opt` 23.1.4 prints for the same formats in MLIR's own dialects.
+
+use forklift_ir::Context;
+use forklift_ir::declare::load;
+use forklift_ir::location::Diagnostic;
+use forklift_ir::text::{PrintOptions, parse, print_op};
+use forklift_ir::verify::verify;
+
+const DIALECT: &str = r##"
+name = "toy"
+[type_constraint.Int]
+summary = "signless integer"
+is = "signless"
+[type_constraint.Any]
+summary = "any type"
+is = "any"
+[type_constraint.I1]
+summary = "1-bit signless integer"
+is = "signless(1)"
+type = "i1"
+[attr_constraint.Text]
+summary = "string attribute"
+is = "string"
+[attr_constraint.Unit]
+summary = "unit attribute"
+is = "unit"
+[attr_constraint.Mode]
+summary = "a mode"
+is = "is(toy.mode)"
+[enum.Speed]
+summary = "how fast"
+cpp = "Speed"
+width = 32
+cases = { slow = 0, fast = 1 }
+[attr.mode]
+summary = "a mode"
+params = { value = "enum Speed" }
+format = "`<` $value `>`"
+[type.box]
+summary = "holds a value"
+params = { inner = "type", size = "int?" }
+format = "`<` $inner (`,` $size^)? `>`"
+[op.add]
+summary = "adds"
+operands = { lhs = "Int", rhs = "Int" }
+attributes = { mode = "Mode = #toy.mode<slow>" }
+results = { result = "Int" }
+traits = ["SameOperandsAndResultType"]
+format = "$lhs `,` $rhs (`mode` `` $mode^)? attr-dict `:` type($result)"
+[op.less]
+summary = "compares"
+operands = { lhs = "Int", rhs = "Int" }
+results = { result = "I1" }
+traits = ["AllTypesMatch(lhs, rhs)"]
+format = "$lhs `,` $rhs attr-dict `:` type($lhs)"
+[op.call]
+summary = "calls"
+operands = { args = "Any*" }
+attributes = { name = "Text", quiet = "Unit?" }
+results = { out = "Any*" }
+format = "$name (`quiet` $quiet^)? `(` $args `)` attr-dict `:` functional-type($args, $out)"
+[op.maybe]
+summary = "has an optional operand"
+operands = { arg = "Any?" }
+format = "(`with` $arg^ `:` type($arg)):(`empty`)? attr-dict"
+[op.many]
+summary = "needs two attributes"
+attributes = { b = "Text", a = "Text" }
+[op.hold]
+summary = "has a region"
+regions = { body = "any" }
+traits = ["NoTerminator"]
+format = "$body attr-dict"
+"##;
+
+fn read(text: &str, generic: bool) -> Result<String, String> {
+    let cx = Context::new(vec![load(DIALECT).unwrap()]);
+    let all = format!("%0:2 = \"toy.call\"() {{name = \"x\"}} : () -> (i32, i32)\n{text}\n");
+    let source = cx.add_source("t", &all);
+    let shown = |error: &Diagnostic| error.render(&cx).lines().next().unwrap_or("").to_owned();
+    let body = parse(&cx, source, 0..all.len()).map_err(|errors| shown(&errors[0]))?;
+    verify(&cx, body.op(body.root())).map_err(|error| shown(&error))?;
+    let options = PrintOptions { generic, ..PrintOptions::default() };
+    let printed = print_op(&cx, body.op(body.root()), &options);
+    let is_end = |line: &str| line == "}" || line == "}) : () -> ()";
+    let lines = printed.lines().skip(2).take_while(|line| !is_end(line));
+    Ok(lines.map(|line| line.strip_prefix("  ").unwrap_or(line)).collect::<Vec<_>>().join("\n"))
+}
+
+/// Texts that are printed as they were read.
+#[test]
+fn formats_come_back() {
+    let cases = [
+        "%1 = toy.add %0#0, %0#1 : i32",
+        "%1 = toy.add %0#0, %0#1 mode<fast> {a = 1 : i32} : i32",
+        "%1 = toy.less %0#0, %0#1 : i32",
+        "toy.call \"f\"() : () -> ()",
+        "%1 = toy.call \"f\" quiet(%0#0, %0#1) : (i32, i32) -> i32",
+        "toy.maybe with %0#0 : i32",
+        "toy.maybe empty",
+        "toy.maybe empty {a}",
+        "toy.hold {\n  toy.maybe empty\n}",
+        "%1 = toy.call \"f\"() : () -> !toy.box<i32>",
+        "%1 = toy.call \"f\"() : () -> !toy.box<!toy.box<i32>, 4>",
+        "toy.maybe empty {a = #toy.mode<fast>}",
+    ];
+    for text in cases {
+        assert_eq!(read(text, false).as_deref(), Ok(text));
+        let generic = read(text, true).unwrap();
+        assert_eq!(read(&generic, false).as_deref(), Ok(text), "through {generic}");
+    }
+}
+
+#[test]
+fn defaults_are_filled_in() {
+    let generic = read("%1 = toy.add %0#0, %0#1 : i32", true).unwrap();
+    let text = "%1 = \"toy.add\"(%0#0, %0#1) <{mode = #toy.mode<slow>}> : (i32, i32) -> i32";
+    assert_eq!(generic, text);
+}
+
+#[test]
+fn errors_name_the_place() {
+    let cases = [
+        ("toy.add %0#0 : i32", "2:13: error: expected ','"),
+        ("%1 = toy.add %0#0, %0#1 : f32", "2:27: error: invalid kind of type specified"),
+        (
+            "%1 = toy.add %0#0, %0#1 mode <best> : i32",
+            "2:31: error: expected Speed to be one of: slow, fast",
+        ),
+        ("%1 = toy.add %0#0, %0#1 mode <fast : i32", "2:35: error: expected '>'"),
+        ("toy.nothing", "2:1: error: custom op 'toy.nothing' is unknown"),
+        (
+            "toy.maybe empty {a = !toy.bag<i32>}",
+            "2:27: error: unknown  type `bag` in dialect `toy`",
+        ),
+        (
+            "toy.maybe empty {a = #toy.mood<fast>}",
+            "2:27: error: unknown attribute `mood` in dialect `toy`",
+        ),
+        ("\"toy.call\"() : () -> ()", "2:1: error: 'toy.call' op requires attribute 'name'"),
+        ("\"toy.many\"() : () -> ()", "2:1: error: 'toy.many' op requires attribute 'a'"),
+        (
+            "\"toy.call\"() {name = 1 : i32} : () -> ()",
+            "2:1: error: 'toy.call' op attribute 'name' failed to satisfy constraint: \
+             string attribute",
+        ),
+        ("\"toy.hold\"() : () -> ()", "2:1: error: 'toy.hold' op requires one region"),
+        (
+            "\"toy.maybe\"(%0#0, %0#1) : (i32, i32) -> ()",
+            "2:1: error: 'toy.maybe' op operand group starting at #0 requires 0 or 1 element, \
+             but found 2",
+        ),
+        (
+            "%1 = \"toy.less\"(%0#0, %0#1) : (i32, i32) -> i32",
+            "2:6: error: 'toy.less' op result #0 must be 1-bit signless integer, but got i32",
+        ),
+    ];
+    for (text, error) in cases {
+        assert_eq!(read(text, false), Err(format!("t:{error}")), "{text}");
+    }
+}

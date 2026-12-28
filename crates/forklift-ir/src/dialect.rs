@@ -4,8 +4,11 @@ use std::sync::Arc;
 
 use crate::body::OpRef;
 use crate::context::Context;
+use crate::data::{Attr, Params, Type};
+use crate::declare::format::{Element, Format};
+use crate::declare::{Cases, ParamSlot, Shape};
 use crate::location::Checked;
-use crate::text::{OpReader, ParsedOp, Printer};
+use crate::text::{FormatState, OpReader, ParsedOp, Printer, Reader};
 
 /// A set of operations, types and attributes with a common first name.
 #[derive(Clone, Default)]
@@ -20,33 +23,139 @@ pub struct Dialect {
     pub types: Vec<ParamDef>,
     /// The attributes.
     pub attrs: Vec<ParamDef>,
+    /// Sets of named numbers.
+    pub enums: Vec<Cases>,
+    /// The parts of formats that are written by hand.
+    pub directives: Vec<Directive>,
 }
 
-/// Something that holds for every operation of a kind.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Trait {
+impl Dialect {
+    /// The part of a format with this name.
+    #[must_use]
+    pub fn directive(&self, name: &str) -> Option<&Directive> {
+        self.directives.iter().find(|directive| directive.name == name)
+    }
+}
+
+/// Reads a part of an operation. The elements are the arguments of `custom<...>(...)`.
+pub type ReadPart =
+    for<'a> fn(&mut OpReader<'a>, &[Element], &mut FormatState<'a>, &mut ParsedOp) -> Checked;
+
+/// `custom<Name>(...)` in a format.
+#[derive(Clone, Default)]
+pub struct Directive {
+    /// The name.
+    pub name: &'static str,
+    /// Tells whether the part is there, where it can be left out.
+    pub is_next: Option<fn(&OpReader<'_>) -> bool>,
+    /// Reads it in an operation.
+    pub read: Option<ReadPart>,
+    /// Prints it in an operation.
+    pub print: Option<for<'a> fn(&mut Printer<'a>, &[Element], OpRef<'a>)>,
+    /// Reads it in a type or an attribute.
+    pub read_params: Option<ReadParams>,
+    /// Prints it in a type or an attribute.
+    pub print_params: Option<fn(&mut Printer<'_>, &[Element], &Params)>,
+}
+
+/// Reads a part of a type's or an attribute's syntax into its parameters.
+pub type ReadParams = fn(&mut Reader<'_>, &[Element], &mut [Option<Attr>]) -> Checked;
+
+/// Declares [`Trait`] with the names that declarations use, which are MLIR's.
+macro_rules! traits {
+    ($($(#[$doc:meta])* $name:ident = $text:literal,)*) => {
+        /// Something that holds for every operation of a kind.
+        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        pub enum Trait { $($(#[$doc])* $name,)* }
+        impl Trait {
+            /// Finds a trait by its name in a declaration.
+            #[must_use]
+            pub fn from_name(name: &str) -> Option<Self> {
+                match name { $($text => Some(Self::$name),)* _ => None }
+            }
+        }
+    };
+}
+
+traits! {
     /// Nothing inside uses a value from around it.
-    IsolatedFromAbove,
+    IsolatedFromAbove = "IsolatedFromAbove",
     /// It takes no operands.
-    ZeroOperands,
+    ZeroOperands = "ZeroOperands",
     /// It gives no results.
-    ZeroResults,
+    ZeroResults = "ZeroResults",
     /// It ends its block.
-    Terminator,
+    Terminator = "Terminator",
     /// Each region has at most one block.
-    SingleBlock,
+    SingleBlock = "SingleBlock",
     /// Its blocks need no terminator.
-    NoTerminator,
+    NoTerminator = "NoTerminator",
+    /// Its regions take no arguments.
+    NoRegionArguments = "NoRegionArguments",
     /// Names inside it are looked up in it.
-    SymbolTable,
+    SymbolTable = "SymbolTable",
+    /// It has a name that others can use to refer to it.
+    Symbol = "Symbol",
     /// Its regions are graphs: a value may be used before it is made.
-    GraphRegion,
+    GraphRegion = "GraphRegion",
     /// Operations of its own dialect directly inside are written without the dialect's name.
-    DefaultDialect,
+    DefaultDialect = "DefaultDialect",
     /// It may make values of the `token` type.
-    TokenProducer,
+    TokenProducer = "TokenProducer",
     /// It may use values of the `token` type.
-    TokenConsumer,
+    TokenConsumer = "TokenConsumer",
+    /// An attribute says how many operands each name stands for.
+    OperandSegments = "AttrSizedOperandSegments",
+    /// An attribute says how many results each name stands for.
+    ResultSegments = "AttrSizedResultSegments",
+    /// The names that stand for many operands stand for the same number each.
+    SameOperandCount = "SameVariadicOperandSize",
+    /// The names that stand for many results stand for the same number each.
+    SameResultCount = "SameVariadicResultSize",
+    /// The operands can be swapped.
+    Commutative = "Commutative",
+    /// Doing it twice is the same as doing it once.
+    Idempotent = "Idempotent",
+    /// Doing it twice undoes it.
+    Involution = "Involution",
+    /// It makes a constant.
+    ConstantLike = "ConstantLike",
+    /// It gives its operands to the operation around it.
+    ReturnLike = "ReturnLike",
+    /// It does nothing but compute its results, and can always be done early.
+    Pure = "Pure",
+    /// It doesn't touch memory, but it may not be right to do it early.
+    NoMemoryEffect = "NoMemoryEffect",
+    /// It does to memory what the operations inside it do.
+    RecursiveMemoryEffects = "RecursiveMemoryEffects",
+    /// It can be done early if all inside it can.
+    RecursivelySpeculatable = "RecursivelySpeculatable",
+    /// What it allocates on the stack is freed when it ends.
+    AllocationScope = "AutomaticAllocationScope",
+    /// The start of its region is where affine symbols are defined.
+    AffineScope = "AffineScope",
+    /// What it does to a vector or tensor, it does to each element.
+    Elementwise = "Elementwise",
+    /// All operands have one type.
+    SameTypeOperands = "SameTypeOperands",
+    /// All operands and results have one type.
+    SameOperandsAndResultType = "SameOperandsAndResultType",
+    /// All operands have one shape.
+    SameOperandsShape = "SameOperandsShape",
+    /// All operands and results have one shape.
+    SameOperandsAndResultShape = "SameOperandsAndResultShape",
+    /// All operands have one element type.
+    SameOperandsElementType = "SameOperandsElementType",
+    /// All operands and results have one element type.
+    SameOperandsAndResultElementType = "SameOperandsAndResultElementType",
+    /// All operands and results have the same number of dimensions.
+    SameOperandsAndResultRank = "SameOperandsAndResultRank",
+    /// Tensors that go in and come out have the same sizes.
+    SameInputOutputTensorDims = "SameInputOutputTensorDims",
+    /// The condition is one `i1`, or has the shape of the result.
+    ConditionFitsShape = "BooleanConditionOrMatchingShape",
+    /// Its result types can be computed from its operands.
+    InfersTypes = "InferTypeOpInterface",
 }
 
 /// A check of one operation, beyond what its declaration says.
@@ -58,6 +167,9 @@ pub type Print = Arc<dyn for<'a> Fn(&mut Printer<'a>, OpRef<'a>) + Send + Sync>;
 /// Reads what [`Print`] writes.
 pub type Parse = Arc<dyn for<'a> Fn(&mut OpReader<'a>, &mut ParsedOp) -> Checked + Send + Sync>;
 
+/// Works out the types of the results of an operation from its other parts.
+pub type Infer = fn(&mut OpReader<'_>, &ParsedOp) -> Checked<Vec<Type>>;
+
 /// What is known about a kind of operation.
 #[derive(Clone, Default)]
 pub struct OpDef {
@@ -67,12 +179,18 @@ pub struct OpDef {
     pub properties: Vec<String>,
     /// What holds for every one.
     pub traits: Vec<Trait>,
+    /// Its parts, as its declaration names them.
+    pub shape: Option<Arc<Shape>>,
+    /// Its declared syntax, if it has one.
+    pub format: Option<Arc<Format>>,
     /// A check written by hand.
     pub verify: Option<Verify>,
     /// The operation's own syntax. Without one, the generic form is used.
     pub print: Option<Print>,
     /// Reads the operation's own syntax.
     pub parse: Option<Parse>,
+    /// Works out the types of the results from what else was read.
+    pub infer: Option<Infer>,
 }
 
 impl OpDef {
@@ -89,11 +207,39 @@ impl OpDef {
     }
 }
 
-/// What is known about a type or an attribute that takes parameters.
+/// Reads the parameters of a type or an attribute. The type is that of the attribute's value, if
+/// something else gives it.
+pub type ParseParams = Arc<dyn Fn(&mut Reader<'_>, Option<Type>) -> Checked<Params> + Send + Sync>;
+
+/// Writes what [`ParseParams`] reads.
+pub type PrintParams = Arc<dyn Fn(&mut Printer<'_>, &Params) + Send + Sync>;
+
+/// Says what is wrong with the parameters of a type or an attribute.
+pub type VerifyParams = Arc<dyn Fn(&Context, &Params) -> Result<(), String> + Send + Sync>;
+
+/// What is known about a type or an attribute that a dialect declares.
 #[derive(Clone, Default)]
 pub struct ParamDef {
     /// The name after the dialect's.
     pub name: String,
+    /// The parameters.
+    pub params: Vec<ParamSlot>,
     /// Which parameter is the type of an attribute's value, if one is.
     pub typed_by: Option<usize>,
+    /// How the parameters are written.
+    pub format: Option<Vec<Element>>,
+    /// Reads them, if there is no format.
+    pub parse: Option<ParseParams>,
+    /// Writes them, if there is no format.
+    pub print: Option<PrintParams>,
+    /// A check written by hand.
+    pub verify: Option<VerifyParams>,
+}
+
+impl ParamDef {
+    /// Whether something is written after the name.
+    #[must_use]
+    pub fn has_syntax(&self) -> bool {
+        self.format.is_some() || self.print.is_some()
+    }
 }

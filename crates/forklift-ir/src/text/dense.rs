@@ -247,6 +247,18 @@ impl<'a> Reader<'a> {
         }
         Ok(cx.attr(AttrData::DenseArray { element, count, bytes: bytes.into() }))
     }
+    /// Reads `[1, 2]` as an `array<...>` attribute.
+    pub(super) fn numbers(&mut self, element: Type) -> Checked<Attr> {
+        let cx = self.cx;
+        let is_float = matches!(cx.type_data(element), TypeData::Float(_));
+        let (mut bytes, mut count) = (Vec::new(), 0);
+        self.list_in(super::Brackets::Square, "", |r| {
+            bytes.extend(if is_float { r.array_float(element) } else { r.array_int(element) }?);
+            count += 1;
+            Ok(())
+        })?;
+        Ok(cx.attr(AttrData::DenseArray { element, count, bytes: bytes.into() }))
+    }
     fn array_float(&mut self, ty: Type) -> Checked<Vec<u8>> {
         let negative = self.accept("-");
         let TypeData::Float(kind) = *self.cx.type_data(ty) else { return Ok(Vec::new()) };
