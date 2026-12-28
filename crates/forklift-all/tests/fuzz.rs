@@ -2,13 +2,15 @@
 //! to come back when it is printed.
 //!
 //! A normal test run takes a moment for this. For a longer one:
-//! `FUZZ_SECONDS=600 cargo test --release -p forklift-ir --test fuzz -- --nocapture`
+//! `FUZZ_SECONDS=600 cargo test --release -p forklift-all --test fuzz -- --nocapture`
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use forklift_all::dialects;
 use forklift_ir::Context;
+use forklift_ir::body::Body;
 use forklift_ir::text::{PrintOptions, bytes_to_text, parse, print_op};
 use forklift_ir::verify::verify;
 
@@ -97,23 +99,27 @@ fn mutate(random: &mut Random, samples: &[Vec<u8>]) -> Vec<u8> {
     text
 }
 
+fn read(cx: &Context, text: &str) -> Result<Body, String> {
+    let source = cx.add_source("t", text);
+    let body = parse(cx, source, 0..text.len()).map_err(|errors| errors[0].render(cx))?;
+    verify(cx, body.op(body.root())).map_err(|error| error.render(cx))?;
+    Ok(body)
+}
+
 /// Reads a text, and if it is right prints it and reads that. The result says if it was right.
-fn check(bytes: &[u8]) -> bool {
-    let cx = Context::new(Vec::new()).with_unregistered(true);
-    let text = bytes_to_text(bytes);
-    let read = |text: &str| {
-        let source = cx.add_source("t", text);
-        let body = parse(&cx, source, 0..text.len());
-        let body = body.map_err(|errors| errors[0].render(&cx))?;
-        verify(&cx, body.op(body.root())).map_err(|error| error.render(&cx))?;
-        Ok::<_, String>(body)
-    };
-    let Ok(body) = read(&text) else { return false };
+fn check(cx: &Context, bytes: &[u8]) -> bool {
+    let Ok(body) = read(cx, &bytes_to_text(bytes)) else { return false };
     for (generic, locations) in [(false, true), (true, false)] {
-        let options = PrintOptions { generic, locations, ..PrintOptions::default() };
-        let first = print_op(&cx, body.op(body.root()), &options);
-        let again = read(&first).unwrap_or_else(|error| panic!("can't read again: {error}{first}"));
-        assert_eq!(first, print_op(&cx, again.op(again.root()), &options));
+        let print = |body: &Body, local_scope| {
+            let options =
+                PrintOptions { generic, locations, local_scope, ..PrintOptions::default() };
+            print_op(cx, body.op(body.root()), &options)
+        };
+        let text = print(&body, false);
+        let again = read(cx, &text).unwrap_or_else(|e| panic!("can't read again: {e}{text}"));
+        // Two maps can be different and look the same, as in MLIR: `d0 + (d1 + 1)` has no
+        // parentheses. They get two names at first, and one later. So names aren't compared.
+        assert_eq!(print(&body, true), print(&again, true));
     }
     true
 }
@@ -122,9 +128,15 @@ fn check(bytes: &[u8]) -> bool {
 fn fuzz(samples: &[Vec<u8>], seed: u64, end: Instant) -> (u64, u64) {
     let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let (mut texts, mut right) = (0, 0);
+    let context = || Context::new(dialects()).with_unregistered(true);
+    let mut cx = context();
     while Instant::now() < end {
+        // Making a context takes longer than most texts do.
+        if texts % 100 == 0 {
+            cx = context();
+        }
         let text = mutate(&mut random, samples);
-        let result = catch_unwind(AssertUnwindSafe(|| check(&text)));
+        let result = catch_unwind(AssertUnwindSafe(|| check(&cx, &text)));
         let Ok(good) = result else {
             panic!("from this text:\n{}", String::from_utf8_lossy(&text));
         };
