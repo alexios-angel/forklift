@@ -570,6 +570,9 @@ fn native(cx: &Context, op: OpRef<'_>, what: Trait) -> Option<String> {
     let differ = |types: &[Type]| types.windows(2).any(|pair| pair[0] != pair[1]);
     let elements_differ =
         |types: &[Type]| differ(&types.iter().map(|&ty| cx.scalar_type(ty)).collect::<Vec<_>>());
+    if let Some(message) = too_few(what, operands.len(), results.len()) {
+        return Some(message);
+    }
     let (is_wrong, message) = match what {
         Trait::Terminator => {
             let block = op.body.block_of(op.id);
@@ -597,6 +600,24 @@ fn native(cx: &Context, op: OpRef<'_>, what: Trait) -> Option<String> {
         _ => return None,
     };
     is_wrong.then(|| message.to_owned())
+}
+
+/// Whether there is nothing to compare. An operation that says how many operands and results it has
+/// was checked for that before.
+fn too_few(what: Trait, operands: usize, results: usize) -> Option<String> {
+    let (needs_operand, needs_result) = match what {
+        Trait::SameOperandsShape
+        | Trait::SameOperandsElementType
+        | Trait::SameOperandsAndResultRank => (true, false),
+        Trait::SameOperandsAndResultShape
+        | Trait::SameOperandsAndResultElementType
+        | Trait::SameOperandsAndResultType => (true, true),
+        _ => (false, false),
+    };
+    if needs_operand && operands == 0 {
+        return Some("expected 1 or more operands, but found 0".to_owned());
+    }
+    (needs_result && results == 0).then(|| "expected 1 or more results".to_owned())
 }
 
 fn same_types(cx: &Context, operands: &[Type], results: &[Type]) -> Option<String> {

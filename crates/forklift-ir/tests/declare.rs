@@ -126,6 +126,15 @@ summary = "goes on, or forward"
 successors = { on = "next", over = "later*" }
 traits = ["Terminator"]
 format = "$on (`or` $over^)? attr-dict"
+[op.alike]
+summary = "gives what it gets"
+operands = { args = "Any*" }
+results = { out = "Any*" }
+traits = ["SameOperandsAndResultType"]
+[op.shapes]
+summary = "needs something to compare"
+operands = { args = "Any*" }
+traits = ["SameOperandsShape"]
 "##;
 
 fn read(text: &str, generic: bool) -> Result<String, String> {
@@ -186,7 +195,7 @@ fn defaults_are_filled_in() {
 }
 
 /// What is wrong, and the error.
-const ERRORS: [(&str, &str); 22] = [
+const ERRORS: [(&str, &str); 24] = [
     ("toy.add %0#0 : i32", "2:13: error: expected ','"),
     (
         "%1 = toy.add %0#0, %0#1 : f32",
@@ -218,6 +227,11 @@ const ERRORS: [(&str, &str); 22] = [
         "5:3: error: 'toy.jump' op successor #1 ('over') failed to verify constraint: a forward \
          block (a block listed after the op's block)",
     ),
+    (
+        "\"toy.shapes\"() : () -> ()",
+        "2:1: error: 'toy.shapes' op expected 1 or more operands, but found 0",
+    ),
+    ("\"toy.alike\"(%0#0) : (i32) -> ()", "2:1: error: 'toy.alike' op expected 1 or more results"),
     ("toy.nothing", "2:1: error: custom op 'toy.nothing' is unknown"),
     ("toy.maybe empty {a = !toy.bag<i32>}", "2:27: error: unknown  type `bag` in dialect `toy`"),
     (
