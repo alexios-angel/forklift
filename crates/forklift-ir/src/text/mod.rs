@@ -1,7 +1,7 @@
 //! Reading and writing MLIR's text.
 
 mod affine;
-mod alias;
+pub(crate) mod alias;
 mod dense;
 mod format;
 mod lex;

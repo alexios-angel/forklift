@@ -155,6 +155,7 @@ const WIDEN: RegionBranch = RegionBranch {
         Region(_) => op.body.args(op.body.entry(op.regions()[0]).unwrap()).to_vec(),
     },
     fits: |cx, from, to| cx.width(from).is_some() && cx.width(to).is_some(),
+    once: false,
 };
 
 fn dialect() -> Dialect {

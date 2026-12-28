@@ -373,6 +373,15 @@ impl Body {
     pub fn stubs(&self) -> impl Iterator<Item = OpId> + '_ {
         self.ops.ids().filter(|&op| self.is_alive(op) && self.child(op).is_some())
     }
+    /// Works on an operation, and on each inside it that has a body of its own, in that body.
+    pub fn each_body(&mut self, op: OpId, work: &mut dyn FnMut(&mut Self, OpId)) {
+        work(self, op);
+        for stub in self.stubs().filter(|&stub| self.encloses(op, stub)).collect::<Vec<_>>() {
+            if let Some(child) = self.child_mut(stub) {
+                child.each_body(child.root(), work);
+            }
+        }
+    }
     /// Whether there is such an operation and it wasn't erased.
     #[must_use]
     pub fn is_alive(&self, op: OpId) -> bool {
@@ -598,6 +607,10 @@ impl Body {
     pub fn region_blocks(&self, region: RegionId) -> impl Iterator<Item = BlockId> + Clone + '_ {
         std::iter::successors(self.entry(region), |&block| self.next_block(block))
     }
+    /// The operations in the blocks of a region, without those inside them.
+    pub fn region_ops(&self, region: RegionId) -> impl Iterator<Item = OpId> + Clone + '_ {
+        self.region_blocks(region).flat_map(|block| self.block_ops(block))
+    }
     /// The operation that holds a region, if one was made with it.
     #[must_use]
     pub fn owner(&self, region: RegionId) -> Option<OpId> {
@@ -663,10 +676,27 @@ impl Body {
         found
     }
     fn collect(&self, region: RegionId, found: &mut Vec<OpId>) {
-        for op in self.region_blocks(region).flat_map(|block| self.block_ops(block)) {
+        for op in self.region_ops(region) {
             found.push(op);
             self.regions(op).iter().for_each(|&inner| self.collect(inner, found));
         }
+    }
+
+    /// An operation and all inside it in this body, in the order of the text.
+    #[must_use]
+    pub fn with_inside(&self, op: OpId) -> Vec<OpId> {
+        let inside = self.regions(op).iter().flat_map(|&region| self.ops_inside(region));
+        std::iter::once(op).chain(inside).collect()
+    }
+    /// The blocks of an operation's regions.
+    #[must_use]
+    pub fn blocks_in(&self, op: OpId) -> Vec<BlockId> {
+        self.regions(op).iter().flat_map(|&region| self.region_blocks(region)).collect()
+    }
+    /// The operands of an operation and of all inside it.
+    #[must_use]
+    pub fn values_used(&self, op: OpId) -> Vec<ValueId> {
+        self.with_inside(op).into_iter().flat_map(|op| self.operands(op)).collect()
     }
 
     // ---- Making things --------------------------------------------------------------------------

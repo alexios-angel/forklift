@@ -114,6 +114,8 @@ pub enum Severity {
     Remark,
     /// More about the message before.
     Note,
+    /// The message is whole lines of text, such as a table that a pass prints. It is shown as it is.
+    Plain,
 }
 
 /// A message about a place in a source.
@@ -163,6 +165,9 @@ impl Diagnostic {
     pub fn render(&self, cx: &Context) -> String {
         /// How many calls are followed.
         const CALLS: usize = 10;
+        if self.severity == Severity::Plain {
+            return self.message.clone();
+        }
         let mut out = String::new();
         render_one(cx, &mut out, self.severity, self.loc, &self.message, true);
         let mut last = self.loc.to_attr(cx);
@@ -218,6 +223,7 @@ fn render_one(
         Severity::Warning => "warning",
         Severity::Remark => "remark",
         Severity::Note => "note",
+        Severity::Plain => "text",
     };
     let attr = loc.to_attr(cx);
     let Some((name, line, column)) = file_place(cx, attr) else {

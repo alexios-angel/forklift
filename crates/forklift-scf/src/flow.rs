@@ -5,6 +5,7 @@ use forklift_ir::Context;
 use forklift_ir::body::{Body, OpRef, ValueId};
 use forklift_ir::data::Attr;
 use forklift_ir::dialect::Dialect;
+use forklift_ir::effects::Early;
 use forklift_ir::int::Int;
 use forklift_ir::interfaces::Next::{After, Region};
 use forklift_ir::interfaces::{Loop, Next, RegionBranch, RegionEnd};
@@ -25,6 +26,11 @@ pub fn add(dialect: &mut Dialect) {
     dialect.op_mut("reduce").interfaces.region_end =
         Some(RegionEnd { operands: |_, _, _| 0..0, next: None });
     dialect.op_mut("for").interfaces.looping = Some(for_loop);
+    // With other steps the counter could miss the end and wrap around, for ever.
+    dialect.op_mut("for").interfaces.early = Some(|cx, op| {
+        let step = op.body.constant(cx, ForOp(op).step()).and_then(|step| cx.as_i64(step));
+        if step == Some(1) { Early::IfInside } else { Early::No }
+    });
     dialect.op_mut("while").interfaces.looping = Some(while_loop);
     dialect.op_mut("forall").interfaces.looping = Some(forall_loop);
     dialect.op_mut("parallel").interfaces.looping =
@@ -40,12 +46,13 @@ const PLAIN: RegionBranch = RegionBranch {
     operands: |_, _, _| 0..0,
     inputs: |_, op, next| if next == After { op.results().collect() } else { Vec::new() },
     fits: |_, from, to| from == to,
+    once: false,
 };
 
 const FLOWS: [(&str, RegionBranch); 7] = [
     ("execute_region", PLAIN),
-    ("if", RegionBranch { entry: after_condition, ..PLAIN }),
-    ("index_switch", RegionBranch { entry: after_choice, ..PLAIN }),
+    ("if", RegionBranch { entry: after_condition, once: true, ..PLAIN }),
+    ("index_switch", RegionBranch { entry: after_choice, once: true, ..PLAIN }),
     (
         "for",
         RegionBranch {

@@ -7,6 +7,7 @@ use crate::body::{Body, OpId, OpRef, ValueId};
 use crate::context::Context;
 use crate::declare::{Effect, Shape};
 use crate::dialect::Trait;
+use crate::symbol::is_symbol;
 
 /// Something that an operation does to memory.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -103,14 +104,6 @@ impl<'a> OpRef<'a> {
             Early::IfInside => self.directly_inside().all(|inner| inner.can_be_early(cx)),
         }
     }
-}
-
-fn is_symbol(cx: &Context, op: OpRef<'_>) -> bool {
-    let Some(def) = op.def(cx).filter(|def| def.has(Trait::Symbol)) else { return false };
-    // Some operations, such as a module, only are symbols when they have a name.
-    let slots = def.shape.iter().flat_map(|shape| &shape.attrs);
-    let is_optional = slots.into_iter().any(|slot| slot.name == "sym_name" && slot.optional);
-    !is_optional || op.attr(cx, "sym_name").is_some()
 }
 
 /// The effects that a declaration lists, with the values that its names stand for.

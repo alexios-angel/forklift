@@ -49,6 +49,8 @@ pub struct RegionBranch {
     pub inputs: fn(&Context, OpRef<'_>, Next) -> Vec<ValueId>,
     /// Whether a value of the first type can become one of the second. Mostly they are the same.
     pub fits: fn(&Context, Type, Type) -> bool,
+    /// Whether each region is known to run at most once each time that the operation does.
+    pub once: bool,
 }
 
 /// One way that control can take, with the values that it takes along.

@@ -11,7 +11,7 @@ use crate::declare::Subject;
 
 /// What can have a short name.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum Item {
+pub(crate) enum Item {
     Attr(Attr),
     Type(Type),
 }
@@ -188,7 +188,7 @@ fn usual_name(cx: &Context, item: Item) -> Option<String> {
 
 /// The attributes and types that are written inside a builtin attribute, in order. The type of a
 /// number isn't among them, because MLIR doesn't look there.
-pub(super) fn inside_attr(cx: &Context, attr: Attr, elide_type: bool) -> Vec<Item> {
+pub(crate) fn inside_attr(cx: &Context, attr: Attr, elide_type: bool) -> Vec<Item> {
     let mut inside = Vec::new();
     match cx.attr_data(attr) {
         AttrData::Integer { .. } | AttrData::Float { .. } => return inside,
@@ -217,7 +217,7 @@ fn inside_location(location: &Location) -> Vec<Attr> {
 }
 
 /// The attributes and types that are written inside a builtin type, in order.
-pub(super) fn inside_type(cx: &Context, ty: Type) -> Vec<Item> {
+pub(crate) fn inside_type(cx: &Context, ty: Type) -> Vec<Item> {
     let types = |types: &[Type]| types.iter().map(|&ty| Item::Type(ty)).collect::<Vec<_>>();
     match cx.type_data(ty) {
         TypeData::Function { inputs, results } => [types(inputs), types(results)].concat(),

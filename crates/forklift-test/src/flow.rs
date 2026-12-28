@@ -40,10 +40,11 @@ const ONCE: RegionBranch = RegionBranch {
     operands: |_, op, _| 0..op.operands().len(),
     inputs,
     fits: |_, from, to| from == to,
+    once: false,
 };
 
 const FLOWS: [(&str, RegionBranch); 9] = [
-    ("any_cond", ONCE),
+    ("any_cond", RegionBranch { once: true, ..ONCE }),
     ("loop_block", RegionBranch { onward: again, ..ONCE }),
     ("loop_types_compat", RegionBranch { onward: again, fits: integers_fit, ..ONCE }),
     (
@@ -51,6 +52,7 @@ const FLOWS: [(&str, RegionBranch); 9] = [
         RegionBranch {
             entry: |_, _, _| vec![Region(0), Region(1)],
             onward: |_, _, from| if from == 2 { vec![After] } else { vec![Region(2)] },
+            once: true,
             ..ONCE
         },
     ),

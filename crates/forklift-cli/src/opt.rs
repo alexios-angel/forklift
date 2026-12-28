@@ -335,6 +335,10 @@ fn report(cx: &Context, errors: &[Diagnostic], expected: Option<&mut Expected>) 
     };
     let mut good = true;
     for error in errors {
+        if error.severity == Severity::Plain {
+            eprint!("{}", error.message);
+            continue;
+        }
         let main = (error.severity, error.loc, &error.message);
         let notes = error.notes.iter().map(|(loc, text)| (Severity::Note, *loc, text));
         for (severity, loc, text) in std::iter::once(main).chain(notes) {
