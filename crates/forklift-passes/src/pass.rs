@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use forklift_ir::Context;
 use forklift_ir::body::{Body, OpId, OpRef};
 use forklift_ir::data::OpName;
-use forklift_ir::location::Diagnostic;
+use forklift_ir::location::{Diagnostic, Loc, Severity};
 
 use crate::options::{OptionDef, Options};
 use crate::pipeline::Registry;
@@ -139,6 +139,8 @@ pub struct Job<'a> {
     pub body: &'a mut Body,
     /// The operation. The pass may change what is in it and its attributes, and nothing else.
     pub op: OpId,
+    /// Whether there is an operation around it.
+    pub is_inside: bool,
     /// Set if somebody wants the pass to end early. Then it doesn't matter what is left behind.
     pub stop: Option<&'a AtomicBool>,
     pub(crate) said: &'a mut Vec<Diagnostic>,
@@ -155,6 +157,10 @@ impl Job<'_> {
     #[allow(clippy::boxed_local)] // That is how messages are made.
     pub fn say(&mut self, message: Box<Diagnostic>) {
         self.said.push(*message);
+    }
+    /// Shows lines of text to the user, which aren't about a place in the module.
+    pub fn show(&mut self, text: String) {
+        self.say(Diagnostic::new(Severity::Plain, Loc::UNKNOWN, text));
     }
     /// Tells the user what is wrong, and gives what the pass has to return then.
     pub fn fail(&mut self, message: Box<Diagnostic>) -> Failed {

@@ -192,7 +192,6 @@ Dialect/MemRef/sroa.mlir
 Dialect/MemRef/subview.mlir
 Dialect/MemRef/value-bounds-op-interface-impl.mlir
 Dialect/SCF/bufferize.mlir
-Dialect/SCF/control-flow-sink.mlir
 Dialect/SCF/for-loop-to-while-loop.mlir
 Dialect/SCF/loop-range.mlir
 Dialect/SCF/mem2reg-reject.mlir
@@ -220,8 +219,6 @@ IR/generic-visitors.mlir
 IR/greedy-pattern-rewrite-driver-bottom-up.mlir
 IR/greedy-pattern-rewrite-driver-top-down.mlir
 IR/invalid-file-metadata.mlir
-IR/op-stats-json.mlir
-IR/op-stats.mlir
 IR/operation-equality.mlir
 IR/pretty-resources-print.mlir
 IR/print-ir-defuse.mlir
@@ -401,8 +398,6 @@ Transforms/canonicalize-td.mlir
 Transforms/compose-subview.mlir
 Transforms/composite-pass.mlir
 Transforms/control-flow-sink-test.mlir
-Transforms/control-flow-sink.mlir
-Transforms/dead-code-elimination.mlir
 Transforms/decompose-call-graph-types.mlir
 Transforms/inlining-dce.mlir
 Transforms/inlining-dump-default-pipeline.mlir
@@ -457,8 +452,6 @@ Transforms/test-operation-folder.mlir
 Transforms/test-pattern-selective-replacement.mlir
 Transforms/test-rewrite-dynamic-op.mlir
 Transforms/test-strict-pattern-driver.mlir
-Transforms/test-symbol-dce.mlir
-Transforms/test-symbol-privatize.mlir
 mlir-lsp-server/code-action.test
 mlir-lsp-server/completion.test
 mlir-lsp-server/definition-split-file.test

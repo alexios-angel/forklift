@@ -48,10 +48,16 @@ Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm
   crates/forklift-passes/src/canonicalize.rs         mlir/lib/Transforms/Canonicalizer.cpp
   crates/forklift-passes/src/{options,pipeline}.rs   mlir/lib/Pass/{PassRegistry,Pass}.cpp,
                                           mlir/include/mlir/Pass/PassOptions.h
+  crates/forklift-passes/src/{dead,report,symbols}.rs   mlir/lib/Transforms/{SymbolDCE,OpStats,
+                                          TrivialDeadCodeElimination,PrintIR,SymbolPrivatize}.cpp
   crates/forklift-passes/src/run.rs       mlir/lib/Pass/Pass.cpp
   crates/forklift-rewrite/src/cse.rs      mlir/lib/Transforms/Utils/CSE.cpp
+  crates/forklift-rewrite/src/dead.rs     mlir/lib/Transforms/Utils/RegionUtils.cpp
   crates/forklift-rewrite/src/folder.rs   mlir/lib/Transforms/Utils/FoldUtils.cpp
   crates/forklift-rewrite/src/greedy.rs   mlir/lib/Transforms/Utils/GreedyPatternRewriteDriver.cpp
+  crates/forklift-rewrite/src/motion.rs   mlir/lib/Transforms/Utils/{LoopInvariantCodeMotion,
+                                          ControlFlowSink}Utils.cpp,
+                                          mlir/lib/Analysis/TopologicalSortUtils.cpp
   crates/forklift-rewrite/src/patterns.rs mlir/lib/Rewrite/PatternApplicator.cpp
   crates/forklift-rewrite/src/regions.rs  mlir/lib/Transforms/Utils/RegionUtils.cpp
   crates/forklift-scf/src/**/*.rs         mlir/lib/Dialect/SCF/IR/SCF.cpp,

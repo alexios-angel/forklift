@@ -222,3 +222,64 @@ fn a_pass_may_change_the_attributes_of_its_operation() {
     let text = print_op(&cx, body.op(root), &PrintOptions::default());
     assert!(text.contains("func.func @a() attributes {x.mark}"), "{text}");
 }
+
+/// Runs passes from this crate, and gives what they said and what they left.
+fn run_own(text: &str, passes: &str) -> (String, String) {
+    let cx = context();
+    let mut body = read(&cx, text);
+    let root = body.root();
+    let mut registry = Registry::default();
+    registry.passes.extend(forklift_passes::all().into_iter().map(Into::into));
+    let pipeline = registry.parse(passes).unwrap();
+    let ready = Ready::new(&cx, &registry, pipeline).unwrap();
+    let said = ready.run(&cx, &mut body, root, &Settings::default()).unwrap_or_else(|said| said);
+    let said = said.iter().map(|one| one.message.as_str()).collect::<String>();
+    let options = PrintOptions { locations: true, ..PrintOptions::default() };
+    (said, print_op(&cx, body.op(root), &options))
+}
+
+#[test]
+fn places_can_be_forgotten() {
+    let text = "func.func @f(%a: i1) {
+        \"a.b\"() ({
+        ^bb0(%b: i1):
+          \"a.c\"() : () -> ()
+        }) : () -> ()
+        return
+      }";
+    let (_, before) = run_own(text, "builtin.module()");
+    assert!(before.contains("loc(\"t\":"), "{before}");
+    let (_, after) = run_own(text, "builtin.module(strip-debuginfo)");
+    assert!(!after.contains("\"t\""), "{after}");
+}
+
+#[test]
+fn a_symbol_that_an_unknown_operation_may_use_stays() {
+    let text = "func.func private @unused()
+      \"own.table\"() ({ }) : () -> ()";
+    let (said, after) = run_own(text, "builtin.module(symbol-dce)");
+    assert!(said.starts_with("operation contains potentially unknown symbol table"), "{said}");
+    assert!(after.contains("@unused"));
+    let (said, after) = run_own("func.func private @unused()", "builtin.module(symbol-dce)");
+    assert!(said.is_empty() && !after.contains("@unused"), "{said}{after}");
+}
+
+#[test]
+fn only_what_is_directly_inside_is_cleaned_if_asked() {
+    let text = "func.func @f() {
+        %0 = arith.constant 0 : i32
+        return
+      }
+      %1 = arith.constant 1 : i32";
+    let (_, all) = run_own(text, "builtin.module(trivial-dce)");
+    assert_eq!(all.matches("arith.constant").count(), 0, "{all}");
+    let (_, outer) = run_own(text, "builtin.module(trivial-dce{recursive=false})");
+    assert_eq!(outer.matches("arith.constant").count(), 1, "{outer}");
+}
+
+#[test]
+fn a_module_can_be_shown_between_passes() {
+    let (said, _) =
+        run_own("func.func private @f()", "builtin.module(func.func(print-ir{label=X}))");
+    assert!(said.starts_with("// -----// IR Dump X //----- //\nfunc.func private @f()"), "{said}");
+}

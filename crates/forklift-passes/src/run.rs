@@ -127,8 +127,9 @@ impl Runner<'_> {
                 Act::Inside(all) => self.inside(all, body, op, said)?,
                 Act::Pass { title, run, counts } => {
                     self.can_run(title, body, op, said)?;
+                    let is_inside = body.parent(op).is_some() || !self.around.is_empty();
                     let stop = self.settings.stop;
-                    run(&mut Job { cx: self.cx, body, op, stop, said, counts })?;
+                    run(&mut Job { cx: self.cx, body, op, is_inside, stop, said, counts })?;
                 }
             }
             if self.settings.check {

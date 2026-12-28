@@ -5,15 +5,32 @@
 
 mod canonicalize;
 mod cse;
+mod dead;
+mod debuginfo;
+mod motion;
 pub mod options;
 pub mod pass;
 pub mod pipeline;
+mod report;
 pub mod run;
+mod symbols;
 
 use pass::Pass;
 
 /// All passes of this crate.
 #[must_use]
 pub fn all() -> Vec<Pass> {
-    vec![canonicalize::pass(), cse::pass()]
+    vec![
+        canonicalize::pass(),
+        cse::pass(),
+        dead::pass(),
+        debuginfo::strip(),
+        motion::hoist(),
+        motion::sink(),
+        motion::sort(),
+        report::print_module(),
+        report::print_counts(),
+        symbols::erase_unused(),
+        symbols::make_private(),
+    ]
 }
