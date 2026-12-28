@@ -135,6 +135,24 @@ impl<'a> Rewriter<'a> {
         self.replace(op, &results);
         new
     }
+    /// Makes an operation again without the results that the test names, which nothing may use. Its
+    /// regions move to the new one, and the old one is erased.
+    pub fn remake_without(&mut self, op: OpId, is_gone: impl Fn(ValueId) -> bool) -> OpId {
+        let old: SmallVec<[ValueId; 4]> = self.body.results(op).collect();
+        let mut state = self.body.state_of(op, &Mapping::default());
+        let stay = old.iter().filter(|&&result| !is_gone(result));
+        state.results = stay.map(|&result| self.body.type_of(result)).collect();
+        state.regions = SmallVec::from_slice(self.body.regions(op));
+        state.regions.iter().for_each(|&region| self.body.detach_region(region));
+        let at = std::mem::replace(&mut self.at, Place::Before(op));
+        let new = self.insert(state);
+        self.at = at;
+        let mut results = self.body.results(new);
+        let mut with = |result| if is_gone(result) { Some(result) } else { results.next() };
+        let with: SmallVec<[ValueId; 4]> = old.iter().filter_map(|&old| with(old)).collect();
+        self.replace(op, &with);
+        new
+    }
     /// Uses a value wherever another one was used.
     pub fn replace_uses(&mut self, old: ValueId, new: ValueId) {
         self.replace_uses_if(old, new, |_, _| true);

@@ -608,6 +608,12 @@ impl Body {
     pub fn outer_region(&self, region: RegionId) -> Option<RegionId> {
         self.region_of(self.block_of(self.owner(region)?)?)
     }
+    /// Whether an operation is in a region, or in one inside it.
+    #[must_use]
+    pub fn is_in(&self, op: OpId, region: RegionId) -> bool {
+        let first = self.block_of(op).and_then(|block| self.region_of(block));
+        std::iter::successors(first, |&at| self.outer_region(at)).any(|at| at == region)
+    }
     /// The blocks that a block's last operation can jump to.
     #[must_use]
     pub fn block_successors(&self, block: BlockId) -> &[BlockId] {
@@ -1204,7 +1210,7 @@ impl Body {
         new
     }
     /// What an operation was made from, without its regions.
-    fn state_of(&self, op: OpId, map: &Mapping) -> OpState {
+    pub(crate) fn state_of(&self, op: OpId, map: &Mapping) -> OpState {
         let row = self.row(op);
         let value = |old: ValueId| map.values.get(&old).copied().unwrap_or(old);
         let block = |old: &BlockId| map.blocks.get(old).copied().unwrap_or(*old);

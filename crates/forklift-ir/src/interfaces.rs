@@ -51,6 +51,19 @@ pub struct RegionBranch {
     pub fits: fn(&Context, Type, Type) -> bool,
 }
 
+/// One way that control can take, with the values that it takes along.
+#[derive(Clone, Debug)]
+pub struct Edge {
+    /// The operation itself, or one that ends a region of it.
+    pub from: OpId,
+    /// Its operands that go along.
+    pub operands: Range<usize>,
+    /// Where control goes.
+    pub to: Next,
+    /// The values that the operands become.
+    pub inputs: Vec<ValueId>,
+}
+
 /// What the operation that ends a region does with its operands.
 #[derive(Clone)]
 pub struct RegionEnd {
@@ -205,6 +218,28 @@ impl<'a> OpRef<'a> {
         let def = self.def(cx)?;
         let all = || def.has(Trait::ReturnLike).then(RegionEnd::all);
         def.interfaces.region_end.clone().or_else(all)
+    }
+    /// All ways that control can take from it and its regions, if it says so.
+    #[must_use]
+    pub fn edges(self, cx: &'a Context) -> Vec<Edge> {
+        let Some(flow) = self.region_branch(cx) else { return Vec::new() };
+        let edge = |from: OpId, operands, to| Edge {
+            from,
+            operands,
+            to,
+            inputs: (flow.inputs)(cx, self, to),
+        };
+        let unknown = vec![None; self.operands().len()];
+        let entries = (flow.entry)(cx, self, &unknown).into_iter();
+        let mut edges: Vec<_> =
+            entries.map(|to| edge(self.id, (flow.operands)(cx, self, to), to)).collect();
+        for (number, end) in self.region_ends(cx) {
+            let this = Self { id: end, ..self };
+            let Some(rule) = this.region_end(cx) else { continue };
+            let onward = (flow.onward)(cx, self, number).into_iter();
+            edges.extend(onward.map(|to| edge(end, (rule.operands)(cx, this, to), to)));
+        }
+        edges
     }
     /// What it takes and gives, if it is a function.
     #[must_use]
@@ -482,41 +517,27 @@ fn tensors_among(
 
 /// Checks that what goes from one region to the next, and out of the last, has the right types.
 fn check_flow(cx: &Context, op: OpRef<'_>) -> Checked {
-    let Some(flow) = op.region_branch(cx) else { return Ok(()) };
-    let unknown = vec![None; op.operands().len()];
-    for next in (flow.entry)(cx, op, &unknown) {
-        check_edge(cx, op, None, next)?;
-    }
-    for (number, end) in op.region_ends(cx) {
-        for next in (flow.onward)(cx, op, number) {
-            check_edge(cx, op, Some(OpRef { id: end, ..op }), next)?;
-        }
-    }
-    Ok(())
+    op.edges(cx).into_iter().try_for_each(|edge| check_edge(cx, op, edge))
 }
 
 /// Checks one way that control can take: from the operation itself or from the end of a region.
-fn check_edge(cx: &Context, op: OpRef<'_>, from: Option<OpRef<'_>>, to: Next) -> Checked {
+fn check_edge(cx: &Context, op: OpRef<'_>, edge: Edge) -> Checked {
     let Some(flow) = op.region_branch(cx) else { return Ok(()) };
-    let range = match from {
-        None => (flow.operands)(cx, op, to),
-        Some(end) => end.region_end(cx).map_or(0..0, |rule| (rule.operands)(cx, end, to)),
-    };
-    let operands = from.unwrap_or(op).operands_in(range).collect();
+    let from = OpRef { id: edge.from, ..op };
     let types = |values: Vec<ValueId>| values.iter().map(|&v| op.body.type_of(v)).collect();
-    let Some(problem) = misfit(cx, flow, types(operands), types((flow.inputs)(cx, op, to))) else {
-        return Ok(());
+    let operands = types(from.operands_in(edge.operands).collect());
+    let Some(problem) = misfit(cx, flow, operands, types(edge.inputs)) else { return Ok(()) };
+    let source = if edge.from == op.id {
+        "parent".to_owned()
+    } else {
+        format!("Operation {}", cx.op_name(from.name()))
     };
-    let source = match from {
-        None => "parent".to_owned(),
-        Some(end) => format!("Operation {}", cx.op_name(end.name())),
-    };
-    let target = match to {
+    let target = match edge.to {
         Next::Region(number) => format!("Region #{number}"),
         Next::After => format!("Operation {}", cx.op_name(op.name())),
     };
     let message = format!("along control flow edge from {source} to {target}: {problem}");
-    Err(op.op_error(cx, &message).note(from.unwrap_or(op).loc(), "region branch point"))
+    Err(op.op_error(cx, &message).note(from.loc(), "region branch point"))
 }
 
 /// Says why values of these types can't become others of those types, if they can't.
