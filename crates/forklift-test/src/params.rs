@@ -16,6 +16,7 @@ use crate::directives::{NONE, word_or_string};
 
 /// Adds what is written by hand to the types and attributes.
 pub fn add(dialect: &mut Dialect) {
+    dialect.type_mut("dense_element").elements_as = Some(Type::I32);
     let int = dialect.type_mut("int");
     int.parse = Some(Arc::new(|r, _| read_int(r)));
     int.print = Some(Arc::new(|p, params| {

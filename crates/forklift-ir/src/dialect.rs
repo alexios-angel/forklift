@@ -320,6 +320,9 @@ pub struct ParamDef {
     pub alias: bool,
     /// The name of values of the type, if nothing else names them.
     pub value_name: Option<String>,
+    /// The type of the numbers that stand for values of the type in a `dense` attribute, if it can
+    /// have such elements.
+    pub elements_as: Option<Type>,
     /// How the parameters are written.
     pub format: Option<Vec<Element>>,
     /// Reads them, if there is no format.

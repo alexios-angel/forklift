@@ -4,7 +4,7 @@
 //! `mlir/lib/AsmParser/AttributeParser.cpp` of LLVM 23.1.4.
 
 use super::lex::{Kind, Token, hex_string, string_value};
-use super::print::{element_count, element_size};
+use super::print::{element_count, element_size, stored_as};
 use super::read::{Brackets, Reader, int_value, sizes};
 use crate::context::Context;
 use crate::data::{Attr, AttrData, DYNAMIC, Sign, Str, Type, TypeData};
@@ -32,6 +32,10 @@ impl<'a> Reader<'a> {
         let at = self.token.start;
         self.advance();
         self.expect("<", "expected '<' after 'dense'")?;
+        // `(` begins a complex number here, not a type.
+        if self.sees_type() && !self.sees("(") {
+            return self.typed_elements(at);
+        }
         let mut literal = Literal::default();
         if !self.accept(">") {
             literal = self.elements_text(true)?;
@@ -39,6 +43,56 @@ impl<'a> Reader<'a> {
         }
         let ty = self.elements_type(at, ty)?;
         self.dense_of(&literal, at, ty)
+    }
+    /// Reads the rest of `dense<tensor<2xi32> : [1 : i32, 2 : i32]>`.
+    fn typed_elements(&mut self, start: usize) -> Checked<Attr> {
+        let (cx, at) = (self.cx, self.token.start);
+        let ty = self.ty()?;
+        if cx.element_type(ty).is_none() {
+            return self.fail_at(at, "expected a shaped type for dense elements");
+        }
+        let Some(shape) = cx.shape(ty).filter(|shape| !shape.contains(&DYNAMIC)) else {
+            return self.fail_at(at, "dense elements type must have static shape");
+        };
+        let element = cx.scalar_type(ty);
+        if element_size(cx, element).is_none() {
+            let message = "element type must implement DenseElementTypeInterface for type-first \
+                           dense syntax";
+            return self.fail_at(at, message);
+        }
+        self.expect(":", "expected ':' after type in dense attribute")?;
+        let mut bytes = Vec::new();
+        if !self.sees("[") {
+            self.typed_element(element, &mut bytes)?;
+        } else if shape.is_empty() {
+            return self.fail_at(start, "expected single element for scalar type, got list");
+        } else {
+            self.typed_list(element, shape, &mut bytes)?;
+        }
+        self.expect(">", "expected '>' to close dense attribute")?;
+        Ok(cx.dense(ty, bytes))
+    }
+    fn typed_list(&mut self, element: Type, shape: &[i64], bytes: &mut Vec<u8>) -> Checked {
+        let [size, inner @ ..] = shape else { return self.typed_element(element, bytes) };
+        let mut count = 0;
+        self.nested(|r| {
+            r.list_in(Brackets::Square, "", |r| {
+                count += 1;
+                r.typed_list(element, inner, bytes)
+            })
+        })?;
+        if count == *size {
+            return Ok(());
+        }
+        self.fail(format!("expected {size} elements in dimension, got {count}"))
+    }
+    fn typed_element(&mut self, element: Type, bytes: &mut Vec<u8>) -> Checked {
+        let attr = self.attr()?;
+        let Some(one) = attr_bytes(self.cx, element, attr) else {
+            return self.fail("incompatible attribute for element type");
+        };
+        bytes.extend(one);
+        Ok(())
     }
     /// The type of an attribute with elements, which is after it if it wasn't known before.
     fn elements_type(&mut self, at: usize, ty: Option<Type>) -> Checked<Type> {
@@ -149,7 +203,8 @@ impl<'a> Reader<'a> {
     fn dense_of(&self, literal: &Literal, at: usize, ty: Type) -> Checked<Attr> {
         let cx = self.cx;
         let element = cx.scalar_type(ty);
-        let size = element_size(cx, element);
+        // Without a type before them, only numbers can be elements.
+        let size = element_size(cx, element).filter(|_| stored_as(cx, element).is_none());
         if let (Some(hex), Some(size)) = (literal.hex, size) {
             return self.dense_from_hex(hex, at, ty, size);
         }
@@ -368,6 +423,24 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// What a `dense` keeps for an element that is given as an attribute, if its type is right.
+fn attr_bytes(cx: &Context, element: Type, attr: Attr) -> Option<Vec<u8>> {
+    let element = stored_as(cx, element).unwrap_or(element);
+    if let (AttrData::Array(parts), TypeData::Complex(part)) =
+        (cx.attr_data(attr), cx.type_data(element))
+    {
+        let [real, imaginary] = parts[..] else { return None };
+        return Some([attr_bytes(cx, *part, real)?, attr_bytes(cx, *part, imaginary)?].concat());
+    }
+    match cx.attr_data(attr) {
+        AttrData::Integer { ty, value } if *ty == element => Some(value.to_bytes()),
+        AttrData::Float { ty, bits } if *ty == element => {
+            Some(Int::from_u128(cx.width(element)?, *bits).to_bytes())
+        }
+        _ => None,
+    }
+}
+
 fn tensor(cx: &Context, shape: Vec<i64>, element: Type) -> Type {
     cx.ty(TypeData::Tensor { shape: shape.into(), element, encoding: None })
 }
@@ -455,6 +528,7 @@ impl Context {
     pub fn elements(&self, dense: Attr) -> Option<Vec<Attr>> {
         let AttrData::Dense { ty, bytes } = self.attr_data(dense) else { return None };
         let element = self.scalar_type(*ty);
+        let element = stored_as(self, element).unwrap_or(element);
         let one = |bytes: &[u8]| match self.type_data(element) {
             TypeData::Float(kind) => {
                 let bits = Int::from_bytes(kind.bits(), bytes).low_u128();

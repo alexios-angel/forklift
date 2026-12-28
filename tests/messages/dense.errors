@@ -1,0 +1,39 @@
+dense.mlir:7:57: error: incompatible attribute for element type
+"a.b"() {a = dense<tensor<2xcomplex<f32>> : [[1.0 : f32], [3.0 : f32, 4.0 : f32]]>} : () -> ()
+                                                        ^
+dense.mlir:13:14: error: expected single element for scalar type, got list
+"a.b"() {a = dense<tensor<i32> : [5 : i32]>} : () -> ()
+             ^
+dense.mlir:19:54: error: expected 3 elements in dimension, got 2
+"a.b"() {a = dense<tensor<3xi32> : [1 : i32, 2 : i32]>} : () -> ()
+                                                     ^
+dense.mlir:21:53: error: incompatible attribute for element type
+"a.b"() {a = dense<tensor<3xi32> : [1 : i32, 2 : i64]>} : () -> ()
+                                                    ^
+dense.mlir:23:37: error: expected attribute value
+"a.b"() {a = dense<tensor<3xi32> : [foo]>} : () -> ()
+                                    ^
+dense.mlir:25:20: error: dense elements type must have static shape
+"a.b"() {a = dense<tensor<?xi32> : [1 : i32]>} : () -> ()
+                   ^
+dense.mlir:27:20: error: expected a shaped type for dense elements
+"a.b"() {a = dense<i32 : [1 : i32]>} : () -> ()
+                   ^
+dense.mlir:29:20: error: element type must implement DenseElementTypeInterface for type-first dense syntax
+"a.b"() {a = dense<tensor<2x!a.b> : [1 : i32]>} : () -> ()
+                   ^
+dense.mlir:31:33: error: expected ':' after type in dense attribute
+"a.b"() {a = dense<tensor<2xi32> [1 : i32]>} : () -> ()
+                                ^
+dense.mlir:33:54: error: expected '>' to close dense attribute
+"a.b"() {a = dense<tensor<2xi32> : [1 : i32, 2 : i32] : tensor<2xi32>} : () -> ()
+                                                     ^
+dense.mlir:35:39: error: expected '['
+"a.b"() {a = dense<tensor<2x2xi32> : [1 : i32, 2 : i32]>} : () -> ()
+                                      ^
+dense.mlir:39:66: error: expected 2 elements in dimension, got 3
+"a.b"() {a = dense<tensor<2x2xi32> : [[1 : i32, 2 : i32, 3 : i32], [1 : i32]]>} : () -> ()
+                                                                 ^
+dense.mlir:43:20: error: dense elements type must have static shape
+"a.b"() {a = dense<tensor<*xi32> : [1 : i32, 2 : i32]>} : () -> ()
+                   ^

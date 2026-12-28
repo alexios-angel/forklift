@@ -398,6 +398,7 @@ impl<'a> Printer<'a> {
                 self.dialect_symbol('#', &dialect.name, &text);
                 false
             }
+            _ if self.typed_elements(attr) => return,
             _ => {
                 self.attr_body(attr);
                 false
@@ -472,6 +473,22 @@ impl<'a> Printer<'a> {
             }
             other => unreachable!("{other:?} is written elsewhere"),
         }
+    }
+    /// Writes `dense<tensor<2x!a.b> : [1 : i32, 2 : i32]>`, if the elements aren't numbers.
+    fn typed_elements(&mut self, attr: Attr) -> bool {
+        let cx = self.cx;
+        let AttrData::Dense { ty, bytes } = cx.attr_data(attr) else { return false };
+        let is_splat = bytes.len() == self.element_bytes(*ty);
+        if stored_as(cx, cx.scalar_type(*ty)).is_none() || self.is_elided(*ty, is_splat) {
+            return false;
+        }
+        let elements = cx.elements(attr).unwrap_or_default();
+        self.text("dense<");
+        self.ty(*ty);
+        self.text(" : ");
+        self.nested(cx.shape(*ty).unwrap_or(&[]), is_splat, |p, at| p.attr(elements[at]));
+        self.text(">");
+        true
     }
     fn dense_attr(&mut self, ty: Type, splat: bool, write: impl FnOnce(&mut Self)) {
         if self.is_elided(ty, splat) {
@@ -1243,8 +1260,15 @@ fn count(shape: &[i64]) -> usize {
     if shape.contains(&0) { 0 } else { sizes.fold(1, usize::saturating_mul) }
 }
 
+/// The type of the numbers that a `dense` attribute keeps for elements that aren't numbers.
+pub(super) fn stored_as(cx: &Context, element: Type) -> Option<Type> {
+    let TypeData::Dialect { definition, .. } = cx.type_data(element) else { return None };
+    cx.type_def(*definition).1.elements_as
+}
+
 /// How many bytes an element takes in a `dense` attribute, if the type can be in one.
 pub(super) fn element_size(cx: &Context, element: Type) -> Option<usize> {
+    let element = stored_as(cx, element).unwrap_or(element);
     if let TypeData::Complex(part) = cx.type_data(element) {
         return Some(element_size(cx, *part)? * 2);
     }
