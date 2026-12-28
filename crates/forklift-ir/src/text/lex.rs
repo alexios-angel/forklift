@@ -175,6 +175,44 @@ impl<'a> Lexer<'a> {
     }
 }
 
+/// Why a `<...>` has no end.
+pub(super) struct NoEnd {
+    /// The bracket without a partner, or a quote that begins no string.
+    pub(super) open: char,
+    /// Where the last string in it begins.
+    pub(super) string: Option<usize>,
+}
+
+/// The end of the `<...>` that begins at a place. All brackets in it have to match. An arrow is no
+/// bracket, and in a string nothing is.
+pub(super) fn group_end(text: &str, start: usize) -> Result<usize, NoEnd> {
+    let bytes = text.as_bytes();
+    let (mut open, mut string) = (vec!['<'], None);
+    let mut at = start + 1;
+    while let Some(&last) = open.last() {
+        let byte = bytes.get(at).copied().unwrap_or(0);
+        at += 1;
+        match (last, byte) {
+            (_, b'<' | b'[' | b'(' | b'{') => open.push(char::from(byte)),
+            ('<', b'>') | ('[', b']') | ('(', b')') | ('{', b'}') => drop(open.pop()),
+            (_, b'>' | b']' | b')' | b'}' | 0) => return Err(NoEnd { open: last, string }),
+            (_, b'-') if bytes.get(at) == Some(&b'>') => at += 1,
+            (_, b'"') => {
+                string = Some(at - 1);
+                at = string_end(text, at - 1).ok_or(NoEnd { open: '"', string })?;
+            }
+            _ => {}
+        }
+    }
+    Ok(at)
+}
+
+/// The end of the string that begins at a place, if one does.
+fn string_end(text: &str, start: usize) -> Option<usize> {
+    let token = Lexer::new(text, start).next();
+    (token.kind == Kind::String).then_some(token.end)
+}
+
 /// What is wrong with a piece of the text that isn't a token, and where.
 fn problem(text: &str, start: usize, end: usize) -> (usize, &'static str) {
     let piece = &text[start..];

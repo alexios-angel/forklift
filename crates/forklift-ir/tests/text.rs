@@ -254,12 +254,33 @@ fn errors_name_the_place() {
     }
 }
 
+#[test]
+fn brackets_and_strings_in_unknown_symbols_have_to_end() {
+    let unbalanced = "error: unbalanced '(' character in pretty dialect name";
+    let cases = [
+        ("#x<(>", 16, unbalanced),
+        // The place of the last string before the mistake.
+        (r#"#x<"y" (>"#, 17, unbalanced),
+        (r#"#x<"y\z" (>"#, 19, "error: unknown escape in string literal"),
+    ];
+    for (text, column, error) in cases {
+        let found = read(&context(), &format!("\"a.b\"() {{a = {text}}} : () -> ()")).err();
+        assert_eq!(found, Some(format!("t:1:{column}: {error}")), "{text}");
+    }
+}
+
 /// What the real mlir-opt prints for these.
 #[test]
 fn values_at_the_edge() {
     let cases = [
         (r#"{a = "\\1z"}"#, None),
         (r#"{a = #x<"y"> : i32}"#, None),
+        (
+            r#"{a = #x<a<"b>" -> [d]>>, b = #x<a<b>c>, c = !x<c<"<">>}"#,
+            Some(r#"{a = #x.a<"b>" -> [d]>, b = #x<a<b>c>, c = !x.c<"<">}"#),
+        ),
+        // The real one prints `#x.a<b>, c<d>`, and can't read that.
+        ("{a = #x<a<b>, c<d>>}", None),
         ("{a = dense<[1, 0]> : tensor<2xi1>}", Some("{a = dense<[true, false]> : tensor<2xi1>}")),
         ("{a = 0x7F : f8E4M3FN, b = 0x7C01 : f16, c = 0x80 : f8E4M3FNUZ}", None),
         ("{a = 0x7E : f8E4M3FN}", Some("{a = 4.480000e+02 : f8E4M3FN}")),

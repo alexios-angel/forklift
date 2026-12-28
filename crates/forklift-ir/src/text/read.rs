@@ -9,7 +9,7 @@ use std::ops::Range;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::bytes_to_text;
-use super::lex::{Kind, Lexer, Token, string_value};
+use super::lex::{Kind, Lexer, NoEnd, Token, group_end, string_value};
 use crate::affine::AffineMap;
 use crate::context::Context;
 use crate::data::{Attr, AttrData, DYNAMIC, Location, Sign, Str, Type, TypeData};
@@ -888,43 +888,20 @@ impl<'a> Reader<'a> {
     }
     /// Goes past `<...>`, in which all brackets have to match, and gives the end.
     fn symbol_body(&mut self, start: usize) -> Checked<usize> {
-        let bytes = self.lexer.text.as_bytes();
-        let mut open = vec![b'>'];
-        let mut at = start + 1;
-        while !open.is_empty() {
-            let byte = bytes.get(at).copied().unwrap_or(0);
-            at += 1;
-            match byte {
-                b'<' => open.push(b'>'),
-                b'[' => open.push(b']'),
-                b'(' => open.push(b')'),
-                b'{' => open.push(b'}'),
-                b'-' if bytes.get(at) == Some(&b'>') => at += 1,
-                b'"' => at = self.string_end(at - 1)?,
-                b'>' | b']' | b')' | b'}' if open.last() == Some(&byte) => drop(open.pop()),
-                b'>' | b']' | b')' | b'}' | 0 => return self.unbalanced(open.last()),
-                _ => {}
+        let NoEnd { open, string } = match group_end(self.lexer.text, start) {
+            Ok(end) => {
+                self.go_to(end);
+                return Ok(end);
             }
-        }
-        self.go_to(at);
-        Ok(at)
-    }
-    fn unbalanced<T>(&self, wanted: Option<&u8>) -> Checked<T> {
-        let open = match wanted {
-            Some(b']') => '[',
-            Some(b')') => '(',
-            Some(b'}') => '{',
-            _ => '<',
+            Err(why) => why,
         };
-        self.fail(format!("unbalanced '{open}' character in pretty dialect name"))
-    }
-    /// Goes past a string and gives its end.
-    fn string_end(&mut self, start: usize) -> Checked<usize> {
-        self.go_to(start);
-        if self.token.kind != Kind::String {
+        if let Some(place) = string {
+            self.go_to(place);
+        }
+        if open == '"' {
             return self.fail("expected string");
         }
-        Ok(self.token.end)
+        self.fail(format!("unbalanced '{open}' character in pretty dialect name"))
     }
 
     // ---- Attributes -----------------------------------------------------------------------------

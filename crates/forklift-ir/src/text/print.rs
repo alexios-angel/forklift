@@ -7,6 +7,7 @@ use std::fmt::{Display, Write as _};
 use rustc_hash::FxHashMap;
 
 use super::alias::{Aliases, Collector, Item, inside_attr, inside_type, is_identity};
+use super::lex::group_end;
 use super::names::{GiveName, Named, Names, ValueName};
 use super::ops::STAND_IN;
 use super::{write_name, write_quoted};
@@ -583,14 +584,16 @@ impl<'a> Printer<'a> {
         self.declared_params(dialect, def, params);
     }
     /// Writes `#dialect.text` or, if the text isn't a name with an optional `<...>`,
-    /// `#dialect<text>`.
+    /// `#dialect<text>`. MLIR also writes `#dialect.a<b>, c<d>`, and then can't read it.
     fn dialect_symbol(&mut self, mark: char, dialect: &str, text: &str) {
         self.out.push(mark);
         self.text(dialect);
         let is_name = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '_';
         let rest = text.trim_start_matches(is_name);
-        let simple = text.starts_with(|c: char| c.is_ascii_alphabetic())
-            && (rest.is_empty() || (rest.starts_with('<') && rest.ends_with('>')));
+        let is_group =
+            || rest.starts_with('<') && group_end(rest, 0).is_ok_and(|end| end == rest.len());
+        let simple =
+            text.starts_with(|c: char| c.is_ascii_alphabetic()) && (rest.is_empty() || is_group());
         // MLIR writes `<a->` for the text `a-`, and then can't read it: `->` is an arrow.
         if simple || text.ends_with('-') {
             self.show(format_args!(".{text}"));
