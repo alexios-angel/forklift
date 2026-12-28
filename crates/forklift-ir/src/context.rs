@@ -108,6 +108,23 @@ impl Context {
     pub fn know_op(&mut self, name: OpName) {
         self.ops.insert(self.stores.names.get(name.row()).text, name);
     }
+    /// Makes one declared type known here, by the name it has. The number is what
+    /// [`Context::type_number`] gives in the context that declared it.
+    pub fn know_type(&mut self, definition: u32) {
+        let stores = Arc::clone(&self.stores);
+        let &(dialect, place) = stores.type_defs.get(definition);
+        let dialect = stores.dialects.get(dialect);
+        let name = (self.str(&dialect.name), self.str(&dialect.types[place as usize].name));
+        self.types.insert(name, definition);
+    }
+    /// Makes one declared attribute known here, as [`Context::know_type`] does for a type.
+    pub fn know_attr(&mut self, definition: u32) {
+        let stores = Arc::clone(&self.stores);
+        let &(dialect, place) = stores.attr_defs.get(definition);
+        let dialect = stores.dialects.get(dialect);
+        let name = (self.str(&dialect.name), self.str(&dialect.attrs[place as usize].name));
+        self.attrs.insert(name, definition);
+    }
     fn kind(&self, text: Str, declared: Option<Declared>) -> OpName {
         let kind = Kind { text, declared, defaults: OnceLock::new() };
         OpName::of(self.stores.names.intern(kind))
@@ -163,8 +180,12 @@ impl Context {
     /// Says whether operations, types and attributes of unknown dialects are let in.
     #[must_use]
     pub fn with_unregistered(mut self, allow: bool) -> Self {
-        self.allow_unregistered = allow;
+        self.allow_unregistered(allow);
         self
+    }
+    /// Says it for a context that is in use already.
+    pub fn allow_unregistered(&mut self, allow: bool) {
+        self.allow_unregistered = allow;
     }
     /// Says whether an error about an operation has a note that shows the operation, and how
     /// messages print operations.
@@ -253,6 +274,11 @@ impl Context {
     #[must_use]
     pub fn op_name(&self, name: OpName) -> &str {
         self.text(self.stores.names.get(name.row()).text)
+    }
+    /// The kind of operation with this number.
+    #[must_use]
+    pub fn op_numbered(&self, number: u32) -> Option<OpName> {
+        ((number as usize) < self.stores.names.len()).then(|| OpName::of(number))
     }
     /// Keeps a type. The caller has checked that it makes sense.
     pub fn ty(&self, data: TypeData) -> Type {

@@ -86,6 +86,11 @@ impl Loc {
     pub fn line(self, cx: &Context) -> Option<u32> {
         file_place(cx, self.to_attr(cx)).map(|place| place.1)
     }
+    /// How many bytes come before it in its text, if it is a place in one.
+    #[must_use]
+    pub fn offset(self) -> Option<usize> {
+        (self.source < LATE).then_some(self.at as usize)
+    }
     /// Whether the location is `loc(unknown)`.
     #[must_use]
     pub fn is_unknown(self) -> bool {

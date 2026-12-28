@@ -445,6 +445,11 @@ impl Context {
         }
         self.attr(AttrData::Dense { ty, bytes: bytes.into() })
     }
+    /// How many bytes an element of a `dense<...>` takes, if there can be one of this type.
+    #[must_use]
+    pub fn element_size(&self, element: Type) -> Option<usize> {
+        element_size(self, element)
+    }
     /// The elements of a `dense<...>` of numbers. If all are equal, there is only one.
     #[must_use]
     pub fn elements(&self, dense: Attr) -> Option<Vec<Attr>> {

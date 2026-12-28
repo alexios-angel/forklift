@@ -25,6 +25,11 @@ macro_rules! handles {
             pub(crate) fn row(self) -> u32 {
                 self.0.get() - 1
             }
+            /// The number itself. It tells nothing but which ones are equal.
+            #[must_use]
+            pub fn number(self) -> u32 {
+                self.row()
+            }
         }
     )*};
 }
