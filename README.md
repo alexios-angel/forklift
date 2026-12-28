@@ -507,6 +507,10 @@ Both tables are from one laptop, with the programs taking turns. Repeat them wit
   prints 258 of them the same, byte for byte. The other 5 are
   [named](crates/forklift-cli/tests/generic.rs), with the reason. What it says about mistakes was
   recorded too, and has to be the same.
+- **What the real passes did.** 1,812 functions from MLIR's test files went once through the real
+  `canonicalize` and `cse`. Of the 3,624 results Forklift gives 3,621 the same. For the other 3 MLIR
+  changes what the function does, and Forklift doesn't: they are
+  [named](crates/forklift-cli/tests/passes.rs) too.
 - **The judge is judged.** `forklift filecheck` passes all 89 of FileCheck's own tests, and with the
   real `mlir-opt` it gives the same verdict as LLVM's on each of MLIR's test files that are covered.
 - **Rubbish in.** Random and broken texts have to give an error, never a crash. Try it for a minute:

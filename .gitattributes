@@ -5,3 +5,4 @@
 tests/mlir/** -text
 tests/llvm/** -text
 tests/generic/** -text
+tests/passes/** -text
