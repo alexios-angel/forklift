@@ -234,6 +234,7 @@ impl RegionSlot {
             return None;
         }
         Some(match most {
+            Some(most) if most != least => format!("region with at most {most} blocks"),
             Some(_) => format!("region with {least} blocks"),
             None => format!("region with at least {least} blocks"),
         })

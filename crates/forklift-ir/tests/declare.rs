@@ -29,6 +29,9 @@ is = "unit"
 [attr_constraint.Mode]
 summary = "a mode"
 is = "is(toy.mode)"
+[attr_constraint.Answer]
+summary = "an answer"
+is = "interface(Answers)"
 [enum.Speed]
 summary = "how fast"
 cpp = "Speed"
@@ -38,6 +41,8 @@ cases = { slow = 0, fast = 1 }
 summary = "a mode"
 params = { value = "enum Speed" }
 format = "`<` $value `>`"
+[attr.yes]
+interfaces = ["Answers"]
 [type.box]
 summary = "holds a value"
 params = { inner = "type", size = "int?" }
@@ -68,6 +73,11 @@ format = "(`with` $arg^ `:` type($arg)):(`empty`)? attr-dict"
 [op.many]
 summary = "needs two attributes"
 attributes = { b = "Text", a = "Text" }
+[op.ask]
+summary = "has at most one block"
+attributes = { answer = "Answer" }
+regions = { body = "at most 1" }
+traits = ["NoTerminator"]
 [op.hold]
 summary = "has a region"
 regions = { body = "any" }
@@ -120,49 +130,57 @@ fn defaults_are_filled_in() {
     assert_eq!(generic, text);
 }
 
+/// What is wrong, and the error.
+const ERRORS: [(&str, &str); 16] = [
+    ("toy.add %0#0 : i32", "2:13: error: expected ','"),
+    ("%1 = toy.add %0#0, %0#1 : f32", "2:27: error: invalid kind of type specified"),
+    (
+        "%1 = toy.add %0#0, %0#1 : si32",
+        "2:14: error: use of value '%0' expects different type than prior uses: 'si32' vs \
+         'i32'",
+    ),
+    (
+        "%1 = toy.add %0#0, %0#1 mode <best> : i32",
+        "2:31: error: expected Speed to be one of: slow, fast",
+    ),
+    ("%1 = toy.add %0#0, %0#1 mode <fast : i32", "2:35: error: expected '>'"),
+    ("toy.nothing", "2:1: error: custom op 'toy.nothing' is unknown"),
+    ("toy.maybe empty {a = !toy.bag<i32>}", "2:27: error: unknown  type `bag` in dialect `toy`"),
+    (
+        "toy.maybe empty {a = #toy.mood<fast>}",
+        "2:27: error: unknown attribute `mood` in dialect `toy`",
+    ),
+    ("\"toy.call\"() : () -> ()", "2:1: error: 'toy.call' op requires attribute 'name'"),
+    ("\"toy.many\"() : () -> ()", "2:1: error: 'toy.many' op requires attribute 'a'"),
+    (
+        "\"toy.call\"() {name = 1 : i32} : () -> ()",
+        "2:1: error: 'toy.call' op attribute 'name' failed to satisfy constraint: \
+         string attribute",
+    ),
+    ("\"toy.hold\"() : () -> ()", "2:1: error: 'toy.hold' op requires one region"),
+    (
+        "\"toy.ask\"() ({\n^a:\n}) {answer = 1 : i32} : () -> ()",
+        "2:1: error: 'toy.ask' op attribute 'answer' failed to satisfy constraint: an answer",
+    ),
+    (
+        "\"toy.ask\"() ({\n  toy.maybe empty\n^a:\n}) {answer = #toy.yes} : () -> ()",
+        "2:1: error: 'toy.ask' op region #0 ('body') failed to verify constraint: region with \
+         at most 1 blocks",
+    ),
+    (
+        "\"toy.maybe\"(%0#0, %0#1) : (i32, i32) -> ()",
+        "2:1: error: 'toy.maybe' op operand group starting at #0 requires 0 or 1 element, \
+         but found 2",
+    ),
+    (
+        "%1 = \"toy.less\"(%0#0, %0#1) : (i32, i32) -> i32",
+        "2:6: error: 'toy.less' op result #0 must be 1-bit signless integer, but got 'i32'",
+    ),
+];
+
 #[test]
 fn errors_name_the_place() {
-    let cases = [
-        ("toy.add %0#0 : i32", "2:13: error: expected ','"),
-        ("%1 = toy.add %0#0, %0#1 : f32", "2:27: error: invalid kind of type specified"),
-        (
-            "%1 = toy.add %0#0, %0#1 : si32",
-            "2:14: error: use of value '%0' expects different type than prior uses: 'si32' vs \
-             'i32'",
-        ),
-        (
-            "%1 = toy.add %0#0, %0#1 mode <best> : i32",
-            "2:31: error: expected Speed to be one of: slow, fast",
-        ),
-        ("%1 = toy.add %0#0, %0#1 mode <fast : i32", "2:35: error: expected '>'"),
-        ("toy.nothing", "2:1: error: custom op 'toy.nothing' is unknown"),
-        (
-            "toy.maybe empty {a = !toy.bag<i32>}",
-            "2:27: error: unknown  type `bag` in dialect `toy`",
-        ),
-        (
-            "toy.maybe empty {a = #toy.mood<fast>}",
-            "2:27: error: unknown attribute `mood` in dialect `toy`",
-        ),
-        ("\"toy.call\"() : () -> ()", "2:1: error: 'toy.call' op requires attribute 'name'"),
-        ("\"toy.many\"() : () -> ()", "2:1: error: 'toy.many' op requires attribute 'a'"),
-        (
-            "\"toy.call\"() {name = 1 : i32} : () -> ()",
-            "2:1: error: 'toy.call' op attribute 'name' failed to satisfy constraint: \
-             string attribute",
-        ),
-        ("\"toy.hold\"() : () -> ()", "2:1: error: 'toy.hold' op requires one region"),
-        (
-            "\"toy.maybe\"(%0#0, %0#1) : (i32, i32) -> ()",
-            "2:1: error: 'toy.maybe' op operand group starting at #0 requires 0 or 1 element, \
-             but found 2",
-        ),
-        (
-            "%1 = \"toy.less\"(%0#0, %0#1) : (i32, i32) -> i32",
-            "2:6: error: 'toy.less' op result #0 must be 1-bit signless integer, but got 'i32'",
-        ),
-    ];
-    for (text, error) in cases {
+    for (text, error) in ERRORS {
         assert_eq!(read(text, false), Err(format!("t:{error}")), "{text}");
     }
 }

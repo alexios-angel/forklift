@@ -64,6 +64,8 @@ struct ParamText {
     #[serde(default)]
     params: Table,
     typed_by: Option<String>,
+    #[serde(default)]
+    interfaces: Vec<String>,
     format: Option<String>,
 }
 
@@ -139,6 +141,9 @@ fn definition(name: String, shape: Shape) -> Result<OpDef, String> {
     if shape.results.is_empty() {
         traits.push(Trait::ZeroResults);
     }
+    if shape.interfaces.iter().any(|name| name == "SymbolOpInterface") {
+        traits.push(Trait::Symbol);
+    }
     let mut properties: Vec<_> = shape.attrs.iter().map(|attr| attr.name.clone()).collect();
     if traits.contains(&Trait::OperandSegments) {
         properties.push("operandSegmentSizes".to_owned());
@@ -169,7 +174,8 @@ fn param_def(name: &str, value: Value) -> Result<ParamDef, String> {
     let element = |name: &str| find(name).map(Element::Attr);
     let format = text.format.as_deref().map(|text| format::parse(text, &element)).transpose()?;
     let typed_by = typed_by.transpose()?;
-    Ok(ParamDef { name: name.to_owned(), typed_by, format, params, ..ParamDef::default() })
+    let (name, interfaces) = (name.to_owned(), text.interfaces);
+    Ok(ParamDef { name, interfaces, typed_by, format, params, ..ParamDef::default() })
 }
 
 /// Reads `int`, `enum Name?` or `[string] = []`.
@@ -310,7 +316,8 @@ fn attr_slot(name: String, text: &str, attrs: &Constraints) -> Result<AttrSlot, 
     Ok(AttrSlot { name, constraint, optional, default })
 }
 
-/// Reads `any`, `1` blocks or `1+` blocks, with `*` after it for any number of regions.
+/// Reads `any`, `1` for one block, `1+` for one or more, or `at most 1`, with `*` after it for any
+/// number of regions.
 fn region_slot(name: String, text: &str) -> Result<RegionSlot, String> {
     let (blocks, many) = match text.strip_suffix('*') {
         Some(blocks) => (blocks, true),
@@ -319,10 +326,14 @@ fn region_slot(name: String, text: &str) -> Result<RegionSlot, String> {
     let number = |text: &str| {
         text.parse::<usize>().map_err(|_| format!("'{text}' is not a number of blocks"))
     };
-    let blocks = match blocks.strip_suffix('+') {
-        _ if blocks == "any" => None,
-        Some(least) => Some((number(least)?, None)),
-        None => Some((number(blocks)?, Some(number(blocks)?))),
+    let blocks = if blocks == "any" {
+        None
+    } else if let Some(least) = blocks.strip_suffix('+') {
+        Some((number(least)?, None))
+    } else if let Some(most) = blocks.strip_prefix("at most ") {
+        Some((0, Some(number(most)?)))
+    } else {
+        Some((number(blocks)?, Some(number(blocks)?)))
     };
     Ok(RegionSlot { name, blocks, many })
 }

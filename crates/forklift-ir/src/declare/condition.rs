@@ -8,6 +8,7 @@
 use crate::affine::AffineExpr;
 use crate::context::Context;
 use crate::data::{Attr, AttrData, DYNAMIC, Sign, Type, TypeData};
+use crate::dialect::{Dialect, ParamDef};
 
 /// What a condition is tested on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -35,6 +36,8 @@ pub enum Condition {
     Value(Box<Self>),
     /// A declared type or attribute, such as `llvm.ptr`.
     Declared(String, String),
+    /// A declared type or attribute that answers an interface.
+    Interface(String),
     /// An integer attribute with the value of one of an enum's cases. The cases are looked up in the
     /// declarations of the dialect.
     Enum(String),
@@ -67,6 +70,8 @@ words! {
         Signless = "signless",
         /// The number of dimensions.
         Rank = "rank",
+        /// The least number of dimensions.
+        LeastRank = "least_rank",
         /// The least value of an integer attribute.
         Min = "min",
         /// The largest value of an integer attribute.
@@ -211,8 +216,10 @@ impl Condition {
             (Self::Value(inner), Subject::Attr(attr)) => {
                 cx.as_type(attr).is_some_and(|ty| holds(inner, Subject::Type(ty)))
             }
-            (Self::Declared(dialect, name), _) => {
-                declared_name(cx, subject) == Some((dialect.as_str(), name.as_str()))
+            (Self::Declared(dialect, name), _) => declared(cx, subject)
+                .is_some_and(|(of, def)| of.name == *dialect && def.name == *name),
+            (Self::Interface(name), _) => {
+                declared(cx, subject).is_some_and(|(_, def)| def.interfaces.contains(name))
             }
             (Self::Enum(name), Subject::Attr(attr)) => cases(name, attr),
             (Self::Number(measure, number), _) => measures(cx, subject, *measure, *number),
@@ -224,18 +231,18 @@ impl Condition {
     }
 }
 
-fn declared_name(cx: &Context, subject: Subject) -> Option<(&str, &str)> {
-    let (dialect, def) = match subject {
+/// The declaration of a type or attribute of a dialect.
+fn declared(cx: &Context, subject: Subject) -> Option<(&Dialect, &ParamDef)> {
+    match subject {
         Subject::Type(ty) => match cx.type_data(ty) {
-            TypeData::Dialect { definition, .. } => cx.type_def(*definition),
-            _ => return None,
+            TypeData::Dialect { definition, .. } => Some(cx.type_def(*definition)),
+            _ => None,
         },
         Subject::Attr(attr) => match cx.attr_data(attr) {
-            AttrData::Dialect { definition, .. } => cx.attr_def(*definition),
-            _ => return None,
+            AttrData::Dialect { definition, .. } => Some(cx.attr_def(*definition)),
+            _ => None,
         },
-    };
-    Some((&dialect.name, &def.name))
+    }
 }
 
 fn measures(cx: &Context, subject: Subject, measure: Measure, number: i64) -> bool {
@@ -246,6 +253,9 @@ fn measures(cx: &Context, subject: Subject, measure: Measure, number: i64) -> bo
                 i64::from(*width) == number
             }
             (Measure::Rank, _) => cx.shape(ty).is_some_and(|shape| shape.len() as i64 == number),
+            (Measure::LeastRank, _) => {
+                cx.shape(ty).is_some_and(|shape| shape.len() as i64 >= number)
+            }
             _ => false,
         },
         Subject::Attr(attr) => match measure {
@@ -258,7 +268,7 @@ fn measures(cx: &Context, subject: Subject, measure: Measure, number: i64) -> bo
                         .attr_type(attr)
                         .is_some_and(|ty| measures(cx, Subject::Type(ty), measure, number))
             }
-            Measure::Rank => false,
+            Measure::Rank | Measure::LeastRank => false,
         },
     }
 }
@@ -431,6 +441,7 @@ impl<'a> ConditionReader<'a> {
             "each" => Ok(Condition::Each(nested(self)?)),
             "value" => Ok(Condition::Value(nested(self)?)),
             "enum" => self.bracketed(|r| Ok(Condition::Enum(r.word().to_owned()))),
+            "interface" => self.bracketed(|r| Ok(Condition::Interface(r.word().to_owned()))),
             "is" => self.bracketed(|r| {
                 let name = r.word();
                 let (dialect, name) = name.split_once('.').ok_or("expected dialect.name")?;
@@ -488,6 +499,9 @@ mod tests {
         assert!(holds("strided", map, true));
         assert!(!holds("strided", "memref<4xi8, affine_map<(d0) -> (d0 mod 2)>>", true));
         assert!(holds("ranked & rank(1) & !static_shape", "memref<?xi8>", true));
+        assert!(holds("least_rank(1)", "memref<2x3xi8>", true));
+        assert!(!holds("least_rank(1)", "memref<i8>", true));
+        assert!(!holds("least_rank(1)", "memref<*xi8>", true));
     }
 
     #[test]

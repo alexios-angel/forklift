@@ -30,6 +30,15 @@ pub struct Dialect {
 }
 
 impl Dialect {
+    /// The declaration of an operation, to add what is written by hand.
+    ///
+    /// # Panics
+    /// If the dialect has no such operation.
+    pub fn op_mut(&mut self, name: &str) -> &mut OpDef {
+        let is_named = |op: &&mut OpDef| op.name.split_once('.').is_some_and(|op| op.1 == name);
+        let found = self.ops.iter_mut().find(is_named);
+        found.unwrap_or_else(|| panic!("the dialect has no operation '{name}'"))
+    }
     /// The part of a format with this name.
     #[must_use]
     pub fn directive(&self, name: &str) -> Option<&Directive> {
@@ -222,6 +231,8 @@ pub type VerifyParams = Arc<dyn Fn(&Context, &Params) -> Result<(), String> + Se
 pub struct ParamDef {
     /// The name after the dialect's.
     pub name: String,
+    /// The interfaces that it answers, by their names in MLIR.
+    pub interfaces: Vec<String>,
     /// The parameters.
     pub params: Vec<ParamSlot>,
     /// Which parameter is the type of an attribute's value, if one is.
