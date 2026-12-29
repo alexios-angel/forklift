@@ -1233,7 +1233,9 @@ impl Body {
     /// block yet. Operands without an entry in the mapping stay the same.
     pub fn copy_op(&mut self, from: Option<&Self>, op: OpId, map: &mut Mapping) -> OpId {
         let new = self.copy_outside(from, op, map);
-        self.copy_inside(from, op, new, map);
+        for (old, new) in self.regions_to_fill(from, op, new) {
+            self.copy_blocks(from, old, new, None, map);
+        }
         new
     }
     /// Copies an operation with empty regions.
@@ -1249,17 +1251,19 @@ impl Body {
         map.values.extend(old_results.zip(self.results(new)));
         new
     }
-    /// Fills the empty regions of a copy. A copied stub shares all that is inside.
-    fn copy_inside(&mut self, from: Option<&Self>, old: OpId, new: OpId, map: &mut Mapping) {
+    /// The regions of an operation, each with the empty one of its copy. A copied stub shares all
+    /// that is inside, so nothing is left to fill.
+    fn regions_to_fill(
+        &self,
+        from: Option<&Self>,
+        old: OpId,
+        new: OpId,
+    ) -> SmallVec<[(RegionId, RegionId); 2]> {
         let source = from.unwrap_or(self);
         if source.child(old).is_some() {
-            return;
+            return SmallVec::new();
         }
-        let old_regions = SmallVec::<[RegionId; 2]>::from_slice(source.regions(old));
-        for (at, old) in old_regions.into_iter().enumerate() {
-            let region = self.regions(new)[at];
-            self.copy_blocks(from, old, region, None, map);
-        }
+        source.regions(old).iter().copied().zip(self.regions(new).iter().copied()).collect()
     }
     /// What an operation was made from, without its regions.
     pub(crate) fn state_of(&self, op: OpId, map: &Mapping) -> OpState {
@@ -1286,6 +1290,21 @@ impl Body {
         before: Option<BlockId>,
         map: &mut Mapping,
     ) {
+        // A list and not a call for each level, because deep nesting would use up the stack.
+        let mut inside = self.copy_level(from, region, (to, before), map);
+        while let Some((old, new)) = inside.pop() {
+            inside.extend(self.copy_level(from, old, (new, None), map));
+        }
+    }
+    /// Copies the blocks of a region with operations whose regions are empty. The result lists
+    /// what belongs in those. It comes last, because it can use a value that is made further down.
+    fn copy_level(
+        &mut self,
+        from: Option<&Self>,
+        region: RegionId,
+        (to, before): (RegionId, Option<BlockId>),
+        map: &mut Mapping,
+    ) -> Vec<(RegionId, RegionId)> {
         let old_blocks: Vec<_> = from.unwrap_or(self).region_blocks(region).collect();
         // All blocks and arguments come first, because an operation can name a later block.
         for &old in &old_blocks {
@@ -1304,11 +1323,12 @@ impl Body {
                 copies.push((op, copy));
             }
         }
-        // What is inside comes last, because it can use a value that is made further down.
+        let mut inside = Vec::new();
         for (old, copy) in copies {
             self.repair_operands(from, old, copy, map);
-            self.copy_inside(from, old, copy, map);
+            inside.extend(self.regions_to_fill(from, old, copy));
         }
+        inside
     }
     fn copy_arg(
         &mut self,
