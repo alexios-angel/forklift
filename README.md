@@ -142,8 +142,10 @@ and macOS (x86-64 and ARM) and for Windows (x86-64):
 
 - **The command** is in the archive for your platform: `forklift-…-x86_64-unknown-linux-gnu.tar.gz`,
   for example. Unpack it and put `forklift` where your other programs are.
-- **The Python package** is the `.whl` file for your platform. Download it, then `pip install` that file.
-  It needs [Python](https://www.python.org) 3.11 or later.
+- **The Python package** needs [Python](https://www.python.org) 3.11 or later. The page has the commands
+  that install it, for [uv](https://docs.astral.sh/uv/) and for pip.
+
+`SHA256SUMS` is there too, to check what you downloaded.
 
 macOS and Windows may warn you, because the files aren't signed. To build it yourself, get
 [Rust](https://rustup.rs) and then:
