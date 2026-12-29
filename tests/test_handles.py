@@ -381,7 +381,7 @@ FROM_COLLECTIONS = {"index", "get", "pop", "setdefault", "update", "clear"}
 
 
 def test_the_stub_lists_what_there_is():
-    stub = ast.parse((Path(forklift.__file__).parent / "_native.pyi").read_text())
+    stub = ast.parse((Path(forklift.__file__).parent / "_native.pyi").read_text(encoding="utf-8"))
     classes = {node.name: node for node in stub.body if isinstance(node, ast.ClassDef)}
     functions = {node.name for node in stub.body if isinstance(node, ast.FunctionDef)}
     native = {name: value for name, value in vars(_native).items() if not name.startswith("__")}

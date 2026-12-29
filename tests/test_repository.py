@@ -30,7 +30,7 @@ FOR_C = {"bindgen", "cc", "cmake", "pkg-config", "vcpkg"}
     ("sums", "folders"), [("llvm-files.sha256", ("mlir", "llvm")), ("xdsl-files.sha256", ("xdsl",))]
 )
 def test_files_of_others_are_unchanged(sums, folders):
-    lines = (TESTS / sums).read_text().splitlines()
+    lines = (TESTS / sums).read_text(encoding="utf-8").splitlines()
     expected = {path: digest for digest, path in (line.split("  ") for line in lines)}
     files = [file for folder in folders for file in (TESTS / folder).rglob("*") if file.is_file()]
     found = {
@@ -42,10 +42,10 @@ def test_files_of_others_are_unchanged(sums, folders):
 
 
 def test_reasons_for_files_that_are_not_covered():
-    for line in (TESTS / "mlir/not-covered.txt").read_text().splitlines():
+    for line in (TESTS / "mlir/not-covered.txt").read_text(encoding="utf-8").splitlines():
         path, reason, needs = line.split(": ")
         names = re.sub(" dialects?$", "", needs).split(", ")
-        text = (TESTS / "mlir" / path).read_text()
+        text = (TESTS / "mlir" / path).read_text(encoding="utf-8")
         for name in names:
             assert name in REASONS[reason], line
             short = "spv|spirv" if name == "spirv" else name

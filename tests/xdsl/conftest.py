@@ -124,7 +124,7 @@ sys.meta_path.insert(0, StandIn())
 def reasons():
     """The tests that can't pass, and why. A name without `[...]` stands for all its cases."""
     listed, reason = {}, ""
-    for line in filter(None, (HERE / "not-passing.txt").read_text().splitlines()):
+    for line in filter(None, (HERE / "not-passing.txt").read_text(encoding="utf-8").splitlines()):
         if line.startswith("# "):
             reason = line.removeprefix("# ")
             assert reason.split(": ")[0] in KINDS[2:], line

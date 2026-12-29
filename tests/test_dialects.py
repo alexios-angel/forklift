@@ -61,7 +61,7 @@ def classes(dialect):
 
 def declarations(dialect):
     """What Rust knows about the operations of a dialect."""
-    text = (CRATES / f"forklift-{dialect}" / "src" / f"{dialect}.toml").read_text()
+    text = (CRATES / f"forklift-{dialect}" / "src" / f"{dialect}.toml").read_text(encoding="utf-8")
     return tomllib.loads(text)["op"]
 
 
