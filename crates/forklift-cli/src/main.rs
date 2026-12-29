@@ -62,8 +62,9 @@ fn not(crash: bool, command: &[String]) -> Result<u8, String> {
     let status = std::process::Command::new(program).args(args).status();
     let status = status.map_err(|error| format!("not: {program}: {error}"))?;
     let good = match status.code() {
-        Some(code) => code != 0 && !crash,
-        None => crash,
+        Some(code @ 0..) => code != 0 && !crash,
+        // Windows tells of a crash with a negative number, other systems with no number.
+        _ => crash,
     };
     Ok(u8::from(!good))
 }

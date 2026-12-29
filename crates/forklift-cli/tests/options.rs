@@ -136,8 +136,14 @@ fn not_turns_an_ending_around() {
     assert_eq!(not(&["false"]), Some(0));
     assert_eq!(not(&["true", "--crash"]), Some(1));
     assert_eq!(not(&["--crash", "false"]), Some(1));
-    assert_eq!(not(&["--crash", "sh", "-c", "kill -SEGV $$"]), Some(0));
-    assert_eq!(not(&["sh", "-c", "kill -SEGV $$"]), Some(1));
+    // 0xC0000005 is what Windows gives for a program that read where it may not.
+    let crash = if cfg!(windows) {
+        ["cmd", "/c", "exit -1073741819"]
+    } else {
+        ["sh", "-c", "kill -SEGV $$"]
+    };
+    assert_eq!(not(&[&["--crash"], &crash[..]].concat()), Some(0));
+    assert_eq!(not(&crash), Some(1));
 }
 
 #[cfg(windows)]
