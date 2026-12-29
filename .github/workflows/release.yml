@@ -1,0 +1,117 @@
+# Builds the command and the Python package for each platform, and tests them there. A tag such as
+# v0.1.0 also puts them on the releases page, with the message of the tag as the text.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [.github/workflows/release.yml, Cargo.toml, pyproject.toml]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  licences:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo install --locked --version 5.0.0 cargo-bundle-licenses
+      # What is built holds code from these crates, so their licences go with it.
+      - run: |
+          cargo bundle-licenses --format yaml --output crates.yml
+          {
+            cat NOTICE
+            printf '\nWhat is built also holds these crates, under the licences given:\n\n'
+            cat crates.yml
+          } > NOTICE.built
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notice
+          path: NOTICE.built
+
+  build:
+    needs: licences
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The older Ubuntu, so that the command runs with older C libraries too.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: "true"
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notice
+      - run: mv NOTICE.built NOTICE
+      - name: Test the crates
+        run: cargo test --locked --workspace --exclude forklift-python --quiet
+      - name: Build the command
+        run: |
+          cargo build --locked --release -p forklift-cli
+          printf 'func.func @f() {\n  return\n}\n' > try.mlir
+          target/release/forklift opt --cse --canonicalize try.mlir
+          name="forklift-$(target/release/forklift --version | cut -d' ' -f2 | tr -d '\r')-$TARGET"
+          mkdir -p dist "$name"
+          cp README.md LICENSE NOTICE "$name"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/forklift.exe "$name"
+            7z a "dist/$name.zip" "$name"
+          else
+            cp target/release/forklift "$name"
+            tar czf "dist/$name.tar.gz" "$name"
+          fi
+      - name: Build the Python package
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          args: --release --locked --out dist
+          manylinux: "2_28"
+      - name: Test the Python package
+        run: |
+          try() {
+            uv run --no-project --isolated --python 3.11 --with "$(ls dist/*.whl)" --with pytest \
+              pytest -q "$@"
+          }
+          try tests --ignore=tests/test_repository.py --ignore=tests/xdsl
+          try --import-mode=importlib tests/xdsl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.ref }} # the tag itself, with its message
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "*-*"
+          merge-multiple: true
+          path: dist
+      - run: gh release create "$TAG" --verify-tag --title "Forklift ${TAG#v}" --notes-from-tag dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
