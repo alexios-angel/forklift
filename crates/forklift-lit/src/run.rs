@@ -286,7 +286,7 @@ pub fn places(work: &Path, name: &str) -> std::io::Result<(PathBuf, PathBuf)> {
     Ok((folder, output.join(file)))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // The command refuses to run tests on Windows.
 mod tests {
     use super::*;
 
