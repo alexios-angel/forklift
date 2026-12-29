@@ -34,7 +34,22 @@ enum Tool {
     SplitFile(split_file::Config),
 }
 
+/// Stack for what is nested as deep as a file may have it. Windows would give a program 1 MB.
+const STACK: usize = 8 << 20;
+
 fn main() -> ExitCode {
+    match std::thread::Builder::new().stack_size(STACK).spawn(run).map(|thread| thread.join()) {
+        Ok(Ok(code)) => code,
+        // The panic has told what is wrong.
+        Ok(Err(_)) => ExitCode::from(101),
+        Err(error) => {
+            eprintln!("forklift: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> ExitCode {
     let mut args: Vec<_> = options::words().collect();
     if args.get(1).is_some_and(|name| name == "filecheck") {
         args.splice(2..2, filecheck::usual_options());
