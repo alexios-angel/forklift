@@ -8,6 +8,7 @@ use forklift_ir::body::{BlockId, Body, OpId, OpRef, Place, RegionId, ValueId};
 use forklift_ir::declare::Effect;
 use forklift_ir::dialect::Trait;
 use forklift_ir::dominance::{Dominance, in_order};
+use forklift_ir::effects::Touch;
 use forklift_ir::equal::{hash, is_equal};
 use forklift_ir::rewrite::{Listener, Rewriter, Silent};
 use rustc_hash::FxHashMap;
@@ -211,10 +212,7 @@ impl<'a> Driver<'a> {
     fn erase(&mut self, op: OpId) {
         self.rewriter(op).erase(op);
     }
-    /// Whether something between two operations of a block may write to memory.
-    ///
-    /// Any write counts, also one to memory that can't be what is read. MLIR looks at the kind of
-    /// memory, which effects don't have here yet.
+    /// Whether something between two operations of a block may write to what the first one reads.
     fn is_written_between(&mut self, from: OpId, to: OpId) -> bool {
         let start = match self.searched.get(&from) {
             Some((_, true)) => return true,
@@ -222,9 +220,13 @@ impl<'a> Driver<'a> {
             None => self.body.next(from),
         };
         let ops = std::iter::successors(start, |&op| self.body.next(op));
+        let reads = self.body.op(from).touches(self.cx).unwrap_or_default();
+        let is_in_the_way = |touch: &Touch| {
+            touch.effect == Effect::Write && reads.iter().any(|read| touch.may_meet(read))
+        };
         let writer = ops.take_while(|&op| op != to).find(|&op| {
             let touches = self.body.op(op).touches_deep(self.cx);
-            touches.is_none_or(|all| all.iter().any(|touch| touch.effect == Effect::Write))
+            touches.is_none_or(|all| all.iter().any(is_in_the_way))
         });
         // The later one is about to go, so the search can only go on from the one before it.
         self.searched.insert(from, (self.body.previous(to), writer.is_some()));
@@ -234,8 +236,6 @@ impl<'a> Driver<'a> {
 
 fn only_reads(cx: &Context, op: OpRef<'_>) -> bool {
     let touches = op.touches(cx);
-    let is_read = |all: Vec<_>| {
-        all.iter().all(|touch: &forklift_ir::effects::Touch| touch.effect == Effect::Read)
-    };
+    let is_read = |all: Vec<_>| all.iter().all(|touch: &Touch| touch.effect == Effect::Read);
     touches.is_some_and(|all| !all.is_empty() && is_read(all))
 }

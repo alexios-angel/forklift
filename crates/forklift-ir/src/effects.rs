@@ -5,17 +5,69 @@
 
 use crate::body::{Body, OpId, OpRef, ValueId};
 use crate::context::Context;
+use crate::data::Attr;
 use crate::declare::{Effect, Shape};
 use crate::dialect::Trait;
 use crate::symbol::is_symbol;
+
+/// A kind of memory, or of something else that keeps what is written to it.
+#[derive(PartialEq, Eq, Debug)]
+pub struct Resource {
+    /// What messages call it.
+    pub name: &'static str,
+    /// The kind that it is a part of.
+    pub parent: Option<&'static Resource>,
+    /// Whether a pointer can lead to it.
+    pub is_addressable: bool,
+}
+
+/// Memory in general.
+pub static MEMORY: Resource = Resource { name: "<Default>", parent: None, is_addressable: true };
+
+impl Resource {
+    fn is_part_of(&self, other: &Resource) -> bool {
+        self == other || self.parent.is_some_and(|parent| parent.is_part_of(other))
+    }
+    /// Whether nothing belongs to both.
+    #[must_use]
+    pub fn is_apart_from(&self, other: &Resource) -> bool {
+        !self.is_part_of(other) && !other.is_part_of(self)
+    }
+}
 
 /// Something that an operation does to memory.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Touch {
     /// What it does.
     pub effect: Effect,
-    /// The operand or result that stands for the memory. Without one it can be any memory.
+    /// The operand, result or argument that stands for the memory. Without one it can be any
+    /// memory of its kind.
     pub value: Option<ValueId>,
+    /// The symbol whose memory it is.
+    pub symbol: Option<Attr>,
+    /// The kind of memory.
+    pub resource: &'static Resource,
+}
+
+impl Touch {
+    /// Something done to memory that isn't known better.
+    #[must_use]
+    pub fn new(effect: Effect) -> Self {
+        Self { effect, value: None, symbol: None, resource: &MEMORY }
+    }
+    /// Something done to the memory that a value stands for.
+    #[must_use]
+    pub fn on(effect: Effect, value: ValueId) -> Self {
+        Self { value: Some(value), ..Self::new(effect) }
+    }
+    /// Whether both can be about the same memory.
+    #[must_use]
+    pub fn may_meet(&self, other: &Touch) -> bool {
+        // A value is a pointer, which leads to nothing that isn't addressable.
+        let is_missed = |a: &Touch, b: &Touch| a.value.is_some() && !b.resource.is_addressable;
+        let is_apart = self.resource.is_apart_from(other.resource);
+        !is_apart && !is_missed(self, other) && !is_missed(other, self)
+    }
 }
 
 /// Whether an operation can be done where it wouldn't have been done before.
@@ -81,8 +133,11 @@ impl<'a> OpRef<'a> {
         let Some(touches) = self.touches(cx).or_else(|| is_deep.then(Vec::new)) else {
             return false;
         };
-        let makes =
-            |value| touches.contains(&Touch { effect: Effect::Allocate, value: Some(value) });
+        let makes = |value| {
+            let is_that =
+                |touch: &Touch| touch.effect == Effect::Allocate && touch.value == Some(value);
+            touches.iter().any(is_that)
+        };
         let own = |value| self.results().any(|result| result == value) && makes(value);
         let harmless = |touch: &Touch| touch.effect == Effect::Read || touch.value.is_some_and(own);
         touches.iter().all(harmless)
@@ -111,15 +166,17 @@ fn declared(cx: &Context, op: OpRef<'_>, shape: &Shape) -> Vec<Touch> {
     let mut found = Vec::new();
     for (effect, name) in &shape.effects {
         // An attribute names a symbol, whose memory isn't that of a value.
-        let is_symbol = |name: &String| shape.attrs.iter().any(|slot| slot.name == *name);
-        let is_there = |name: &String| is_symbol(name) && op.attr(cx, name).is_some();
-        if name.as_ref().is_none_or(is_there) {
-            found.push(Touch { effect: *effect, value: None });
+        let Some(name) = name else {
+            found.push(Touch::new(*effect));
+            continue;
+        };
+        if shape.attrs.iter().any(|slot| slot.name == *name) {
+            let symbol = op.attr(cx, name);
+            found.extend(symbol.map(|_| Touch { symbol, ..Touch::new(*effect) }));
         }
-        let Some(name) = name else { continue };
         let operands = op.operands_in(op.operand_range(cx, name));
         let values = operands.chain(op.results_in(op.result_range(cx, name)));
-        found.extend(values.map(|value| Touch { effect: *effect, value: Some(value) }));
+        found.extend(values.map(|value| Touch::on(*effect, value)));
     }
     found
 }
