@@ -112,6 +112,8 @@ jobs:
           pattern: "*-*"
           merge-multiple: true
           path: dist
+      - run: sha256sum -- * > SHA256SUMS
+        working-directory: dist
       - run: gh release create "$TAG" --verify-tag --title "Forklift ${TAG#v}" --notes-from-tag dist/*
         env:
           GH_TOKEN: ${{ github.token }}
