@@ -17,6 +17,7 @@ pub mod int;
 pub mod interfaces;
 pub mod location;
 pub mod region_flow;
+pub mod replace;
 pub mod rewrite;
 mod store;
 pub mod symbol;

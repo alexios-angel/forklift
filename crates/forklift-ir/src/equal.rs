@@ -45,7 +45,23 @@ pub fn hash(cx: &Context, body: &Body, op: OpId) -> u64 {
 /// Whether two operations of a body do the same.
 #[must_use]
 pub fn is_equal(cx: &Context, body: &Body, a: OpId, b: OpId) -> bool {
-    Pairs { cx, body, values: FxHashMap::default(), blocks: FxHashMap::default() }.op(a, b)
+    is_equal_in(cx, body, a, b, Also::default())
+}
+
+/// What else has to be the same for operations to count as equal.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Also {
+    /// Where they came from.
+    pub places: bool,
+    /// The order of the operands, even if it doesn't matter to the operation.
+    pub operand_order: bool,
+}
+
+/// Whether two operations of a body do the same, and more about them is the same too.
+#[must_use]
+pub fn is_equal_in(cx: &Context, body: &Body, a: OpId, b: OpId, also: Also) -> bool {
+    let (values, blocks) = Default::default();
+    Pairs { cx, body, also, values, blocks }.op(a, b)
 }
 
 fn is_commutative(cx: &Context, body: &Body, op: OpId) -> bool {
@@ -56,6 +72,7 @@ fn is_commutative(cx: &Context, body: &Body, op: OpId) -> bool {
 struct Pairs<'a> {
     cx: &'a Context,
     body: &'a Body,
+    also: Also,
     values: FxHashMap<ValueId, ValueId>,
     blocks: FxHashMap<BlockId, BlockId>,
 }
@@ -66,6 +83,9 @@ impl Pairs<'_> {
         // Those with a body of their own count as different, which is safe, and enough so far.
         let is_alone = body.child(a).is_none() && body.child(b).is_none();
         if !is_alone || !is_same_kind(body.op(a), body.op(b)) || !self.operands(a, b) {
+            return false;
+        }
+        if self.also.places && body.loc(a) != body.loc(b) {
             return false;
         }
         self.values.extend(body.results(a).zip(body.results(b)));
@@ -80,7 +100,8 @@ impl Pairs<'_> {
         if body.operands(a).zip(body.operands(b)).all(is_same) {
             return true;
         }
-        is_commutative(self.cx, body, a) && self.sorted(a) == self.sorted(b)
+        let may_be_sorted = !self.also.operand_order && is_commutative(self.cx, body, a);
+        may_be_sorted && self.sorted(a) == self.sorted(b)
     }
     fn sorted(&self, op: OpId) -> SmallVec<[ValueId; 4]> {
         let stands_for = |value| self.values.get(&value).copied().unwrap_or(value);
@@ -99,6 +120,10 @@ impl Pairs<'_> {
         let types = |block| body.args(block).iter().map(|&arg| body.type_of(arg));
         let count = |block| body.block_ops(block).count();
         if !self.stands_for(a, b) || !types(a).eq(types(b)) || count(a) != count(b) {
+            return false;
+        }
+        let locs = |block| (0..body.args(block).len()).map(move |at| body.arg_loc(block, at));
+        if self.also.places && !locs(a).eq(locs(b)) {
             return false;
         }
         self.values.extend(body.args(a).iter().copied().zip(body.args(b).iter().copied()));

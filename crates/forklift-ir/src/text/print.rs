@@ -6,7 +6,7 @@ use std::fmt::{Display, Write as _};
 
 use rustc_hash::FxHashMap;
 
-use super::alias::{Aliases, Collector, Item, inside_attr, inside_type, is_identity};
+use super::alias::{Aliases, Collector, inside_attr, inside_type, is_identity};
 use super::lex::group_end;
 use super::names::{GiveName, Named, Names, ValueName};
 use super::ops::STAND_IN;
@@ -18,6 +18,7 @@ use crate::dialect::{Dialect, ParamDef, Trait};
 use crate::float::Float;
 use crate::int::Int;
 use crate::location::Loc;
+use crate::replace::Item;
 use crate::verify::{is_right, verify_alone};
 
 /// How to write a module. The fields do what `mlir-opt`'s options of the same meaning do.

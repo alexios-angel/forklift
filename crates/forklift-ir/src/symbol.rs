@@ -10,7 +10,8 @@ use crate::context::Context;
 use crate::data::{Attr, AttrData, Str, TypeData};
 use crate::dialect::Trait;
 use crate::location::Checked;
-use crate::text::alias::{Item, inside_attr, inside_type};
+use crate::replace::{Item, Replacer};
+use crate::text::alias::{inside_attr, inside_type};
 
 /// The operations directly inside an operation that have a name.
 pub struct SymbolTable<'a> {
@@ -92,10 +93,10 @@ impl<'a> SymbolTable<'a> {
     }
 }
 
-/// The names that an operation and all inside it use for others. What is in an operation with names
-/// of its own isn't looked at. `None` if an unknown operation may have such.
+/// The names that an operation and all inside it use for others, each with who uses it. What is in
+/// an operation with names of its own isn't looked at. `None` if an unknown operation may have such.
 #[must_use]
-pub fn symbol_uses(cx: &Context, op: OpRef<'_>) -> Option<Vec<Attr>> {
+pub fn symbol_uses<'a>(cx: &Context, op: OpRef<'a>) -> Option<Vec<(OpRef<'a>, Attr)>> {
     let mut found = Vec::new();
     let mut open = vec![op];
     while let Some(op) = open.pop() {
@@ -107,14 +108,14 @@ pub fn symbol_uses(cx: &Context, op: OpRef<'_>) -> Option<Vec<Attr>> {
     Some(found)
 }
 
-fn add_uses(cx: &Context, op: OpRef<'_>, found: &mut Vec<Attr>) -> Option<()> {
+fn add_uses<'a>(cx: &Context, op: OpRef<'a>, found: &mut Vec<(OpRef<'a>, Attr)>) -> Option<()> {
     if op.regions().len() == 1 && cx.op_dialect(op.name()).is_none() {
         return None;
     }
     let mut open: Vec<_> = op.all_attrs(cx).into_iter().map(|entry| Item::Attr(entry.1)).collect();
     while let Some(item) = open.pop() {
         match item {
-            Item::Attr(attr) if cx.as_symbol(attr).is_some() => found.push(attr),
+            Item::Attr(attr) if cx.as_symbol(attr).is_some() => found.push((op, attr)),
             item => open.extend(inside(cx, item)),
         }
     }
@@ -134,6 +135,54 @@ fn inside(cx: &Context, item: Item) -> Vec<Item> {
         },
     };
     params.iter().flatten().map(|&param| Item::Attr(param)).collect()
+}
+
+/// Gives a symbol another name, and changes all that refers to it. `table` is an operation with
+/// names of its own, and `path` leads from there to the symbol. References outside the table stay
+/// as they are.
+pub fn rename(cx: &Context, body: &mut Body, table: OpId, path: &[Str], new: &str) {
+    let Some((&first, rest)) = path.split_first() else { return };
+    let change = |item: Item| {
+        let Item::Attr(attr) = item else { return None };
+        renamed(cx, attr, path, new).map(Item::Attr)
+    };
+    let mut replacer = Replacer::new(cx, &change);
+    let inner: Vec<_> = ops_directly_in(body.op(table)).collect();
+    inner.iter().for_each(|&op| change_uses(cx, body, op, &mut replacer));
+    let is_first = |&op: &OpId| symbol_name(cx, body.op(op)) == Some(first);
+    let Some(op) = inner.into_iter().find(is_first) else { return };
+    let (body, op) = body.where_it_is(op);
+    if rest.is_empty() {
+        body.set_attr(cx, op, "sym_name", cx.string(new));
+    } else {
+        rename(cx, body, op, rest, new);
+    }
+}
+
+/// A reference that goes along a path, with another name at the end of the path.
+fn renamed(cx: &Context, reference: Attr, path: &[Str], new: &str) -> Option<Attr> {
+    let (root, nested) = cx.as_symbol(reference)?;
+    let mut names = [&[root], nested].concat();
+    if !names.starts_with(path) {
+        return None;
+    }
+    names[path.len() - 1] = cx.str(new);
+    let (root, nested) = (names[0], names[1..].into());
+    Some(cx.attr(AttrData::Symbol { root, nested }))
+}
+
+fn change_uses(cx: &Context, body: &mut Body, op: OpId, replacer: &mut Replacer<'_>) {
+    let (body, op) = body.where_it_is(op);
+    let attrs = replacer.attr(body.attrs(op));
+    body.set_attrs(op, attrs);
+    if let Some(properties) = body.properties(op) {
+        body.set_properties(op, Some(replacer.attr(properties)));
+    }
+    if !is_table(cx, body.op(op)) {
+        for inner in ops_directly_in(body.op(op)).collect::<Vec<_>>() {
+            change_uses(cx, body, inner, replacer);
+        }
+    }
 }
 
 /// The operations in the blocks of an operation's regions. A stub is given as itself.

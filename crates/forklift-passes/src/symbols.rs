@@ -110,7 +110,7 @@ impl<'a> Search<'a> {
     ) -> Result<(), OpRef<'a>> {
         let cx = self.cx;
         let table = self.tables.entry(key(around)).or_insert_with(|| SymbolTable::new(cx, around));
-        for reference in symbol_uses(cx, op).ok_or(op)? {
+        for (_, reference) in symbol_uses(cx, op).ok_or(op)? {
             let path = table.find_path(cx, reference).unwrap_or_default();
             // Each part of the path is around the next one.
             let outer = std::iter::once(around).chain(path.iter().copied());

@@ -230,7 +230,9 @@ impl Context {
         self.print_options = options;
         self
     }
-    pub(crate) fn print_options(&self) -> &PrintOptions {
+    /// How messages print operations.
+    #[must_use]
+    pub fn print_options(&self) -> &PrintOptions {
         &self.print_options
     }
     pub(crate) fn shows_ops(&self) -> bool {

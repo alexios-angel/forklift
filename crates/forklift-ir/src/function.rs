@@ -3,11 +3,11 @@
 //! Syntax and checks follow `mlir/lib/Interfaces/FunctionImplementation.cpp`, `CallInterfaces.cpp`
 //! and `FunctionInterfaces.h` of LLVM 23.1.4.
 
-use crate::body::{OpRef, RegionId};
+use crate::body::{Body, OpId, OpRef, RegionId};
 use crate::context::Context;
-use crate::data::{Attr, Str, Type};
+use crate::data::{Attr, Signature, Str, Type};
 use crate::dialect::AttrPlace;
-use crate::location::Checked;
+use crate::location::{Checked, Loc};
 use crate::text::{Argument, Brackets, OpReader, ParsedOp, Printer};
 use crate::verify::check_named;
 
@@ -18,6 +18,85 @@ type AttrLists = Vec<Vec<(Str, Attr)>>;
 #[must_use]
 pub fn is_external(op: OpRef<'_>) -> bool {
     op.regions().first().is_none_or(|&region| op.body.entry(region).is_none())
+}
+
+/// An argument or a result that a function will have.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Part {
+    /// The one that has this number now.
+    Kept(usize),
+    /// A new one. For a result the place isn't used.
+    New {
+        /// Its type.
+        ty: Type,
+        /// Its attributes, as a dictionary.
+        attrs: Attr,
+        /// Where it comes from.
+        loc: Loc,
+    },
+}
+
+/// Gives a function other arguments. Those that go may not be used. `None` if it isn't a function.
+///
+/// Calls aren't changed.
+pub fn set_arguments(cx: &Context, body: &mut Body, op: OpId, parts: &[Part]) -> Option<()> {
+    let (body, op) = body.where_it_is(op);
+    let (inputs, results) = body.op(op).signature(cx)?;
+    set_lists(cx, body, op, "arg_attrs", parts);
+    let inputs = types(&inputs, parts);
+    set_type(cx, body, op, (inputs, results));
+    let Some(entry) = body.op(op).regions().first().and_then(|&region| body.entry(region)) else {
+        return Some(());
+    };
+    let is_kept = |at: usize| parts.contains(&Part::Kept(at));
+    for at in (0..body.args(entry).len()).rev().filter(|&at| !is_kept(at)) {
+        body.erase_arg(entry, at);
+    }
+    for (at, part) in parts.iter().enumerate() {
+        if let Part::New { ty, loc, .. } = *part {
+            body.insert_arg(entry, at, ty, loc);
+        }
+    }
+    Some(())
+}
+
+/// Gives a function other results. `None` if it isn't a function.
+///
+/// Neither calls nor the ends of its body are changed.
+pub fn set_results(cx: &Context, body: &mut Body, op: OpId, parts: &[Part]) -> Option<()> {
+    let (inputs, results) = body.op(op).signature(cx)?;
+    set_lists(cx, body, op, "res_attrs", parts);
+    set_type(cx, body, op, (inputs, types(&results, parts)));
+    Some(())
+}
+
+fn types(old: &[Type], parts: &[Part]) -> Vec<Type> {
+    let ty = |part: &Part| match *part {
+        Part::Kept(at) => old[at],
+        Part::New { ty, .. } => ty,
+    };
+    parts.iter().map(ty).collect()
+}
+
+fn set_type(cx: &Context, body: &mut Body, op: OpId, (inputs, results): Signature) {
+    let ty = cx.function_type(&inputs, &results);
+    body.set_attr(cx, op, "function_type", cx.type_attr(ty));
+}
+
+/// Changes the attributes of arguments or results in the same way.
+fn set_lists(cx: &Context, body: &mut Body, op: OpId, name: &str, parts: &[Part]) {
+    let old = body.op(op).attr(cx, name);
+    let old = old.and_then(|lists| cx.as_array(lists)).unwrap_or_default();
+    let list = |part: &Part| match *part {
+        Part::Kept(at) => old.get(at).copied().unwrap_or(Attr::EMPTY),
+        Part::New { attrs, .. } => attrs,
+    };
+    let new: Vec<_> = parts.iter().map(list).collect();
+    if new.iter().all(|&attrs| attrs == Attr::EMPTY) {
+        body.remove_attr(cx, op, name);
+    } else {
+        body.set_attr(cx, op, name, cx.array(&new));
+    }
 }
 
 /// What the name and the type of a function were read as.

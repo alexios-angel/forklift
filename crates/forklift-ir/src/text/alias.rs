@@ -8,13 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::context::Context;
 use crate::data::{Attr, AttrData, Location, Type, TypeData};
 use crate::declare::Subject;
-
-/// What can have a short name.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Item {
-    Attr(Attr),
-    Type(Type),
-}
+use crate::replace::Item;
 
 /// A short name.
 pub(super) struct Alias {

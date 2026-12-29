@@ -373,6 +373,15 @@ impl Body {
     pub fn stubs(&self) -> impl Iterator<Item = OpId> + '_ {
         self.ops.ids().filter(|&op| self.is_alive(op) && self.child(op).is_some())
     }
+    /// The body with the operation itself, if this one only has a stub for it, and its number there.
+    pub fn where_it_is(&mut self, op: OpId) -> (&mut Self, OpId) {
+        if self.child(op).is_none() {
+            return (self, op);
+        }
+        let child = self.child_mut(op).expect("it is there");
+        let root = child.root();
+        (child, root)
+    }
     /// Works on an operation, and on each inside it that has a body of its own, in that body.
     pub fn each_body(&mut self, op: OpId, work: &mut dyn FnMut(&mut Self, OpId)) {
         work(self, op);
