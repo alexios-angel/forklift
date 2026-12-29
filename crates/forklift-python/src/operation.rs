@@ -5,9 +5,9 @@ use forklift_ir::data::{Attr, OpName, Str, Type};
 use forklift_ir::dialect::{Make, OpDef, Print, Trait};
 use forklift_ir::ids::Id as _;
 use forklift_ir::location::Loc;
-use forklift_ir::text::print_op;
+use forklift_ir::text::{MAX_DEPTH, print_op};
 use forklift_ir::verify::{verify_alone, verify_in};
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::{PyRecursionError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyMapping, PyTuple, PyType};
 use pyo3::{PyClass, PyTraverseError, PyVisit, intern};
@@ -172,6 +172,14 @@ fn holds_kinds(body: Option<&Body>, kinds: &FxHashSet<OpName>) -> bool {
 }
 
 impl Operation {
+    /// Python code can nest operations as deep as it likes, but the stack has an end.
+    fn refuse_deep(&self, py: Python<'_>) -> PyResult<()> {
+        if !lend(py, &self.home, |op| op.is_deeper_than(MAX_DEPTH))? {
+            return Ok(());
+        }
+        let message = format!("operations are nested more than {MAX_DEPTH} levels deep");
+        Err(PyRecursionError::new_err(message))
+    }
     /// Where the operation is among others. For a function with an arena of its own that is the stub
     /// in the arena around it.
     pub fn place(&self, py: Python<'_>) -> PyResult<(Py<Arena>, OpId)> {
@@ -698,6 +706,9 @@ impl Operation {
         if lend(py, &self.home, uses_erased)? {
             return Err(PyValueError::new_err("Erased SSA value is used by the operation"));
         }
+        if nested {
+            self.refuse_deep(py)?;
+        }
         let checked = lend(py, &self.home, |op| {
             let around: Vec<_> = around.iter().map(|(body, op)| body.op(*op)).collect();
             if !nested {
@@ -732,6 +743,7 @@ impl Operation {
         style: &Bound<'_, Style>,
         names: Option<Py<PyAny>>,
     ) -> PyResult<String> {
+        self.refuse_deep(py)?;
         let options = &style.get().0;
         let Some(names) = names else {
             let write = |body: &Body, id| print_op(cx(), body.op(id), options);

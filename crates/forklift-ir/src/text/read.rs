@@ -18,7 +18,7 @@ use crate::int::Int;
 use crate::location::{Checked, Diagnostic, Loc};
 
 /// How deep things can be nested in a file. A deeper one could use up the stack.
-const MAX_DEPTH: u32 = 256;
+pub const MAX_DEPTH: u32 = 256;
 
 /// Reads text. A dialect's own syntax is read through it too.
 pub struct Reader<'a> {

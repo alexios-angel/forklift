@@ -115,6 +115,16 @@ impl<'a> OpRef<'a> {
         let blocks = self.regions().iter().flat_map(move |&region| self.body.region_blocks(region));
         blocks.flat_map(move |block| self.body.block_ops(block)).map(move |op| self.body.op(op))
     }
+    /// Whether operations are nested in it more than this many levels deep. Printing and checking
+    /// need some stack for each level.
+    #[must_use]
+    pub fn is_deeper_than(self, levels: u32) -> bool {
+        let mut level = vec![self];
+        for _ in 0..=levels {
+            level = level.into_iter().flat_map(OpRef::directly_inside).collect();
+        }
+        !level.is_empty()
+    }
     /// Whether it and all inside it leave memory alone.
     #[must_use]
     pub fn leaves_memory_alone(self, cx: &Context) -> bool {

@@ -17,6 +17,7 @@ from forklift import ErasedError, Module, VerifyException, _native
 from forklift.dialects.builtin import (
     IntegerAttr,
     IntegerType,
+    ModuleOp,
     StringAttr,
     UnitAttr,
     UnregisteredOp,
@@ -402,4 +403,17 @@ def test_deep_nesting_does_not_crash():
     copy = op.clone()
     with pytest.raises((VerifyException, RecursionError, ValueError)):
         op.verify()
+    with pytest.raises(RecursionError, match="nested more than 256 levels deep"):
+        str(op)
     del op, copy
+
+
+def test_as_deep_as_a_file_can_be():
+    op = ModuleOp([])
+    for _ in range(256):
+        op = ModuleOp([op])
+    op.verify()
+    text = str(op.clone())
+    assert text.count("module") == 257
+    with pytest.raises(RecursionError):
+        str(ModuleOp([op]))
