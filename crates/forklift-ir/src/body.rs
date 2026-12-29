@@ -1223,21 +1223,34 @@ impl Body {
     /// Copies an operation and what is in it, from this body or from another one. The copy is in no
     /// block yet. Operands without an entry in the mapping stay the same.
     pub fn copy_op(&mut self, from: Option<&Self>, op: OpId, map: &mut Mapping) -> OpId {
+        let new = self.copy_outside(from, op, map);
+        self.copy_inside(from, op, new, map);
+        new
+    }
+    /// Copies an operation with empty regions.
+    fn copy_outside(&mut self, from: Option<&Self>, op: OpId, map: &mut Mapping) -> OpId {
         let source = from.unwrap_or(self);
         if let Some(child) = source.share_child(op) {
             return self.create_stub(child);
         }
         let mut state = source.state_of(op, map);
         let old_results = source.results(op);
-        let old_regions = SmallVec::<[RegionId; 2]>::from_slice(source.regions(op));
-        state.regions = old_regions.iter().map(|_| self.new_region()).collect();
+        state.regions = (0..source.regions(op).len()).map(|_| self.new_region()).collect();
         let new = self.create(state);
         map.values.extend(old_results.zip(self.results(new)));
+        new
+    }
+    /// Fills the empty regions of a copy. A copied stub shares all that is inside.
+    fn copy_inside(&mut self, from: Option<&Self>, old: OpId, new: OpId, map: &mut Mapping) {
+        let source = from.unwrap_or(self);
+        if source.child(old).is_some() {
+            return;
+        }
+        let old_regions = SmallVec::<[RegionId; 2]>::from_slice(source.regions(old));
         for (at, old) in old_regions.into_iter().enumerate() {
             let region = self.regions(new)[at];
             self.copy_blocks(from, old, region, None, map);
         }
-        new
     }
     /// What an operation was made from, without its regions.
     pub(crate) fn state_of(&self, op: OpId, map: &Mapping) -> OpState {
@@ -1277,12 +1290,16 @@ impl Body {
         let mut copies = Vec::new();
         for old in old_blocks {
             for op in from.unwrap_or(self).block_ops(old).collect::<Vec<_>>() {
-                let copy = self.copy_op(from, op, map);
+                let copy = self.copy_outside(from, op, map);
                 self.put(copy, Place::End(map.blocks[&old]));
-                copies.push(copy);
+                copies.push((op, copy));
             }
         }
-        self.repair_operands(&copies, map);
+        // What is inside comes last, because it can use a value that is made further down.
+        for (old, copy) in copies {
+            self.repair_operands(from, old, copy, map);
+            self.copy_inside(from, old, copy, map);
+        }
     }
     fn copy_arg(
         &mut self,
@@ -1298,11 +1315,11 @@ impl Body {
         map.values.insert(arg, copy);
     }
     /// An operand that was copied before the value it uses still names the old value.
-    fn repair_operands(&mut self, copies: &[OpId], map: &Mapping) {
-        for &op in copies {
-            for index in 0..self.operand_count(op) {
-                let new = map.values.get(&self.operand(op, index));
-                new.into_iter().for_each(|&new| self.set_operand(op, index, new));
+    fn repair_operands(&mut self, from: Option<&Self>, old: OpId, copy: OpId, map: &Mapping) {
+        for index in 0..self.operand_count(copy) {
+            let new = map.values.get(&from.unwrap_or(self).operand(old, index)).copied();
+            if let Some(new) = new.filter(|&new| new != self.operand(copy, index)) {
+                self.set_operand(copy, index, new);
             }
         }
     }
