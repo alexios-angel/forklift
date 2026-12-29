@@ -47,7 +47,7 @@ compilers are built on it. Forklift is MLIR remade in pure Rust, and you can dri
 
 > [!NOTE]
 > Forklift is young. It covers a part of MLIR and is no replacement for the whole. Today it reads,
-> checks, changes and writes code, and has the first two passes that make code simpler. The ones that
+> checks, changes and writes code, and has the first passes that make code simpler. The ones that
 > carry it down a level come later.
 
 ## 👀 Spot the difference
@@ -137,8 +137,16 @@ Now [try it](#-try-it), or go straight on and [run a café](#-run-a-café).
 
 ## 🚀 Try it
 
-You need [Rust](https://rustup.rs), and [Python](https://www.python.org) 3.11 or later for the Python
-side. There is no release yet, so it is built from here. It has only been tried on Linux.
+The [releases page](https://github.com/alexios-angel/forklift/releases) has it ready to run, for Linux
+and macOS (x86-64 and ARM) and for Windows (x86-64):
+
+- **The command** is in the archive for your platform: `forklift-…-x86_64-unknown-linux-gnu.tar.gz`,
+  for example. Unpack it and put `forklift` where your other programs are.
+- **The Python package** is the `.whl` file for your platform. Download it, then `pip install` that file.
+  It needs [Python](https://www.python.org) 3.11 or later.
+
+macOS and Windows may warn you, because the files aren't signed. To build it yourself, get
+[Rust](https://rustup.rs) and then:
 
 ```sh
 git clone https://github.com/alexios-angel/forklift
@@ -381,8 +389,9 @@ never ignored.
 | ✅ | the checks of those dialects, with MLIR's messages |
 | ✅ | dialects of your own, in Rust and in Python, with a syntax of their own |
 | ✅ | xDSL's API for reading and changing code |
-| ✅ | the passes `canonicalize` and `cse`, MLIR's text for pipelines, and patterns and passes of your own in Rust |
-| 🚧 | what `canonicalize` knows: MLIR's rules for `arith`, `cf`, `func` and `ub`. Those for `scf` come next |
+| ✅ | the passes `canonicalize`, `cse`, `control-flow-sink`, `loop-invariant-code-motion`, `strip-debuginfo`, `symbol-dce`, `symbol-privatize`, `topological-sort` and `trivial-dce`, and two that print: `print-ir` and `print-op-stats` |
+| ✅ | MLIR's text for pipelines, and patterns and passes of your own in Rust |
+| 🚧 | what `canonicalize` knows: MLIR's rules for `arith`, `cf`, `func`, `scf` and `ub`, except four for `scf` that need the `tensor` dialect |
 | ✅ | LLVM's test tools: `lit`, `FileCheck`, `not` and `split-file` |
 | ⏳ | patterns and passes in Python, the other passes, `memref`, `llvm`, lowering, LLVM IR as text, C++ and Rust source as output, bytecode, a language server |
 | ❌ | dialects for graphics cards and single chips, and plug-ins in C++ |
@@ -395,9 +404,9 @@ it passes. Most of those that fail need a pass or a dialect that isn't there yet
 
 ```text
                                       passed  failed  not covered
-IR                                        59      41           13
+IR                                        79      21           13
 Pass                                       0      30            0
-Transforms                                 1      69           22
+Transforms                                 8      62           22
 Analysis                                   0      19            5
 Interfaces                                 2       2           18
 Rewrite                                    0       1            0
@@ -411,11 +420,11 @@ Dialect/Builtin                            4       3            0
 Dialect/Func                               0       1            3
 Dialect/ControlFlow                        3       1            3
 Dialect/Arith                              2      14           12
-Dialect/SCF                                1      14           30
+Dialect/SCF                                2      13           30
 Dialect/UB                                 2       1            0
 Dialect/MemRef                             0      19           13
 Dialect/LLVMIR                             0      45           29
-total                                     76     504          773
+total                                    104     476          773
 ```
 
 For each file that isn't covered, [not-covered.txt](tests/mlir/not-covered.txt) gives the reason:
@@ -507,8 +516,8 @@ Both tables are from one laptop, with the programs taking turns. Repeat them wit
   prints 258 of them the same, byte for byte. The other 5 are
   [named](crates/forklift-cli/tests/generic.rs), with the reason. What it says about mistakes was
   recorded too, and has to be the same.
-- **What the real passes did.** 1,812 functions from MLIR's test files went once through the real
-  `canonicalize` and `cse`. Of the 3,624 results Forklift gives 3,621 the same. For the other 3 MLIR
+- **What the real passes did.** 1,812 functions from MLIR's test files went once through five of the
+  real passes. Of the 9,060 results Forklift gives 9,057 the same. For the other 3 MLIR
   changes what the function does, and Forklift doesn't: they are
   [named](crates/forklift-cli/tests/passes.rs) too.
 - **The judge is judged.** `forklift filecheck` passes all 89 of FileCheck's own tests, and with the
@@ -516,7 +525,7 @@ Both tables are from one laptop, with the programs taking turns. Repeat them wit
 - **Rubbish in.** Random and broken texts have to give an error, never a crash. Try it for a minute:
   `FUZZ_SECONDS=60 cargo test --release -p forklift-all --test fuzz -- --nocapture`.
 - **Who tests the tests?** The code is broken on purpose, and a test should notice. Of 127
-  mistakes in the last round, the tests noticed 96, and with those written since then 113.
+  mistakes in the last round, the tests noticed 96, and with those written since then 115.
 - **This page is tested too.** Its examples run with the tests.
 
 ## 🏁 Which one to use
