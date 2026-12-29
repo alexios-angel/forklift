@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use forklift_ir::Context;
 use forklift_ir::body::{Body, OpId, OpRef};
 use forklift_ir::data::OpName;
+use forklift_ir::dialect::Trait;
 use forklift_ir::location::{Diagnostic, Loc, Severity};
+use forklift_ir::symbol::is_symbol;
 
 use crate::options::{OptionDef, Options};
 use crate::pipeline::Registry;
@@ -53,6 +55,10 @@ pub enum On {
     Any,
     /// Those with a name.
     Op(String),
+    /// Functions.
+    Function,
+    /// Those that others can refer to by name.
+    Symbol,
 }
 
 impl On {
@@ -60,7 +66,14 @@ impl On {
         match self {
             Self::Any => true,
             Self::Op(wanted) => cx.op_name(name) == wanted,
+            Self::Function => cx.op_def(name).is_some_and(|def| def.interfaces.function.is_some()),
+            Self::Symbol => cx.op_def(name).is_some_and(|def| def.has(Trait::Symbol)),
         }
+    }
+    /// Whether it fits an operation, whose name fits already.
+    pub(crate) fn fits_op(&self, cx: &Context, op: OpRef<'_>) -> bool {
+        // A module without a name isn't a symbol.
+        self.fits(cx, op.name()) && (*self != Self::Symbol || is_symbol(cx, op))
     }
 }
 
@@ -116,6 +129,18 @@ impl Pass {
         self.on = On::Op(name.to_owned());
         self
     }
+    /// Has it run on functions only, of whatever dialect.
+    #[must_use]
+    pub fn only_on_functions(mut self) -> Self {
+        self.on = On::Function;
+        self
+    }
+    /// Has it run only on operations that others can refer to by name.
+    #[must_use]
+    pub fn only_on_symbols(mut self) -> Self {
+        self.on = On::Symbol;
+        self
+    }
     /// Says what it counts.
     #[must_use]
     pub fn counting(mut self, counts: &'static [(&'static str, &'static str)]) -> Self {
@@ -161,6 +186,10 @@ impl Job<'_> {
     /// Shows lines of text to the user, which aren't about a place in the module.
     pub fn show(&mut self, text: String) {
         self.say(Diagnostic::new(Severity::Plain, Loc::UNKNOWN, text));
+    }
+    /// Shows lines of text as part of the output.
+    pub fn print(&mut self, text: String) {
+        self.say(Diagnostic::new(Severity::Output, Loc::UNKNOWN, text));
     }
     /// Tells the user what is wrong, and gives what the pass has to return then.
     pub fn fail(&mut self, message: Box<Diagnostic>) -> Failed {

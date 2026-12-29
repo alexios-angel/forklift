@@ -12,7 +12,7 @@ use forklift_ir::body::{Body, OpId};
 use forklift_ir::location::Diagnostic;
 use forklift_ir::verify::{verify_in, verify_level};
 
-use crate::pass::{Around, Failed, Job, Run, Setup};
+use crate::pass::{Around, Failed, Job, On, Run, Setup};
 use crate::pipeline::{Pipeline, Registry, Step};
 
 /// How to run a pipeline.
@@ -40,7 +40,7 @@ pub struct Ready {
 }
 
 enum Act {
-    Pass { title: String, run: Run, counts: Vec<AtomicU64> },
+    Pass { title: String, on: On, run: Run, counts: Vec<AtomicU64> },
     Inside(Vec<Ready>),
 }
 
@@ -58,7 +58,8 @@ impl Ready {
             Step::Pass(one) => {
                 let run = (one.pass.start)(&Setup { cx, options: &one.options, registry })?;
                 let counts = one.pass.counts.iter().map(|_| AtomicU64::new(0)).collect();
-                Ok(Act::Pass { title: one.pass.title.clone(), run, counts })
+                let (title, on) = (one.pass.title.clone(), one.pass.on.clone());
+                Ok(Act::Pass { title, on, run, counts })
             }
             Step::Inside(all) => {
                 let all = all.iter().map(|one| Self::start(cx, registry, one.clone()));
@@ -125,8 +126,8 @@ impl Runner<'_> {
             }
             match act {
                 Act::Inside(all) => self.inside(all, body, op, said)?,
-                Act::Pass { title, run, counts } => {
-                    self.can_run(title, body, op, said)?;
+                Act::Pass { title, on, run, counts } => {
+                    self.can_run((title, on), body, op, said)?;
                     let is_inside = body.parent(op).is_some() || !self.around.is_empty();
                     let stop = self.settings.stop;
                     run(&mut Job { cx: self.cx, body, op, is_inside, stop, said, counts })?;
@@ -140,20 +141,24 @@ impl Runner<'_> {
     }
     fn can_run(
         &self,
-        _title: &str,
+        (title, on): (&str, &On),
         body: &Body,
         op: OpId,
         said: &mut Vec<Diagnostic>,
     ) -> Result<(), Failed> {
         let here = body.op(op);
         let problem = match here.def(self.cx) {
-            None => "trying to schedule a pass on an unregistered operation",
+            None => "trying to schedule a pass on an unregistered operation".to_owned(),
             Some(def) if !def.has(forklift_ir::dialect::Trait::IsolatedFromAbove) => {
                 "trying to schedule a pass on an operation not marked as 'IsolatedFromAbove'"
+                    .to_owned()
+            }
+            Some(_) if !on.fits_op(self.cx, here) => {
+                format!("trying to schedule pass '{title}' on an unsupported operation")
             }
             Some(_) => return Ok(()),
         };
-        said.push(*here.op_error(self.cx, problem));
+        said.push(*here.op_error(self.cx, &problem));
         Err(Failed)
     }
     /// Checks an operation after a pass, or only what isn't in isolated operations inside, since those

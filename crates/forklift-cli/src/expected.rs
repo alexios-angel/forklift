@@ -42,7 +42,7 @@ fn word(severity: Severity) -> &'static str {
         Severity::Warning => "warning",
         Severity::Remark => "remark",
         Severity::Note => "note",
-        Severity::Plain => "text",
+        Severity::Plain | Severity::Output => "text",
     }
 }
 
