@@ -2650,7 +2650,7 @@ class ModuleOp(IRDLOperation):
         allow_unregistered: bool = False,
     ) -> ModuleOp:
         """Read a module from a file, as `from_text` does."""
-        text = Path(path).read_text()
+        text = Path(path).read_text(encoding="utf-8")
         return ModuleOp.from_text(
             text, name=str(path), context=context, allow_unregistered=allow_unregistered
         )

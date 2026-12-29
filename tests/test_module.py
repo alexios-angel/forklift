@@ -62,6 +62,13 @@ def test_a_file(tmp_path):
     assert type(module.ops.first) is TestOp
 
 
+def test_a_file_is_utf_8_on_every_system(tmp_path):
+    path = tmp_path / "a.mlir"
+    path.write_bytes('"test.op"() {name = "café 🚜"} : () -> ()\n'.encode())
+    module = Module.from_file(path)
+    assert module.ops.first.attributes["name"].data == "café 🚜"
+
+
 def test_an_error_shows_the_line():
     with pytest.raises(ParseError) as error:
         Module.from_text('"my.op"(%a) : (i32) -> ()', name="a.mlir", allow_unregistered=True)
@@ -144,7 +151,7 @@ def test_names_and_blocks_come_back():
 
 
 def test_the_examples_in_the_readme(capsys):
-    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
     # What an example prints stands below it.
     example = "```python\n(.*?)```\n(?:[^`#]*```(?:mlir|text)\n(.*?)```)?"
     examples = re.findall(example, readme, re.DOTALL)
