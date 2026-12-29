@@ -62,6 +62,9 @@ Files that follow the LLVM Project, release 23.1.4 (https://github.com/llvm/llvm
   crates/forklift-rewrite/src/regions.rs  mlir/lib/Transforms/Utils/RegionUtils.cpp
   crates/forklift-scf/src/**/*.rs         mlir/lib/Dialect/SCF/IR/SCF.cpp,
                                           mlir/lib/Dialect/Utils/StaticValueUtils.cpp
+  crates/forklift-test/src/{effects,folds}.rs
+                                          mlir/test/lib/Dialect/Test/{TestOpDefs,TestPatterns}.cpp
+  crates/forklift-test/src/passes/*.rs    mlir/test/lib/{IR,Pass,Transforms}/*.cpp
   crates/forklift-test/src/test.toml      mlir/test/lib/Dialect/Test/*.td, turned into declarations
                                           by forklift-declare
   crates/*/src/*.toml                     the .td file of the dialect in mlir/include/mlir,

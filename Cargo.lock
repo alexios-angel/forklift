@@ -390,7 +390,11 @@ dependencies = [
 name = "forklift-test"
 version = "0.1.0"
 dependencies = [
+ "forklift-arith",
+ "forklift-func",
  "forklift-ir",
+ "forklift-passes",
+ "forklift-rewrite",
  "forklift-scf",
 ]
 

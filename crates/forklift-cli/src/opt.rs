@@ -149,7 +149,11 @@ fn dialects() -> Vec<Dialect> {
 
 /// All passes, and in a build for MLIR's own test files the test passes too.
 pub fn passes() -> Registry {
-    forklift_all::passes()
+    #[allow(unused_mut)] // Only the other build adds to it.
+    let mut all = forklift_all::passes();
+    #[cfg(feature = "mlir-test")]
+    all.passes.extend(forklift_test::passes().into_iter().map(Into::into));
+    all
 }
 
 /// Runs the tool. The result says whether all went well.
@@ -229,6 +233,10 @@ impl Tool<'_> {
                 output.push('\n');
             }
             good &= self.part(part, &mut output, expected.as_mut());
+            // What passes print themselves goes to the same place, and in the same order.
+            if self.config.output.as_deref().is_none_or(|path| path == "-") {
+                let _ = std::io::stdout().write_all(&text_to_bytes(&std::mem::take(&mut output)));
+            }
         }
         if let Some(mut expected) = expected {
             expected.finish(self.name, &self.text);
@@ -330,13 +338,14 @@ fn roundtrip(cx: &Context, root: OpRef<'_>) -> Result<(), Vec<Diagnostic>> {
 /// is well.
 fn report(cx: &Context, errors: &[Diagnostic], expected: Option<&mut Expected>) -> bool {
     let Some(expected) = expected else {
-        errors.iter().for_each(|error| eprint!("{}", error.render(cx)));
+        for error in errors.iter().filter(|error| !show_text(error)) {
+            eprint!("{}", error.render(cx));
+        }
         return errors.iter().all(|error| error.severity != Severity::Error);
     };
     let mut good = true;
     for error in errors {
-        if error.severity == Severity::Plain {
-            eprint!("{}", error.message);
+        if show_text(error) {
             continue;
         }
         let main = (error.severity, error.loc, &error.message);
@@ -349,6 +358,16 @@ fn report(cx: &Context, errors: &[Diagnostic], expected: Option<&mut Expected>) 
         good &= report(cx, &error.more, Some(expected));
     }
     good
+}
+
+/// Shows what isn't about a place in the module. The result says if it was that.
+fn show_text(message: &Diagnostic) -> bool {
+    match message.severity {
+        Severity::Plain => eprint!("{}", message.message),
+        Severity::Output => print!("{}", message.message),
+        _ => return false,
+    }
+    true
 }
 
 /// Cuts a file at the lines that consist of a marker, as `splitAndProcessBuffer` does in

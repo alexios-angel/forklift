@@ -33,6 +33,7 @@ pub fn add(dialect: &mut Dialect) {
     };
     dialect.ops.extend([
         op("dynamic_generic"),
+        op("manual_cpp_op_with_fold"),
         OpDef { traits: vec![Trait::Terminator], ..op("dynamic_terminator") },
         OpDef { traits: vec![Trait::NoTerminator], ..op("dynamic_noterminator") },
         two_results,

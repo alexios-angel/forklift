@@ -6,15 +6,19 @@
 mod checks;
 mod directives;
 mod dynamic;
+mod effects;
 mod flow;
+mod folds;
 mod names;
 mod params;
+mod passes;
 mod syntax;
 
 use forklift_ir::declare::load;
 use forklift_ir::dialect::{Dialect, Trait};
 
 pub use dynamic::second_dialect;
+pub use passes::passes;
 
 /// The dialect.
 ///
@@ -32,6 +36,8 @@ pub fn dialect() -> Dialect {
     names::add(&mut dialect);
     params::add(&mut dialect);
     dynamic::add(&mut dialect);
+    folds::add(&mut dialect);
+    effects::add(&mut dialect);
     dialect.directives.extend(directives::FOR_OPS);
     dialect.directives.push(forklift_scf::SWITCH_CASES);
     dialect.conversions.extend(directives::CONVERSIONS);
