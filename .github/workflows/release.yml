@@ -60,7 +60,7 @@ jobs:
           name: notice
       - run: mv NOTICE.built NOTICE
       - name: Test the crates
-        run: cargo test --locked --workspace --exclude forklift-python --quiet
+        run: cargo test --locked --workspace --exclude forklift-python --quiet --no-fail-fast
       - name: Build the command
         run: |
           cargo build --locked --release -p forklift-cli
