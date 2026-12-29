@@ -84,11 +84,12 @@ jobs:
       - name: Test the Python package
         run: |
           try() {
-            uv run --no-project --isolated --python 3.11 --with "$(ls dist/*.whl)" --with pytest \
-              pytest -q "$@"
+            uv run --no-project --isolated --python "$1" --with "$(ls dist/*.whl)" --with pytest \
+              pytest -q "${@:2}"
           }
-          try tests --ignore=tests/test_repository.py --ignore=tests/xdsl
-          try --import-mode=importlib tests/xdsl
+          try 3.11 tests --ignore=tests/test_repository.py --ignore=tests/xdsl
+          # On Windows, Python 3.11 has other words for an error that xDSL's tests look for.
+          try 3.13 --import-mode=importlib tests/xdsl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.target }}
