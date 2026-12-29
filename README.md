@@ -138,7 +138,7 @@ Now [try it](#-try-it), or go straight on and [run a café](#-run-a-café).
 ## 🚀 Try it
 
 The [releases page](https://github.com/alexios-angel/forklift/releases) has it ready to run, for Linux
-and macOS (x86-64 and ARM) and for Windows (x86-64):
+(x86-64 and ARM) and for Windows (x86-64):
 
 - **The command** is in the archive for your platform: `forklift-…-x86_64-unknown-linux-gnu.tar.gz`,
   for example. Unpack it and put `forklift` where your other programs are.
@@ -147,8 +147,8 @@ and macOS (x86-64 and ARM) and for Windows (x86-64):
 
 `SHA256SUMS` is there too, to check what you downloaded.
 
-macOS and Windows may warn you, because the files aren't signed. To build it yourself, get
-[Rust](https://rustup.rs) and then:
+Windows may warn you, because the files aren't signed. On macOS you have to build it yourself. For
+that, get [Rust](https://rustup.rs) and then:
 
 ```sh
 git clone https://github.com/alexios-angel/forklift
