@@ -66,7 +66,7 @@ def test_a_file_is_utf_8_on_every_system(tmp_path):
     path = tmp_path / "a.mlir"
     path.write_bytes('"test.op"() {name = "café 🚜"} : () -> ()\n'.encode())
     module = Module.from_file(path)
-    assert module.ops.first.attributes["name"].data == "café 🚜"
+    assert module.ops.first.attributes["name"] == StringAttr("café 🚜")
 
 
 def test_an_error_shows_the_line():
