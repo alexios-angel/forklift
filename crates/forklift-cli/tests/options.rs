@@ -139,3 +139,12 @@ fn not_turns_an_ending_around() {
     assert_eq!(not(&["--crash", "sh", "-c", "kill -SEGV $$"]), Some(0));
     assert_eq!(not(&["sh", "-c", "kill -SEGV $$"]), Some(1));
 }
+
+#[cfg(windows)]
+#[test]
+fn lit_is_refused_on_windows() {
+    let run = Command::new(env!("CARGO_BIN_EXE_forklift")).args(["lit", "."]).output().unwrap();
+    assert!(!run.status.success());
+    let said = String::from_utf8(run.stderr).unwrap();
+    assert!(said.contains("tests can't be run on Windows yet"), "{said}");
+}

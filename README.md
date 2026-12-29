@@ -331,7 +331,7 @@ added as a function in Rust: [`forklift-cf`](crates/forklift-cf/src/lib.rs) is a
 | Command | Does what this tool of LLVM does |
 |---|---|
 | `forklift opt FILE` | `mlir-opt`: reads, checks and prints a module |
-| `forklift lit PATH...` | `lit`: runs the commands in test files. Its settings are in `lit.toml` files |
+| `forklift lit PATH...` | `lit`: runs the commands in test files. Its settings are in `lit.toml` files. Not on Windows yet |
 | `forklift filecheck CHECKS` | `FileCheck`: compares a text with the patterns in a file |
 | `forklift not COMMAND` | `not`: succeeds if a command fails |
 | `forklift split-file FILE FOLDER` | `split-file`: writes the parts of a file to files |

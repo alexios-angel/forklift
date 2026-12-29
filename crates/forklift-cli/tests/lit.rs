@@ -1,4 +1,5 @@
 //! Runs `forklift lit` over small test files whose endings are known.
+#![cfg(unix)] // It refuses to run on Windows: tests/options.rs.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

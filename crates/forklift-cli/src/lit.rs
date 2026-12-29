@@ -52,6 +52,10 @@ fn tool(text: &str) -> Result<(String, Vec<String>), &'static str> {
 
 /// Runs the tool. The result is its exit code.
 pub fn run(config: &Config) -> Result<u8, String> {
+    // The commands in tests are lines for a Unix shell, where `\` in a path is something else.
+    if cfg!(windows) {
+        return Err(format!("{TOOL}: tests can't be run on Windows yet"));
+    }
     let failed = |path: &Path, error| format!("{TOOL}: {}: {error}", path.display());
     let known = match &config.failing {
         Some(path) => std::fs::read_to_string(path).map_err(|error| failed(path, error))?,
